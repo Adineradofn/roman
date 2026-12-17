@@ -2,7 +2,7 @@
 
 > _"Keep filming. Even when the city burns."_ — inspired by Roman Carax, _Cyberpunk: Edgerunners 2_
 
-**Roman** is a local-first Twitch Valorant clip pipeline that turns raw gameplay into punchy, vertical shorts — fetch, process, add hooks, and upload. The name is a nod to **Roman Carax**, the young filmmaker at the heart of _Cyberpunk: Edgerunners 2_ who documents unfiltered truth in Night City with an old 35mm camera. Like Roman, this tool cares about capturing the right moment and cutting it with intent — except our braindances are clips and our editing deck is ffmpeg.
+**Roman** is a local-first Twitch clip pipeline that turns raw video into punchy, vertical shorts — fetch, process, add hooks, and upload. The name is a nod to **Roman Carax**, the young filmmaker at the heart of _Cyberpunk: Edgerunners 2_ who documents unfiltered truth in Night City with an old 35mm camera. Like Roman, this tool cares about capturing the right moment and cutting it with intent — except our braindances are clips and our editing deck is ffmpeg.
 
 ---
 
