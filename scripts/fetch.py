@@ -323,7 +323,7 @@ def scrape_twitchtracker():
 
 
 def load_manual_urls():
-    """Read clip links from manual_urls.txt (one per line, '#' comments)."""
+    """Read and validate clip links from manual_urls.txt (one per line, '#' comments)."""
     if not MANUAL_URLS_FILE.exists():
         return []
 
@@ -334,20 +334,39 @@ def load_manual_urls():
         return []
 
     pairs = []
+    seen = set()
+    invalid = 0
+    duplicates = 0
+    non_twitch = 0
+    total = 0
     for line_number, raw_line in enumerate(lines, start=1):
         line = raw_line.strip()
         if not line or line.startswith("#"):
             continue
+        total += 1
+        if not (line.lower().startswith("http://") or line.lower().startswith("https://") or line.startswith("//")):
+            invalid += 1
+            log(f"SKIP invalid URL (missing scheme) at line {line_number}: {line}")
+            continue
+        if ("twitch.tv/" not in line.lower()) and ("clips.twitch.tv/" not in line.lower()):
+            non_twitch += 1
+            log(f"WARN non-Twitch URL at line {line_number}: {line}")
         parsed = parse_clip_url(line)
         if not parsed:
-            log(f"WARNING: {MANUAL_URLS_FILE.name}:{line_number} is not a Twitch clip URL; skipping.")
+            invalid += 1
+            log(f"SKIP unrecognized Twitch clip URL at line {line_number}: {line}")
             continue
-        pairs.append(parsed)
+        clip_id, url = parsed
+        norm = clip_id.casefold()
+        if norm in seen:
+            duplicates += 1
+            log(f"SKIP duplicate manual URL: {url}")
+            continue
+        seen.add(norm)
+        pairs.append((clip_id, url))
 
-    clips = dedupe_clips(pairs)
-    if clips:
-        log(f"Loaded {len(clips)} clip link(s) from {MANUAL_URLS_FILE.name}.")
-    return clips
+    log(f"Manual URL check: {len(pairs)} valid, {duplicates} duplicate, {invalid} invalid, {non_twitch} non-twitch (from {total} line(s)).")
+    return pairs
 
 
 def collect_candidates(processed, state=None):

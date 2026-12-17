@@ -109,6 +109,10 @@ ASS_STYLE = (
 )
 
 
+class QualityGateError(RuntimeError):
+    pass
+
+
 # --- Caption bursting -------------------------------------------------------
 
 def format_ass_timestamp(seconds):
@@ -480,6 +484,19 @@ def clean_bursts(bursts):
     return cleaned
 
 
+def quality_gate(bursts, min_words=4, min_speech_seconds=1.0, min_bursts=1):
+    """Reject clips with too little/empty speech so bad renders are not marked ready."""
+    if len(bursts) < min_bursts:
+        return False, "no_subtitle_bursts"
+    words = sum(len(str(b.get("text", "")).split()) for b in bursts)
+    speech = sum(max(0.0, float(b["end"]) - float(b["start"])) for b in bursts)
+    if words < min_words:
+        return False, f"too_little_speech_words:{words}"
+    if speech < min_speech_seconds:
+        return False, f"too_little_speech:{speech:.2f}s"
+    return True, ""
+
+
 def _segments_to_bursts(segments):
     """Collect bursts from faster-whisper segments (word-level when present)."""
     bursts = []
@@ -497,7 +514,35 @@ def _segments_to_bursts(segments):
     return clean_bursts(bursts)
 
 
-def transcribe(model, video_path, ass_path, options):
+def speech_trim_window(bursts, media_duration, pad_start=0.25, pad_end=0.40, min_save=0.40):
+    """Trim dead air using burst (word) timestamps; keep a small safety pad."""
+    if not bursts or media_duration <= 0:
+        return 0.0, None
+    start = max(0.0, float(bursts[0]["start"]) - pad_start)
+    end = min(float(media_duration), float(bursts[-1]["end"]) + pad_end)
+    if start < min_save:
+        start = 0.0
+    if (float(media_duration) - end) < min_save:
+        end = float(media_duration)
+    if end <= start:
+        return 0.0, None
+    duration = end - start
+    if (start <= 0.0) and (end >= float(media_duration) - 0.05):
+        return 0.0, None
+    return start, duration
+
+
+def shift_bursts(bursts, offset):
+    shifted = []
+    for burst in bursts:
+        start = max(0.0, float(burst["start"]) - offset)
+        end = max(0.0, float(burst["end"]) - offset)
+        if end > start:
+            shifted.append({"start": start, "end": end, "text": burst["text"]})
+    return shifted
+
+
+def transcribe(model, video_path, ass_path, options, media_duration):
     """Transcribe video_path into burst captions in ass_path.
 
     Uses task="translate" so non-English speech is rendered as English
@@ -582,19 +627,27 @@ def transcribe(model, video_path, ass_path, options):
                 break
             log(f"WARNING: model '{size}' also produced no bursts.")
 
-    write_ass_file(bursts, ass_path, options["font_size"])
-    count = len(bursts)
-    if count == 0:
-        log("WARNING: no speech bursts recovered after all retries; "
-            "clip genuinely has no detectable speech -> rendering subtitle-free.")
-    else:
-        log(f"Wrote {count} subtitle burst cue(s) to {ass_path.name}{retry_note}")
-    return count
+    ok, reason = quality_gate(bursts)
+    if not ok:
+        raise QualityGateError(reason)
+
+    trim_start, trim_duration = speech_trim_window(bursts, media_duration)
+    render_bursts = shift_bursts(bursts, trim_start) if trim_start > 0 else bursts
+    if trim_start > 0:
+        log(
+            f"Trimmed dead air: start={trim_start:.2f}s "
+            f"duration={float(trim_duration):.2f}s (kept speech padding)."
+        )
+
+    write_ass_file(render_bursts, ass_path, options["font_size"])
+    count = len(render_bursts)
+    log(f"Wrote {count} subtitle burst cue(s) to {ass_path.name}{retry_note}")
+    return trim_start, trim_duration
 
 
 # --- Rendering --------------------------------------------------------------
 
-def build_ffmpeg_command(ffmpeg, input_rel, ass_rel, output_rel, encoder, font_size, with_subs):
+def build_ffmpeg_command(ffmpeg, input_rel, ass_rel, output_rel, encoder, font_size, with_subs, trim_start=0.0, trim_duration=None):
     """Assemble the ffmpeg arguments for the vertical render.
 
     Paths are relative to READY_DIR (the subprocess cwd) so Windows drive
@@ -615,6 +668,12 @@ def build_ffmpeg_command(ffmpeg, input_rel, ass_rel, output_rel, encoder, font_s
         "-hide_banner",
         "-loglevel", "error",
         "-y",
+    ]
+    if trim_start and trim_start > 0:
+        command.extend(["-ss", f"{trim_start:.3f}"])
+    if trim_duration is not None:
+        command.extend(["-t", f"{max(0.1, float(trim_duration)):.3f}"])
+    command.extend([
         "-i", input_rel,
         "-vf", ",".join(filters),
         *ENCODER_FLAGS.get(encoder, ENCODER_FLAGS["libx264"]),
@@ -623,7 +682,7 @@ def build_ffmpeg_command(ffmpeg, input_rel, ass_rel, output_rel, encoder, font_s
         "-b:a", "160k",
         "-movflags", "+faststart",
         output_rel,
-    ]
+    ])
     return command
 
 
@@ -648,7 +707,7 @@ def run_ffmpeg(command):
     return False, " | ".join(detail[-4:]) if detail else "no output"
 
 
-def render(input_path, ass_path, output_path, options, with_subs):
+def render(input_path, ass_path, output_path, options, with_subs, trim_start=0.0, trim_duration=None):
     """Render the vertical video using a temporary .ass file.
 
     The .ass file is written just before this call; it is deleted (via finally)
@@ -673,7 +732,7 @@ def render(input_path, ass_path, output_path, options, with_subs):
         for encoder in attempts:
             command = build_ffmpeg_command(
                 ffmpeg, input_rel, ass_rel, output_rel, encoder,
-                options["font_size"], with_subs,
+                options["font_size"], with_subs, trim_start, trim_duration,
             )
             log(f"Rendering with {encoder}...")
             ok, error = run_ffmpeg(command)
@@ -727,6 +786,22 @@ def is_already_rendered(entry, clip_id):
     return (BASE_DIR / ready_file).exists()
 
 
+def get_media_duration(ffprobe, video_path):
+    """Return media duration in seconds, or 0.0 when unavailable."""
+    if not ffprobe or not video_path.exists():
+        return 0.0
+    result = subprocess.run(
+        [ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(video_path)],
+        capture_output=True, text=True,
+    )
+    if result.returncode != 0:
+        return 0.0
+    try:
+        return max(0.0, float((result.stdout or "").strip()))
+    except ValueError:
+        return 0.0
+
+
 def process_clip(model, clip_path, entry, state, options):
     """Transcribe + render one clip. Returns True when state was updated."""
     clip_id = clip_path.stem
@@ -747,13 +822,25 @@ def process_clip(model, clip_path, entry, state, options):
         return False
 
     with_subs = True
+    trim_start = 0.0
+    trim_duration = None
+    media_duration = get_media_duration(ffprobe, clip_path)
     if not has_audio(ffprobe, clip_path):
         log("WARNING: no audio stream; rendering without subtitles.")
         with_subs = False
     else:
         try:
-            cue_count = transcribe(model, clip_path, ass_path, options)
-            with_subs = cue_count > 0
+            trim_start, trim_duration = transcribe(model, clip_path, ass_path, options, media_duration)
+            with_subs = True
+        except QualityGateError as exc:
+            log(f"SKIP quality gate: {clip_id} ({exc})")
+            ass_path.unlink(missing_ok=True)
+            processed = state.setdefault("processed", {})
+            key = find_state_key(processed, clip_id) or clip_id
+            current = processed.get(key) if isinstance(processed.get(key), dict) else (entry if isinstance(entry, dict) else {})
+            processed[key] = {**current, "status": "failed", "error": f"quality_gate:{exc}", "failed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+            save_state(state)
+            return False
         except Exception as exc:  # a bad clip must not stop the batch
             log(f"ERROR: transcription failed ({exc}); rendering without subtitles.")
             with_subs = False
@@ -762,7 +849,7 @@ def process_clip(model, clip_path, entry, state, options):
     if not with_subs:
         ass_path.unlink(missing_ok=True)
 
-    if not render(clip_path, ass_path, output_path, options, with_subs):
+    if not render(clip_path, ass_path, output_path, options, with_subs, trim_start, trim_duration):
         return False
 
     size_mb = output_path.stat().st_size / 1024 / 1024

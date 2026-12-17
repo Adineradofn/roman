@@ -119,6 +119,7 @@ def load_options():
         "category_id": pick_str("youtube_category_id", DEFAULT_CATEGORY_ID),
         "title_template": pick_str("youtube_title_template", DEFAULT_TITLE_TEMPLATE),
         "description": pick_str("youtube_description", DEFAULT_DESCRIPTION),
+        "review_only": bool(file_config.get("upload_review_only", False)),
     }
 
 
@@ -323,6 +324,20 @@ def main(argv=None):
         log(f"ERROR: {target_path.name} is missing or empty.")
         return 1
 
+    # Explicit local duplicate guard (state is source of truth for upload history).
+    processed = state.setdefault("processed", {})
+    state_key = clip_id
+    for key in processed:
+        if isinstance(key, str) and key.casefold() == clip_id.casefold():
+            state_key = key
+            break
+    state_entry = processed.get(state_key) if isinstance(processed.get(state_key), dict) else entry
+    if isinstance(state_entry, dict):
+        uploaded_id = state_entry.get("youtube_video_id")
+        if uploaded_id or state_entry.get("uploaded_at"):
+            log(f"SKIP duplicate: {clip_id} already uploaded ({uploaded_id or 'recorded in state'}).")
+            return 0
+
     overrides = {
         "title": args.title.strip() if isinstance(args.title, str) and args.title.strip() else None,
         "description": args.description if isinstance(args.description, str) else None,
@@ -330,6 +345,16 @@ def main(argv=None):
         "privacy": args.privacy,
     }
     metadata = build_video_metadata(entry or {}, options, overrides=overrides)
+
+    if options.get("review_only") and not args.dry_run:
+        print("REVIEW ONLY - upload skipped (upload_review_only=true)")
+        print(f"File: {target_path}")
+        print(f"Title: {metadata['snippet']['title']}")
+        print(f"Privacy: {metadata['status']['privacyStatus']}")
+        print(f"Tags: {', '.join(metadata['snippet']['tags'])}")
+        print(f"Description: {metadata['snippet']['description']}")
+        log(f"REVIEW ONLY: skipped upload for {clip_id}.")
+        return 0
 
     if args.dry_run:
         print("DRY RUN - upload not performed")
