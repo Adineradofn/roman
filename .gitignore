@@ -1,0 +1,42 @@
+# Python / local env
+.venv/
+__pycache__/
+*.pyc
+
+# Runtime artifacts
+logs/
+*.log
+workflow_state.json
+roman.lock
+
+# Private media (keep folders, ignore video files)
+raw/*
+!raw/.gitkeep
+ready/*
+!ready/.gitkeep
+final/*
+!final/.gitkeep
+
+# Sensitive/local auth/config
+config.json
+state.json
+client_secrets.json
+token.json
+config/*client_secret*.json
+config/*token*.json
+config/client_secrets.json
+config/token.json
+
+# Personal/local agent files (private)
+AGENTS.md
+context.md
+CLAUDE.md
+.cursor/
+.claude/
+.opencode/
+.codex/
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+*.tmp
