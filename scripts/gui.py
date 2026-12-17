@@ -1,8 +1,7 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Minimal local GUI wrapper for the Roman pipeline (safe defaults)."""
 
 import json
-import math
 import os
 import queue
 import subprocess
@@ -22,12 +21,82 @@ SCRIPTS_DIR = BASE_DIR / "scripts"
 CONFIG_FILE = BASE_DIR / "config" / "config.json"
 MANUAL_URLS_FILE = BASE_DIR / "config" / "manual_urls.txt"
 PY = BASE_DIR / ".venv" / "Scripts" / "python.exe"
-PYW = BASE_DIR / ".venv" / "Scripts" / "pythonw.exe"
 LOG_FILE = BASE_DIR / "logs" / "pipeline.log"
 APP_LOG_FILE = BASE_DIR / "logs" / "roman_app.log"
 FINAL_DIR = BASE_DIR / "final"
-
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+
+THEMES = {
+    "light": {
+        "bg": "#F4F7FB",
+        "surface": "#FFFFFF",
+        "surface2": "#F8FAFC",
+        "text": "#111827",
+        "muted": "#667085",
+        "border": "#D9E2EF",
+        "accent": "#2563EB",
+        "accent2": "#7C3AED",
+        "accent3": "#059669",
+        "btn_fg": "#FFFFFF",
+        "muted_btn_bg": "#EEF2F7",
+        "muted_btn_fg": "#1F2937",
+        "danger_bg": "#FEE2E2",
+        "danger_fg": "#991B1B",
+        "entry_bg": "#FFFFFF",
+        "entry_fg": "#111827",
+        "sel_bg": "#DBEAFE",
+        "sel_fg": "#111827",
+        "status_info_bg": "#EEF4FF",
+        "status_info_fg": "#1E40AF",
+        "status_ok_bg": "#ECFDF5",
+        "status_ok_fg": "#065F46",
+        "status_err_bg": "#FEF2F2",
+        "status_err_fg": "#991B1B",
+        "lamp_glow": "#FDE68A",
+        "lamp_bulb": "#FBBF24",
+        "lamp_outline": "#D97706",
+        "lamp_base": "#94A3B8",
+        "lamp_cap": "#64748B",
+        "lamp_ray": "#F59E0B",
+        "log_bg": "#FCFCFD",
+        "log_fg": "#1F2937",
+    },
+    "dark": {
+        "bg": "#0F172A",
+        "surface": "#162235",
+        "surface2": "#1B2A40",
+        "text": "#E6EDF7",
+        "muted": "#9AA7BD",
+        "border": "#2A3A52",
+        "accent": "#3B82F6",
+        "accent2": "#8B5CF6",
+        "accent3": "#10B981",
+        "btn_fg": "#F8FAFC",
+        "muted_btn_bg": "#24344C",
+        "muted_btn_fg": "#E6EDF7",
+        "danger_bg": "#4A232B",
+        "danger_fg": "#FECACA",
+        "entry_bg": "#0F1B2D",
+        "entry_fg": "#E6EDF7",
+        "sel_bg": "#2C4A74",
+        "sel_fg": "#F8FAFC",
+        "status_info_bg": "#1B2D46",
+        "status_info_fg": "#BFDBFE",
+        "status_ok_bg": "#16382F",
+        "status_ok_fg": "#A7F3D0",
+        "status_err_bg": "#3A1F28",
+        "status_err_fg": "#FECACA",
+        "lamp_glow": "#22344D",
+        "lamp_bulb": "#4B5563",
+        "lamp_outline": "#9CA3AF",
+        "lamp_base": "#475569",
+        "lamp_cap": "#64748B",
+        "lamp_ray": "#334155",
+        "log_bg": "#0F1B2D",
+        "log_fg": "#D7E3F3",
+    },
+}
+
 
 def safe_load_state():
     try:
@@ -35,6 +104,7 @@ def safe_load_state():
         return state if isinstance(state, dict) else {"processed": {}}
     except Exception as exc:
         return {"processed": {}, "_error": str(exc)}
+
 
 def clip_counts():
     state = safe_load_state()
@@ -49,6 +119,7 @@ def clip_counts():
     uploaded = sum(1 for v in processed.values() if isinstance(v, dict) and (v.get("youtube_video_id") or v.get("uploaded_at")))
     return {"raw": len(raw), "ready": len(ready), "pending": len(pending), "failed": failed, "uploaded": uploaded, "state_error": state.get("_error")}
 
+
 def read_config():
     if not CONFIG_FILE.exists():
         return {}
@@ -58,6 +129,7 @@ def read_config():
     except Exception:
         return {}
 
+
 def write_config_merge(patch):
     cfg = read_config()
     cfg.update(patch)
@@ -65,478 +137,583 @@ def write_config_merge(patch):
     CONFIG_FILE.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return cfg
 
-def latest_ready_for_hook():
-    if not READY_DIR.exists():
-        return None
-    ready = [p for p in READY_DIR.glob("*.mp4") if p.is_file() and p.stat().st_size > 0]
-    if not ready:
-        return None
-    def has_hook(p):
-        return (FINAL_DIR / f"{p.stem}_hook.mp4").exists()
-    ready.sort(key=lambda p: p.stat().st_mtime, reverse=True)
-    for p in ready:
-        if not has_hook(p):
-            return p
-    return ready[0]
 
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Roman")
-        self.geometry("860x520")
-        self.minsize(760, 460)
-        self.configure(bg="#f6f7fb")
+        self.geometry("960x700")
+        self.minsize(860, 640)
+        cfg = read_config()
+        self.theme_name = cfg.get("gui_theme") if cfg.get("gui_theme") in THEMES else "light"
         self.proc = None
         self.log_q = queue.Queue()
         self.busy = False
+        self.card_frames = []
+        self.muted_labels = []
+        self.primary_buttons = {}
+        self.secondary_buttons = []
+        self.frames = []
         self._build()
+        self.apply_theme(self.theme_name)
         self.refresh_status()
         self.after(150, self._drain_log)
 
+    def p(self):
+        return THEMES[self.theme_name]
+
+    def _card(self, parent, title, subtitle):
+        outer = tk.Frame(parent, bd=0, highlightthickness=1)
+        header = tk.Frame(outer, name="header")
+        header.pack(fill="x", padx=16, pady=(14, 8))
+        title_label = tk.Label(header, text=title, font=("Segoe UI", 12, "bold"), name="title")
+        title_label.pack(anchor="w")
+        sub_label = tk.Label(header, text=subtitle, font=("Segoe UI", 9), name="subtitle", justify="left", wraplength=760)
+        sub_label.pack(anchor="w", pady=(2, 0))
+        outer._header = header
+        outer._title_label = title_label
+        outer._subtitle_label = sub_label
+        self.card_frames.append(outer)
+        self.frames.append(outer)
+        self.frames.append(header)
+        self.muted_labels.append(sub_label)
+        return outer
+
+    def _primary_btn(self, parent, text, command, color_key):
+        btn = tk.Button(parent, text=text, command=command, font=("Segoe UI", 11, "bold"), relief="flat", bd=0, padx=14, pady=14, cursor="hand2")
+        btn._color_key = color_key
+        btn._kind = "primary"
+        return btn
+
+    def _secondary_btn(self, parent, text, command):
+        btn = tk.Button(parent, text=text, command=command, font=("Segoe UI", 9), relief="flat", bd=0, padx=12, pady=8, cursor="hand2")
+        btn._kind = "secondary"
+        self.secondary_buttons.append(btn)
+        return btn
+
     def _build(self):
-        style = ttk.Style(self)
+        self.style = ttk.Style(self)
         try:
-            style.theme_use("clam")
+            self.style.theme_use("clam")
         except Exception:
             pass
-        style.configure("Card.TFrame", background="white")
-        style.configure("TLabel", background="#f6f7fb")
-        style.configure("Card.TLabel", background="white")
-        style.configure("Title.TLabel", font=("Segoe UI", 20, "bold"), background="#f6f7fb")
-        style.configure("Sub.TLabel", font=("Segoe UI", 10), foreground="#555", background="#f6f7fb")
-        style.configure("Status.TLabel", font=("Segoe UI", 10, "bold"), background="#f6f7fb")
-        style.configure("Big.TButton", font=("Segoe UI", 11, "bold"), padding=10)
 
-        top = tk.Frame(self, bg="#f6f7fb", padx=22, pady=16)
-        top.pack(fill="x")
-        left = tk.Frame(top, bg="#f6f7fb")
+        self.header = tk.Frame(self, padx=24, pady=18)
+        self.header.pack(fill="x")
+        left = tk.Frame(self.header, name="left")
         left.pack(side="left", fill="x", expand=True)
-        ttk.Label(left, text="Roman", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(left, text="Buat clip otomatis dalam 3 langkah mudah.", style="Sub.TLabel").pack(anchor="w", pady=(2, 0))
-        self.status_var = tk.StringVar(value="Siap")
-        ttk.Label(left, textvariable=self.status_var, style="Status.TLabel").pack(anchor="w", pady=(10, 0))
+        self.frames.extend([self.header, left])
+        self.title_label = tk.Label(left, text="Roman Clip Pipeline", font=("Segoe UI", 20, "bold"))
+        self.title_label.pack(anchor="w")
+        self.subtitle_label = tk.Label(left, text="Ambil clip, proses subtitle, tambah hook, lalu upload dengan aman.", font=("Segoe UI", 10))
+        self.subtitle_label.pack(anchor="w", pady=(4, 0))
+        self.muted_labels.append(self.subtitle_label)
 
-        gear = tk.Canvas(top, width=36, height=36, bg="#f6f7fb", highlightthickness=0, cursor="hand2")
-        gear.pack(side="right", anchor="n")
-        self._draw_gear(gear)
-        gear.bind("<Button-1>", lambda e: self.open_settings())
+        right = tk.Frame(self.header, name="right")
+        right.pack(side="right", anchor="n")
+        self.frames.append(right)
+        self.theme_label = tk.Label(right, text="", font=("Segoe UI", 9, "bold"))
+        self.theme_label.pack(anchor="e")
+        self.lamp = tk.Canvas(right, width=46, height=46, highlightthickness=0, bd=0, cursor="hand2")
+        self.lamp.pack(anchor="e", pady=(4, 0))
+        self.lamp.bind("<Button-1>", lambda _e: self.toggle_theme())
+        self.lamp_hint = tk.Label(right, text="Klik lampu", font=("Segoe UI", 8))
+        self.lamp_hint.pack(anchor="e")
+        self.muted_labels.extend([self.theme_label, self.lamp_hint])
 
-        steps = tk.Frame(self, bg="white", padx=18, pady=14, highlightbackground="#e6e8ef", highlightthickness=1)
-        steps.pack(fill="x", padx=22, pady=(0, 10))
-        tk.Label(steps, text="Cara pakai", font=("Segoe UI", 10, "bold"), bg="white", fg="#222").pack(anchor="w")
-        tk.Label(steps, text="1. Pilih sumber Run Program (otomatis / link VOD / raw), lalu klik Run Program.\n2. Pilih video, lalu klik Hook untuk tambah teks hook.\n3. Klik Upload untuk review/upload clip siap (default aman: review saja).",
-                 font=("Segoe UI", 10), bg="white", fg="#444", justify="left").pack(anchor="w", pady=(6, 0))
+        self.body = tk.Frame(self, padx=24, pady=0)
+        self.body.pack(fill="both", expand=True)
+        self.frames.append(self.body)
+        self.body.grid_columnconfigure(0, weight=3)
+        self.body.grid_columnconfigure(1, weight=2)
 
-        cards = tk.Frame(self, bg="#f6f7fb", padx=22)
-        cards.pack(fill="x", pady=(4, 8))
+        steps = self._card(self.body, "Langkah cepat", "1) Pilih sumber & Run Program  2) Pilih video lalu Hook  3) Upload (default review-only).")
+        steps.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 12))
+
+        stats = tk.Frame(self.body, name="stats")
+        stats.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 12))
+        stats.grid_columnconfigure((0, 1, 2, 3), weight=1)
+        self.frames.append(stats)
         self.card_vars = {}
-        for key, label in [("raw", "Clip mentah"), ("ready", "Siap (ready)"), ("pending", "Perlu diproses"), ("uploaded", "Sudah upload")]:
-            card = tk.Frame(cards, bg="white", padx=14, pady=10, highlightbackground="#e6e8ef", highlightthickness=1)
-            card.pack(side="left", fill="x", expand=True, padx=(0, 10))
-            tk.Label(card, text=label, font=("Segoe UI", 9), bg="white", fg="#666").pack(anchor="w")
-            v = tk.StringVar(value="0")
-            tk.Label(card, textvariable=v, font=("Segoe UI", 18, "bold"), bg="white", fg="#1f2937").pack(anchor="w")
-            self.card_vars[key] = v
-        cards.winfo_children()[-1].pack_configure(padx=(0, 0))
+        for i, (key, label) in enumerate([("raw", "Clip mentah"), ("ready", "Siap (ready)"), ("pending", "Perlu diproses"), ("uploaded", "Sudah upload")]):
+            card = tk.Frame(stats, padx=14, pady=12, highlightthickness=1)
+            card.grid(row=0, column=i, sticky="ew", padx=(0, 10 if i < 3 else 0))
+            ml = tk.Label(card, text=label, font=("Segoe UI", 9), name="muted")
+            ml.pack(anchor="w")
+            var = tk.StringVar(value="0")
+            tk.Label(card, textvariable=var, font=("Segoe UI", 20, "bold"), name="value").pack(anchor="w", pady=(4, 0))
+            self.card_frames.append(card)
+            self.card_vars[key] = var
+            for child in card.winfo_children():
+                self.frames.append(child)
+            self.muted_labels.append(ml)
 
-        run_box = tk.Frame(self, bg="white", padx=14, pady=10, highlightbackground="#e6e8ef", highlightthickness=1)
-        run_box.pack(fill="x", padx=22, pady=(6, 0))
-        tk.Label(run_box, text="Sumber Run Program", font=("Segoe UI", 10, "bold"), bg="white", fg="#222").pack(anchor="w")
-        src_row = tk.Frame(run_box, bg="white")
-        src_row.pack(fill="x", pady=(8, 0))
+        action_card = self._card(self.body, "Aksi Utama", "Tiga tombol utama saja. Pengaturan detail ada di Advanced.")
+        action_card.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(0, 12))
+        action_inner = tk.Frame(action_card, name="inner")
+        action_inner.pack(fill="x", padx=16, pady=(0, 16))
+        action_inner.grid_columnconfigure((0, 1, 2), weight=1)
+        self.frames.append(action_inner)
+        self.btn_run = self._primary_btn(action_inner, "Run Program\nBuat clip otomatis", self.run_program, "accent")
+        self.btn_run.grid(row=0, column=0, sticky="ew", padx=(0, 8))
+        self.btn_hook = self._primary_btn(action_inner, "Hook\nTambah hook ke clip siap", self.run_hook, "accent2")
+        self.btn_hook.grid(row=0, column=1, sticky="ew", padx=8)
+        self.btn_upload = self._primary_btn(action_inner, "Upload\nReview / upload clip siap", self.run_upload, "accent3")
+        self.btn_upload.grid(row=0, column=2, sticky="ew", padx=(8, 0))
+        self.primary_buttons = {"run": self.btn_run, "hook": self.btn_hook, "upload": self.btn_upload}
+
+        src_card = self._card(self.body, "Sumber Run Program", "Pilih sumber clip untuk diproses.")
+        src_card.grid(row=3, column=0, sticky="nsew", padx=(0, 12), pady=(0, 12))
+        src_inner = tk.Frame(src_card, name="inner")
+        src_inner.pack(fill="x", padx=16, pady=(0, 16))
+        self.frames.append(src_inner)
         self.run_source_var = tk.StringVar(value="Otomatis (fetch + proses)")
-        self.run_source_combo = ttk.Combobox(src_row, textvariable=self.run_source_var, state="readonly",
-                                             values=["Otomatis (fetch + proses)", "Link VOD/Twitch (find moments + proses)", "Folder raw yang sudah ada (proses saja)"], width=42)
-        self.run_source_combo.pack(side="left")
-        self.run_source_combo.bind("<<ComboboxSelected>>", lambda e: self._update_run_source_ui())
+        self.run_source_combo = ttk.Combobox(src_inner, textvariable=self.run_source_var, state="readonly",
+            values=["Otomatis (fetch + proses)", "Link VOD/Twitch (find moments + proses)", "Folder raw yang sudah ada (proses saja)"], width=42)
+        self.run_source_combo.pack(fill="x")
+        self.run_source_combo.bind("<<ComboboxSelected>>", lambda _e: self._update_run_source_ui())
+        src_row = tk.Frame(src_inner, name="inner2")
+        src_row.pack(fill="x", pady=(10, 0))
+        self.frames.append(src_row)
         self.vod_url_var = tk.StringVar()
         self.vod_entry = ttk.Entry(src_row, textvariable=self.vod_url_var)
-        self.vod_entry.pack(side="left", fill="x", expand=True, padx=(10, 0))
+        self.vod_entry.pack(side="left", fill="x", expand=True)
         self.vod_entry.insert(0, "https://www.twitch.tv/videos/...")
         self.raw_target_var = tk.StringVar(value="Semua raw pending")
         self.raw_target_combo = ttk.Combobox(src_row, textvariable=self.raw_target_var, state="readonly")
-        self.raw_target_combo.pack(side="left", fill="x", expand=True, padx=(10, 0))
-        tk.Button(src_row, text="Refresh", command=self.refresh_status, relief="flat", bg="#eef2ff", fg="#3730a3", padx=10, pady=5).pack(side="left", padx=(8, 0))
+        self.raw_target_combo.pack(side="left", fill="x", expand=True)
+        self.refresh_src_btn = self._secondary_btn(src_row, "Refresh", self.refresh_status)
+        self.refresh_src_btn.pack(side="left", padx=(8, 0))
         self.run_hint_var = tk.StringVar(value="")
-        tk.Label(run_box, textvariable=self.run_hint_var, font=("Segoe UI", 9), bg="white", fg="#666").pack(anchor="w", pady=(6, 0))
+        self.run_hint_label = tk.Label(src_inner, textvariable=self.run_hint_var, font=("Segoe UI", 9), justify="left", anchor="w", wraplength=420)
+        self.run_hint_label.pack(fill="x", pady=(10, 0))
+        self.muted_labels.append(self.run_hint_label)
 
-        actions = tk.Frame(self, bg="#f6f7fb", padx=22, pady=8)
-        actions.pack(fill="x", pady=(8, 4))
-        self.btn_run = tk.Button(actions, text="Run Program\nBuat clip otomatis", font=("Segoe UI", 12, "bold"), bg="#2563eb", fg="white",
-                                 activebackground="#1d4ed8", activeforeground="white", relief="flat", padx=18, pady=16, command=self.run_program)
-        self.btn_run.pack(side="left", fill="x", expand=True, padx=(0, 10))
-        self.btn_hook = tk.Button(actions, text="Hook\nTambah hook ke clip siap", font=("Segoe UI", 12, "bold"), bg="#ffffff", fg="#1f2937",
-                                  activebackground="#f3f4f6", relief="flat", padx=18, pady=16, highlightbackground="#d1d5db", highlightthickness=1, command=self.run_hook)
-        self.btn_hook.pack(side="left", fill="x", expand=True, padx=(0, 10))
-        self.btn_upload = tk.Button(actions, text="Upload\nReview / upload clip siap", font=("Segoe UI", 12, "bold"), bg="#ffffff", fg="#1f2937",
-                                    activebackground="#f3f4f6", relief="flat", padx=18, pady=16, highlightbackground="#d1d5db", highlightthickness=1, command=self.run_upload)
-        self.btn_upload.pack(side="left", fill="x", expand=True)
-
-        hook_box = tk.Frame(self, bg="white", padx=14, pady=10, highlightbackground="#e6e8ef", highlightthickness=1)
-        hook_box.pack(fill="x", padx=22, pady=(6, 0))
-        tk.Label(hook_box, text="Pilih video untuk Hook (wajib pilih sebelum Hook)", font=("Segoe UI", 10, "bold"), bg="white", fg="#222").pack(anchor="w")
-        row = tk.Frame(hook_box, bg="white")
-        row.pack(fill="x", pady=(8, 0))
+        hook_card = self._card(self.body, "Target Hook / Upload", "Hook memakai video ready yang dipilih di sini.")
+        hook_card.grid(row=3, column=1, sticky="nsew", pady=(0, 12))
+        hook_inner = tk.Frame(hook_card, name="inner")
+        hook_inner.pack(fill="x", padx=16, pady=(0, 16))
+        self.frames.append(hook_inner)
         self.hook_target_var = tk.StringVar(value="(belum ada video ready)")
-        self.hook_target_combo = ttk.Combobox(row, textvariable=self.hook_target_var, state="readonly")
-        self.hook_target_combo.pack(side="left", fill="x", expand=True)
-        tk.Button(row, text="Refresh daftar", command=self.refresh_hook_targets, relief="flat", bg="#eef2ff", fg="#3730a3", padx=10, pady=5).pack(side="left", padx=(8, 0))
-        tk.Button(row, text="Buka folder final", command=lambda: self.open_path(FINAL_DIR), relief="flat", bg="#f3f4f6", padx=10, pady=5).pack(side="left", padx=(8, 0))
+        self.hook_target_combo = ttk.Combobox(hook_inner, textvariable=self.hook_target_var, state="readonly")
+        self.hook_target_combo.pack(fill="x")
+        hook_row = tk.Frame(hook_inner, name="inner2")
+        hook_row.pack(fill="x", pady=(10, 0))
+        self.frames.append(hook_row)
+        self.refresh_hook_btn = self._secondary_btn(hook_row, "Refresh daftar", self.refresh_hook_targets)
+        self.refresh_hook_btn.pack(side="left")
+        self.open_final_btn = self._secondary_btn(hook_row, "Buka folder final", lambda: self.open_path(FINAL_DIR))
+        self.open_final_btn.pack(side="left", padx=(8, 0))
         self.hook_hint_var = tk.StringVar(value="Tip: pilih clip ready yang ingin diberi hook teks.")
-        tk.Label(hook_box, textvariable=self.hook_hint_var, font=("Segoe UI", 9), bg="white", fg="#666").pack(anchor="w", pady=(6, 0))
+        self.hook_hint_label = tk.Label(hook_inner, textvariable=self.hook_hint_var, font=("Segoe UI", 9), justify="left", anchor="w", wraplength=320)
+        self.hook_hint_label.pack(fill="x", pady=(10, 0))
+        self.muted_labels.append(self.hook_hint_label)
 
-        ctx = tk.Frame(self, bg="#f6f7fb", padx=22, pady=6)
-        ctx.pack(fill="x")
+        status_card = self._card(self.body, "Status", "Ringkasan kondisi pipeline dan aksi terakhir.")
+        status_card.grid(row=4, column=0, columnspan=2, sticky="nsew")
+        status_inner = tk.Frame(status_card, name="inner")
+        status_inner.pack(fill="both", expand=True, padx=16, pady=(0, 16))
+        self.frames.append(status_inner)
+        self.status_badge = tk.Label(status_inner, text="Siap", font=("Segoe UI", 10, "bold"), anchor="w", padx=10, pady=8)
+        self.status_badge.pack(fill="x")
+        self.status_var = tk.StringVar(value="Siap")
         self.message_var = tk.StringVar(value="Siap. Klik Run Program untuk mulai.")
-        tk.Label(ctx, textvariable=self.message_var, font=("Segoe UI", 10), bg="#f6f7fb", fg="#444", anchor="w", justify="left").pack(side="left", fill="x", expand=True)
-        self.stop_btn = tk.Button(ctx, text="Stop", command=self.stop_proc, state="disabled", relief="flat", bg="#fee2e2", fg="#991b1b", padx=10, pady=4)
-        self.stop_btn.pack(side="right", padx=(8, 0))
-        tk.Button(ctx, text="Buka folder ready", command=lambda: self.open_path(READY_DIR), relief="flat", bg="#eef2ff", fg="#3730a3", padx=10, pady=4).pack(side="right")
+        self.message_label = tk.Label(status_inner, textvariable=self.message_var, font=("Segoe UI", 10), anchor="w", justify="left", wraplength=820)
+        self.message_label.pack(fill="x", pady=(10, 0))
+        self.muted_labels.append(self.message_label)
 
-        foot = tk.Frame(self, bg="#f6f7fb", padx=22, pady=10)
-        foot.pack(fill="x", side="bottom")
-        tk.Label(foot, text="Tip: tombol utama hanya 3 ini. Pengaturan lain ada di ikon gear (Advanced).", font=("Segoe UI", 9), bg="#f6f7fb", fg="#777").pack(anchor="w")
+        self.footer = tk.Frame(self, padx=24, pady=14)
+        self.footer.pack(fill="x", side="bottom")
+        self.frames.append(self.footer)
+        self.advanced_btn = self._secondary_btn(self.footer, "Advanced", self.open_settings)
+        self.advanced_btn.pack(side="left")
+        self.open_ready_btn = self._secondary_btn(self.footer, "Buka folder ready", lambda: self.open_path(READY_DIR))
+        self.open_ready_btn.pack(side="left", padx=(8, 0))
+        self.stop_btn = tk.Button(self.footer, text="Stop", command=self.stop_proc, state="disabled", font=("Segoe UI", 9), relief="flat", padx=12, pady=8, cursor="hand2")
+        self.stop_btn.pack(side="left", padx=(8, 0))
+        self.footer_hint = tk.Label(self.footer, text="Tip: gunakan lampu di kanan atas untuk ganti tema.", font=("Segoe UI", 9))
+        self.footer_hint.pack(side="right")
+        self.muted_labels.append(self.footer_hint)
 
-    def _draw_gear(self, canvas):
-        cx, cy, r, inner = 18, 18, 11, 4
-        canvas.create_oval(cx-r, cy-r, cx+r, cy+r, outline="#6b7280", width=2)
-        canvas.create_oval(cx-inner, cy-inner, cx+inner, cy+inner, outline="#6b7280", width=2)
-        for i in range(8):
-            a = math.radians(i * 45)
-            x1, y1 = cx + (r-2)*math.cos(a), cy + (r-2)*math.sin(a)
-            x2, y2 = cx + (r+5)*math.cos(a), cy + (r+5)*math.sin(a)
-            canvas.create_line(x1, y1, x2, y2, fill="#6b7280", width=3, capstyle="round")
 
-    def _log_line(self, _text):
-        return
+    def apply_theme(self, theme_name):
+        self.theme_name = theme_name if theme_name in THEMES else "light"
+        p = self.p()
 
-    def _drain_log(self):
+        for frame in self.frames:
+            try:
+                frame.configure(bg=p["bg"])
+            except Exception:
+                pass
+        for card in self.card_frames:
+            card.configure(bg=p["surface"], highlightbackground=p["border"], highlightcolor=p["border"])
+            for child in card.winfo_children():
+                try:
+                    if isinstance(child, tk.Frame):
+                        child.configure(bg=p["surface"])
+                except Exception:
+                    pass
+
+        self.title_label.configure(bg=p["bg"], fg=p["text"])
+        self.subtitle_label.configure(bg=p["bg"], fg=p["muted"])
+        self.theme_label.configure(bg=p["bg"], fg=p["muted"], text="Mode Terang" if self.theme_name == "light" else "Mode Gelap")
+        self.lamp_hint.configure(bg=p["bg"], fg=p["muted"])
+        self.footer_hint.configure(bg=p["bg"], fg=p["muted"])
+
+        for label in self.muted_labels:
+            try:
+                parent_bg = label.master.cget("bg")
+            except Exception:
+                parent_bg = p["surface"]
+            try:
+                label.configure(bg=parent_bg, fg=p["muted"])
+            except Exception:
+                pass
+        self.message_label.configure(bg=p["surface"], fg=p["text"])
+
+        for btn in self.primary_buttons.values():
+            color = p[btn._color_key]
+            btn.configure(bg=color, fg=p["btn_fg"], activebackground=color, activeforeground=p["btn_fg"])
+        for btn in self.secondary_buttons:
+            btn.configure(bg=p["muted_btn_bg"], fg=p["muted_btn_fg"], activebackground=p["border"], activeforeground=p["muted_btn_fg"])
+        self.stop_btn.configure(bg=p["danger_bg"], fg=p["danger_fg"], activebackground=p["danger_bg"], activeforeground=p["danger_fg"])
+
+        self.style.configure("App.TCombobox", fieldbackground=p["entry_bg"], background=p["entry_bg"], foreground=p["entry_fg"], bordercolor=p["border"], lightcolor=p["border"], darkcolor=p["border"], arrowcolor=p["muted"], padding=6)
+        self.style.map("App.TCombobox", fieldbackground=[("readonly", p["entry_bg"])], foreground=[("readonly", p["entry_fg"])], selectbackground=[("readonly", p["entry_bg"])], selectforeground=[("readonly", p["entry_fg"])])
+        self.style.configure("App.TEntry", fieldbackground=p["entry_bg"], foreground=p["entry_fg"], bordercolor=p["border"], lightcolor=p["border"], darkcolor=p["border"], insertcolor=p["entry_fg"], padding=6)
+        self.style.map("App.TEntry", fieldbackground=[("disabled", p["surface2"])], foreground=[("disabled", p["muted"])])
+        for combo in [self.run_source_combo, self.raw_target_combo, self.hook_target_combo]:
+            combo.configure(style="App.TCombobox")
+        self.vod_entry.configure(style="App.TEntry")
+        self.option_add("*TCombobox*Listbox.background", p["entry_bg"])
+        self.option_add("*TCombobox*Listbox.foreground", p["entry_fg"])
+        self.option_add("*TCombobox*Listbox.selectBackground", p["sel_bg"])
+        self.option_add("*TCombobox*Listbox.selectForeground", p["sel_fg"])
+
+        self._draw_lamp()
+        self.refresh_status_style()
+
+    def _draw_lamp(self):
+        p = self.p()
+        c = self.lamp
+        c.configure(bg=p["bg"])
+        c.delete("all")
+        if self.theme_name == "light":
+            c.create_oval(6, 2, 40, 36, fill=p["lamp_glow"], outline="")
+            for x1, y1, x2, y2 in [(23, 0, 23, 4), (5, 11, 9, 11), (37, 11, 41, 11), (8, 4, 11, 7), (35, 4, 38, 7)]:
+                c.create_line(x1, y1, x2, y2, fill=p["lamp_ray"], width=2)
+            c.create_oval(13, 9, 33, 29, fill=p["lamp_bulb"], outline=p["lamp_outline"], width=2)
+            c.create_rectangle(17, 28, 29, 36, fill=p["lamp_base"], outline=p["lamp_cap"], width=1)
+            c.create_rectangle(16, 36, 30, 40, fill=p["lamp_cap"], outline=p["lamp_cap"], width=1)
+        else:
+            c.create_oval(13, 9, 33, 29, fill=p["lamp_bulb"], outline=p["lamp_outline"], width=2)
+            c.create_line(18, 15, 28, 25, fill="#374151", width=1)
+            c.create_rectangle(17, 28, 29, 36, fill=p["lamp_base"], outline=p["lamp_cap"], width=1)
+            c.create_rectangle(16, 36, 30, 40, fill=p["lamp_cap"], outline=p["lamp_cap"], width=1)
+
+    def toggle_theme(self):
+        theme = "dark" if self.theme_name == "light" else "light"
+        self.apply_theme(theme)
         try:
-            while True:
-                item = self.log_q.get_nowait()
-                if item is None:
-                    self._on_proc_done()
-                else:
-                    self._handle_proc_line(item)
-        except queue.Empty:
-            pass
-        self.after(150, self._drain_log)
+            write_config_merge({"gui_theme": theme})
+        except Exception as exc:
+            self.message_var.set(f"Tema ganti tapi gagal disimpan: {exc}")
+            return
+        self.message_var.set("Mode gelap aktif." if theme == "dark" else "Mode terang aktif.")
 
-    def _handle_proc_line(self, line):
-        low = line.lower()
-        if line.startswith("[step]"):
-            return
-        if "saved " in low and ".mp4" in low:
-            self._last_outcome = "processed"
-            name = line.strip().split()[-1]
-            if "/" in name or "\\" in name:
-                name = Path(name.replace("\\", "/")).name
-            self._last_saved_name = name
-            self.message_var.set(f"Video diproses: {self._last_saved_name}")
-            return
-        if "no video processed" in low:
-            self._last_outcome = "no_video"
-            self.message_var.set("Tidak ada video yang diproses.")
-            return
-        if "no pending clips" in low or "no more candidates" in low:
-            self._last_outcome = "no_new"
-            self.message_var.set("Tidak ada clip baru untuk diproses.")
-            return
-        if "need processing (0" in low or "0 need processing" in low:
-            self._last_outcome = "no_video"
-            self.message_var.set("Selesai - tidak ada video yang diproses.")
-            return
-        if "skip duplicate" in low:
-            self._last_outcome = "skipped_duplicate"
-            self.message_var.set(line.strip()[:180])
-            return
-        if "review only" in low or "dry run" in low:
-            self._last_outcome = "review"
-            self.message_var.set("Review selesai (tidak upload nyata).")
-            return
-        if "hook saved" in low or "hook selesai" in low:
-            self._last_outcome = "hook_done"
-            self.message_var.set(line.strip()[:180])
-            return
-        if line.startswith("[exit]"):
-            return
-        if line.startswith("[error]"):
-            self._last_outcome = "error"
-            self.message_var.set("Gagal: " + line.replace("[error] ", "")[:170])
-            return
-        if "error" in low and "warning" not in low:
-            self.message_var.set(line.strip()[:180])
+    def style_toplevel(self, win):
+        p = self.p()
+        win.configure(bg=p["bg"])
+        def walk(widget):
+            for child in widget.winfo_children():
+                try:
+                    if isinstance(child, (tk.Frame, tk.LabelFrame)):
+                        child.configure(bg=p["bg"])
+                    elif isinstance(child, tk.Label):
+                        child.configure(bg=p["bg"], fg=p["text"])
+                    elif isinstance(child, tk.Button):
+                        kind = getattr(child, "_kind", "secondary")
+                        if kind == "primary":
+                            color = p[getattr(child, "_color_key", "accent")]
+                            child.configure(bg=color, fg=p["btn_fg"], activebackground=color, activeforeground=p["btn_fg"])
+                        else:
+                            child.configure(bg=p["muted_btn_bg"], fg=p["muted_btn_fg"], activebackground=p["border"], activeforeground=p["muted_btn_fg"])
+                    elif isinstance(child, tk.Text):
+                        child.configure(bg=p["log_bg"], fg=p["log_fg"], insertbackground=p["text"])
+                except Exception:
+                    pass
+                walk(child)
+        walk(win)
 
-    def refresh_status(self):
-        c = clip_counts()
-        for k in ("raw", "ready", "pending", "uploaded"):
-            self.card_vars[k].set(str(c.get(k, 0)))
-        if c.get("state_error"):
-            self.status_var.set("Siap (peringatan baca state)")
-            self.message_var.set(f"Peringatan: state.json tidak bisa dibaca penuh ({c['state_error']}).")
-        elif not self.busy:
-            self.status_var.set("Siap")
-        self.refresh_hook_targets()
-        self.refresh_run_targets()
-        return c
-
-    def refresh_run_targets(self):
-        if not hasattr(self, "raw_target_combo"):
-            return
-        ready_stems = set()
-        if READY_DIR.exists():
-            ready_stems = {p.stem.casefold() for p in READY_DIR.glob("*.mp4") if p.is_file() and p.stat().st_size > 0}
-        raw_files = []
-        if RAW_DIR.exists():
-            raw_files = sorted([p for p in RAW_DIR.glob("*.mp4") if p.is_file()], key=lambda p: p.stat().st_mtime, reverse=True)
-        labels = ["Semua raw pending"]
-        self._run_raw_map = {"Semua raw pending": None}
-        pending_count = 0
-        for p in raw_files:
-            pending = p.stem.casefold() not in ready_stems
-            if pending:
-                pending_count += 1
-            label = f"{p.name} ({'pending' if pending else 'sudah ready'})"
-            labels.append(label)
-            self._run_raw_map[label] = p
-        current = self.raw_target_var.get() if hasattr(self, "raw_target_var") else ""
-        self.raw_target_combo["values"] = labels
-        if current not in labels:
-            self.raw_target_var.set(labels[0])
-        self._update_run_source_ui(pending_count=pending_count)
-
-    def _update_run_source_ui(self, pending_count=None):
-        if not hasattr(self, "run_source_combo"):
-            return
-        src = self.run_source_var.get()
-        show_vod = src.startswith("Link VOD")
-        show_raw = src.startswith("Folder raw")
-        if show_vod:
-            self.vod_entry.pack(side="left", fill="x", expand=True, padx=(10, 0))
+    def refresh_status_style(self):
+        p = self.p()
+        text = (self.status_var.get() or "").lower()
+        if "gagal" in text or "error" in text:
+            bg, fg = p["status_err_bg"], p["status_err_fg"]
+        elif "selesai" in text or "siap" in text or "berhasil" in text:
+            bg, fg = p["status_ok_bg"], p["status_ok_fg"]
         else:
-            self.vod_entry.pack_forget()
-        if show_raw:
-            self.raw_target_combo.pack(side="left", fill="x", expand=True, padx=(10, 0))
-        else:
-            self.raw_target_combo.pack_forget()
-        if show_vod:
-            self.run_hint_var.set("Tempel link Twitch VOD, lalu klik Run Program (akan scan moment lalu proses).")
-        elif show_raw:
-            if pending_count is None:
-                pending_count = sum(1 for k, v in getattr(self, "_run_raw_map", {}).items() if v is not None and "(pending)" in k)
-            self.run_hint_var.set(f"Pilih video raw spesifik atau proses semua pending. Pending: {pending_count}.")
-        else:
-            self.run_hint_var.set("Mode otomatis: ambil clip baru lalu proses clip yang belum ready.")
+            bg, fg = p["status_info_bg"], p["status_info_fg"]
+        self.status_badge.configure(bg=bg, fg=fg)
 
-    def refresh_hook_targets(self):
-        if not hasattr(self, "hook_target_combo"):
-            return
-        ready = []
-        if READY_DIR.exists():
-            ready = sorted([p for p in READY_DIR.glob("*.mp4") if p.is_file() and p.stat().st_size > 0], key=lambda p: p.stat().st_mtime, reverse=True)
-        labels = []
-        self._hook_map = {}
-        for p in ready:
-            mark = " (sudah hook)" if (FINAL_DIR / f"{p.stem}_hook.mp4").exists() else ""
-            label = f"{p.name}{mark}"
-            labels.append(label)
-            self._hook_map[label] = p
-        if not labels:
-            labels = ["(belum ada video ready)"]
-            self._hook_map = {}
-        current = self.hook_target_var.get()
-        self.hook_target_combo["values"] = labels
-        if current not in labels:
-            pick = labels[0]
-            for l in labels:
-                if "(sudah hook)" not in l and not l.startswith("("):
-                    pick = l
-                    break
-            self.hook_target_var.set(pick)
-        if ready:
-            self.hook_hint_var.set(f"{len(ready)} video ready tersedia. Pilih satu lalu klik Hook.")
-        else:
-            self.hook_hint_var.set("Belum ada video ready. Klik Run Program dulu.")
+    def set_status(self, text):
+        self.status_var.set(text)
+        self.status_badge.configure(text=text)
+        self.refresh_status_style()
 
     def open_path(self, path):
         path = Path(path)
         path.mkdir(parents=True, exist_ok=True)
         try:
-            os.startfile(str(path))
-        except Exception as exc:
-            messagebox.showerror("Gagal membuka folder", str(exc))
-
-    def _set_running(self, running, label=""):
-        self.busy = running
-        state = "disabled" if running else "normal"
-        for b in (self.btn_run, self.btn_hook, self.btn_upload):
-            b.config(state=state)
-        self.stop_btn.config(state="normal" if running else "disabled")
-        if running:
-            self.status_var.set(f"Sedang jalan: {label}...")
-            self.message_var.set(f"Sedang menjalankan {label}. Mohon tunggu...")
-        else:
-            self.status_var.set("Siap")
-
-    def _run_commands(self, commands, label, done_message=None, cleanup_files=None):
-        if self.proc is not None:
-            messagebox.showinfo("Sedang berjalan", "Tunggu proses sebelumnya selesai, atau klik Stop.")
-            return
-        if not PY.exists():
-            messagebox.showerror("Python belum siap", f"Venv tidak ditemukan:\n{PY}\n\nJalankan setup.bat dulu (sekali saja).")
-            return
-        self._set_running(True, label)
-        self._last_outcome = None
-        self._last_saved_name = None
-        self._stop_requested = False
-        self._cleanup_files = list(cleanup_files or [])
-
-        def worker():
-            final_code = 0
-            try:
-                env = os.environ.copy()
-                env.setdefault("PYTHONUTF8", "1")
-                env.setdefault("PYTHONIOENCODING", "utf-8")
-                env.setdefault("PYTHONUNBUFFERED", "1")
-                env.setdefault("HF_HOME", r"D:\data\whisper")
-                env.setdefault("HUGGINGFACE_HUB_CACHE", r"D:\data\whisper\hub")
-                for cmd in commands:
-                    self.log_q.put(f"[step] {' '.join(str(x) for x in cmd)}")
-                    proc = subprocess.Popen(
-                        cmd,
-                        cwd=str(BASE_DIR),
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.STDOUT,
-                        text=True,
-                        encoding="utf-8",
-                        errors="replace",
-                        bufsize=1,
-                        env=env,
-                        creationflags=CREATE_NO_WINDOW,
-                    )
-                    self.proc = proc
-                    assert proc.stdout is not None
-                    for line in proc.stdout:
-                        self.log_q.put(line.rstrip("\n"))
-                    final_code = proc.wait()
-                    self.proc = None
-                    if self._stop_requested:
-                        break
-                    if final_code != 0:
-                        break
-                if self._stop_requested:
-                    self.log_q.put("[error] Dihentikan oleh user.")
-                elif final_code == 0:
-                    if done_message:
-                        self.log_q.put(f"[exit] {done_message}")
-                    elif self._last_outcome == "processed":
-                        name = f": {self._last_saved_name}" if self._last_saved_name else ""
-                        self.log_q.put(f"[exit] Selesai - 1 video diproses{name}.")
-                    elif self._last_outcome == "no_new":
-                        self.log_q.put("[exit] Selesai - tidak ada clip baru untuk diproses.")
-                    elif self._last_outcome == "no_video":
-                        self.log_q.put("[exit] Selesai - tidak ada video yang diproses.")
-                    elif self._last_outcome == "review":
-                        self.log_q.put("[exit] Review selesai (tidak upload nyata).")
-                    elif self._last_outcome == "skipped_duplicate":
-                        self.log_q.put("[exit] Selesai - dilewati (sudah pernah diupload/duplikat).")
-                    elif self._last_outcome == "hook_done":
-                        self.log_q.put("[exit] Hook selesai.")
-                    else:
-                        self.log_q.put(f"[exit] {label} selesai.")
-                else:
-                    self.log_q.put(f"[error] {label} gagal (kode {final_code}). Cek Advanced > Lihat log jika perlu.")
-            except Exception as exc:
-                self.proc = None
-                self.log_q.put(f"[error] {exc}")
-            finally:
-                self.proc = None
-                for f in getattr(self, "_cleanup_files", []):
-                    try:
-                        p = Path(f)
-                        if p.exists():
-                            p.unlink()
-                    except Exception:
-                        pass
-                self._cleanup_files = []
-                self.log_q.put(None)
-
-        threading.Thread(target=worker, daemon=True).start()
-
-    def _on_proc_done(self):
-        self._set_running(False)
-        c = self.refresh_status()
-        if self.message_var.get().startswith("Sedang"):
-            if c["pending"] == 0:
-                self.message_var.set("Selesai - tidak ada video yang diproses.")
+            if os.name == "nt":
+                os.startfile(str(path))
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", str(path)])
             else:
-                self.message_var.set("Selesai.")
+                subprocess.Popen(["xdg-open", str(path)])
+        except Exception as exc:
+            messagebox.showerror("Buka folder", str(exc))
+
+    def refresh_hook_targets(self):
+        clips = []
+        if READY_DIR.exists():
+            clips = sorted([p for p in READY_DIR.glob("*.mp4") if p.is_file() and p.stat().st_size > 0], key=lambda p: p.stat().st_mtime, reverse=True)
+        names = [p.name for p in clips]
+        self.hook_target_combo["values"] = names
+        current = self.hook_target_var.get()
+        if current in names:
+            self.hook_target_var.set(current)
+        elif names:
+            self.hook_target_var.set(names[0])
+        else:
+            self.hook_target_var.set("(belum ada video ready)")
+        return clips
+
+    def _update_run_source_ui(self):
+        source = self.run_source_var.get()
+        if source == "Link VOD/Twitch (find moments + proses)":
+            self.vod_entry.pack(side="left", fill="x", expand=True)
+            self.raw_target_combo.pack_forget()
+            self.run_hint_var.set("Masukkan link VOD/Twitch. Program akan cari momen menarik lalu proses.")
+        elif source == "Folder raw yang sudah ada (proses saja)":
+            self.vod_entry.pack_forget()
+            self.raw_target_combo.pack(side="left", fill="x", expand=True)
+            self._refresh_raw_targets()
+            self.run_hint_var.set("Proses clip dari folder raw/. Pilih semua pending atau satu file.")
+        else:
+            self.vod_entry.pack_forget()
+            self.raw_target_combo.pack_forget()
+            self.run_hint_var.set("Ambil clip dari sumber otomatis (manual URL/Twitch) lalu proses ke ready/.")
+
+    def _refresh_raw_targets(self):
+        raw = []
+        if RAW_DIR.exists():
+            raw = sorted([p for p in RAW_DIR.glob("*.mp4") if p.is_file()], key=lambda p: p.stat().st_mtime, reverse=True)
+        values = ["Semua raw pending"] + [p.name for p in raw]
+        self.raw_target_combo["values"] = values
+        if self.raw_target_var.get() not in values:
+            self.raw_target_var.set(values[0])
+
+    def refresh_status(self):
+        counts = clip_counts()
+        for key, var in self.card_vars.items():
+            var.set(str(counts.get(key, 0)))
+        self.refresh_hook_targets()
+        self._refresh_raw_targets()
+        msg = f"Clip mentah {counts['raw']}, siap {counts['ready']}, perlu diproses {counts['pending']}, sudah upload {counts['uploaded']}."
+        if counts.get("state_error"):
+            msg += f" State: {counts['state_error']}"
+        self.message_var.set(msg)
+        self.set_status("Siap")
+
+
+    def _drain_log(self):
+        try:
+            while True:
+                kind, payload = self.log_q.get_nowait()
+                if kind == "line":
+                    self._append_log(payload)
+                elif kind == "status":
+                    self.set_status(payload)
+                elif kind == "message":
+                    self.message_var.set(payload)
+        except queue.Empty:
+            pass
+        self.after(150, self._drain_log)
+
+    def _append_log(self, text):
+        text = (text or "").rstrip("\n")
+        if not text:
+            return
+        app_log = str(text) + "\n"
+        try:
+            APP_LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with APP_LOG_FILE.open("a", encoding="utf-8") as handle:
+                handle.write(app_log)
+        except Exception:
+            pass
+        log_win = getattr(self, "_log_win", None)
+        if log_win is not None and log_win.winfo_exists():
+            widget = getattr(self, "_log_text", None)
+            if widget is not None:
+                widget.insert("end", text + "\n")
+                widget.see("end")
+
+    def start_process(self, cmd, title):
+        if self.proc is not None and self.proc.poll() is None:
+            messagebox.showwarning("Proses berjalan", "Proses masih berjalan. Tunggu atau tekan Stop.")
+            return
+        self.set_status(f"{title} berjalan...")
+        self.message_var.set("Menjalankan proses di background (tanpa CMD).")
+        self.busy = True
+        self._set_buttons_state("disabled")
+        env = os.environ.copy()
+        env.setdefault("PYTHONUTF8", "1")
+        env.setdefault("PYTHONIOENCODING", "utf-8")
+        try:
+            self.proc = subprocess.Popen(
+                cmd,
+                cwd=str(BASE_DIR),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                env=env,
+                creationflags=CREATE_NO_WINDOW,
+            )
+            threading.Thread(target=self._read_process, args=(self.proc, title), daemon=True).start()
+        except Exception as exc:
+            self.busy = False
+            self._set_buttons_state("normal")
+            self.set_status(f"{title} gagal")
+            self.message_var.set(str(exc))
+            messagebox.showerror(title, str(exc))
+
+    def _read_process(self, proc, title):
+        try:
+            for line in proc.stdout:
+                self.log_q.put(("line", line))
+        except Exception as exc:
+            self.log_q.put(("line", f"[reader] {exc}"))
+        code = proc.wait()
+        if code == 0:
+            self.log_q.put(("status", f"{title} selesai"))
+            self.log_q.put(("message", f"{title} selesai dengan exit code 0."))
+        else:
+            self.log_q.put(("status", f"{title} gagal"))
+            self.log_q.put(("message", f"{title} gagal (exit {code}). Cek log di logs/roman_app.log."))
+        self.after(0, self._process_done)
+
+    def _process_done(self):
+        self.busy = False
+        self._set_buttons_state("normal")
+        self.refresh_status()
+        self._append_log("")
+
+    def _set_buttons_state(self, state):
+        for btn in self.primary_buttons.values():
+            btn.configure(state=state)
+        for btn in self.secondary_buttons:
+            btn.configure(state=state)
+        self.run_source_combo.configure(state="disabled" if state == "disabled" else "readonly")
+        self.raw_target_combo.configure(state="disabled" if state == "disabled" else "readonly")
+        self.hook_target_combo.configure(state="disabled" if state == "disabled" else "readonly")
+        self.stop_btn.configure(state="normal" if state == "disabled" else "disabled")
 
     def stop_proc(self):
         proc = self.proc
-        if proc is None:
+        if proc is None or proc.poll() is not None:
             return
-        if messagebox.askyesno("Stop", "Hentikan proses yang sedang berjalan?"):
-            try:
-                self._stop_requested = True
-                proc.terminate()
-                self.message_var.set("Dihentikan oleh user.")
-            except Exception as exc:
-                messagebox.showerror("Stop gagal", str(exc))
+        if not messagebox.askyesno("Stop", "Hentikan proses yang sedang berjalan?"):
+            return
+        try:
+            proc.terminate()
+            self.log_q.put(("status", "Proses dihentikan"))
+            self.message_var.set("Proses dihentikan oleh user.")
+        except Exception as exc:
+            messagebox.showerror("Stop", str(exc))
 
     def run_program(self):
-        src = self.run_source_var.get() if hasattr(self, "run_source_var") else "Otomatis (fetch + proses)"
-        if src.startswith("Link VOD"):
-            url = (self.vod_url_var.get() or "").strip()
-            if not url or url.lower().startswith("http") is False:
-                messagebox.showwarning("VOD URL", "Masukkan link VOD/Twitch yang valid (http/https).")
+        if self.busy:
+            return
+        source = self.run_source_var.get()
+        cmd = [str(PY), str(SCRIPTS_DIR / "main.py")]
+        if source == "Link VOD/Twitch (find moments + proses)":
+            url = self.vod_url_var.get().strip()
+            if not url or url.startswith("https://www.twitch.tv/videos/"):
+                messagebox.showwarning("Link VOD", "Masukkan link VOD/Twitch yang valid.")
                 return
-            self._run_commands(
-                [
-                    [str(PY), str(SCRIPTS_DIR / "find_moments.py"), url, "--cut"],
-                    [str(PY), str(SCRIPTS_DIR / "process.py")],
-                ],
-                "Run Program (VOD)",
-            )
-            return
-        if src.startswith("Folder raw"):
-            selected = self.raw_target_var.get() if hasattr(self, "raw_target_var") else "Semua raw pending"
-            target = self._run_raw_map.get(selected) if hasattr(self, "_run_raw_map") else None
-            if target is None:
-                self._run_commands([[str(PY), str(SCRIPTS_DIR / "process.py")]], "Run Program (Raw)")
+            cmd += ["--vod-url", url]
+        elif source == "Folder raw yang sudah ada (proses saja)":
+            target = self.raw_target_var.get()
+            if target != "Semua raw pending" and RAW_DIR.exists():
+                path = RAW_DIR / target
+                if path.exists():
+                    cmd += ["--file", str(path)]
             else:
-                self._run_commands([[str(PY), str(SCRIPTS_DIR / "process.py"), "--file", str(target)]], "Run Program (Raw)")
+                pending = [p for p in RAW_DIR.glob("*.mp4") if p.is_file()] if RAW_DIR.exists() else []
+                ready = {p.stem.casefold() for p in READY_DIR.glob("*.mp4")} if READY_DIR.exists() else set()
+                missing = [p for p in pending if p.stem.casefold() not in ready]
+                for path in missing:
+                    cmd += ["--file", str(path)]
+        self.start_process(cmd, "Run Program")
+
+    def run_hook(self):
+        if self.busy:
             return
-        self._run_commands(
-            [
-                [str(PY), str(SCRIPTS_DIR / "fetch.py")],
-                [str(PY), str(SCRIPTS_DIR / "process.py")],
-            ],
-            "Run Program",
-        )
+        clips = self.refresh_hook_targets()
+        if not clips:
+            messagebox.showwarning("Hook", "Belum ada video di folder ready/.")
+            return
+        target = self.hook_target_var.get()
+        path = next((p for p in clips if p.name == target), clips[0])
+        hook_text = self._ask_hook_text(path)
+        if not hook_text:
+            return
+        temp_path = Path(tempfile.gettempdir()) / f"roman_hook_input_{os.getpid()}.txt"
+        try:
+            temp_path.write_text(hook_text, encoding="utf-8")
+            out_path = FINAL_DIR / (path.stem + "_hook.mp4")
+            cmd = [str(PY), str(SCRIPTS_DIR / "add_hook.py"), str(path), "--hook-file", str(temp_path), "-o", str(out_path)]
+            self.start_process(cmd, "Hook")
+            self.after(2000, lambda: self._cleanup_temp(temp_path))
+        except Exception as exc:
+            messagebox.showerror("Hook", str(exc))
+
+    def _cleanup_temp(self, path):
+        try:
+            if path.exists():
+                path.unlink()
+        except Exception:
+            pass
 
     def _ask_hook_text(self, target):
         win = tk.Toplevel(self)
         win.title("Tambah Hook")
-        win.geometry("640x260")
-        win.configure(bg="#f6f7fb")
+        win.geometry("640x270")
+        win.configure(bg=self.p()["bg"])
         win.transient(self)
         win.grab_set()
         result = {"text": None}
-        temp_path = Path(tempfile.gettempdir()) / f"roman_hook_input_{os.getpid()}.txt"
-        initial = "BRO IS RAGEPROMPTING😭🥀"
+        temp_path = Path(tempfile.gettempdir()) / f"roman_hook_edit_{os.getpid()}.txt"
+        initial = "BRO IS RAGEPROMPTING\U0001F62D\U0001F940"
 
-        tk.Label(win, text="Tambah Hook", font=("Segoe UI", 13, "bold"), bg="#f6f7fb", fg="#111").pack(anchor="w", padx=16, pady=(14, 2))
-        tk.Label(win, text=f"Video: {target.name}", font=("Segoe UI", 9), bg="#f6f7fb", fg="#555").pack(anchor="w", padx=16)
-        tk.Label(win, text="Teks hook (emoji aman lewat Notepad):", font=("Segoe UI", 9), bg="#f6f7fb", fg="#333").pack(anchor="w", padx=16, pady=(12, 4))
+        title = tk.Label(win, text="Tambah Hook", font=("Segoe UI", 13, "bold"))
+        title.pack(anchor="w", padx=16, pady=(14, 2))
+        target_lbl = tk.Label(win, text=f"Video: {target.name}", font=("Segoe UI", 9))
+        target_lbl.pack(anchor="w", padx=16)
+        prompt = tk.Label(win, text="Teks hook (emoji aman lewat Notepad):", font=("Segoe UI", 9))
+        prompt.pack(anchor="w", padx=16, pady=(12, 4))
         entry = tk.Entry(win, font=("Segoe UI Emoji", 12))
         entry.pack(fill="x", padx=16)
         entry.insert(0, initial)
         entry.focus_set()
         entry.selection_range(0, "end")
-        tk.Label(win, text="Tip: untuk emoji, klik 'Edit di Notepad' lalu simpan & tutup Notepad.", font=("Segoe UI", 9), bg="#f6f7fb", fg="#666").pack(anchor="w", padx=16, pady=(8, 0))
+        tip = tk.Label(win, text="Tip: klik 'Edit di Notepad' untuk paste emoji, Save, tutup Notepad, lalu klik Pakai Hook.", font=("Segoe UI", 9), justify="left")
+        tip.pack(anchor="w", padx=16, pady=(8, 0))
 
-        btns = tk.Frame(win, bg="#f6f7fb")
+        btns = tk.Frame(win)
         btns.pack(fill="x", padx=16, pady=16)
 
         def open_notepad():
@@ -576,159 +753,129 @@ class App(tk.Tk):
                 pass
             win.destroy()
 
-        tk.Button(btns, text="Edit di Notepad (Emoji aman)", command=open_notepad, bg="#eef2ff", fg="#3730a3", relief="flat", padx=12, pady=6).pack(side="left")
-        tk.Button(btns, text="Pakai Hook", command=submit, bg="#2563eb", fg="white", relief="flat", padx=12, pady=6).pack(side="left", padx=(8, 0))
-        tk.Button(btns, text="Batal", command=cancel, relief="flat", bg="#e5e7eb", padx=12, pady=6).pack(side="left", padx=(8, 0))
-        win.bind("<Return>", lambda e: submit())
-        win.bind("<Escape>", lambda e: cancel())
+        btn_edit = self._secondary_btn(btns, "Edit di Notepad (Emoji aman)", open_notepad)
+        btn_edit.pack(side="left")
+        btn_ok = self._primary_btn(btns, "Pakai Hook", submit, "accent")
+        btn_ok.pack(side="left", padx=(8, 0))
+        btn_cancel = self._secondary_btn(btns, "Batal", cancel)
+        btn_cancel.pack(side="left", padx=(8, 0))
+        self.style_toplevel(win)
+        win.bind("<Return>", lambda _e: submit())
+        win.bind("<Escape>", lambda _e: cancel())
         self.wait_window(win)
         return result["text"]
 
-    def run_hook(self):
-        self.refresh_hook_targets()
-        selected = self.hook_target_var.get()
-        target = self._hook_map.get(selected) if hasattr(self, "_hook_map") else None
-        if not target or not target.exists():
-            messagebox.showinfo("Hook", "Pilih video ready dulu dari daftar Hook.\n\nKalau daftar kosong, klik Run Program dulu.")
-            return
-        hook_text = self._ask_hook_text(target)
-        if hook_text is None:
-            return
-        hook_file = None
-        try:
-            fd, temp_name = tempfile.mkstemp(prefix="roman_hook_", suffix=".txt")
-            hook_file = Path(temp_name)
-            with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
-                fh.write(hook_text)
-        except Exception as exc:
-            if hook_file and hook_file.exists():
-                try:
-                    hook_file.unlink()
-                except Exception:
-                    pass
-            messagebox.showerror("Hook", f"Gagal menyiapkan teks hook: {exc}")
-            return
-        cmd = [str(PY), str(SCRIPTS_DIR / "add_hook.py"), str(target), "--hook-file", str(hook_file)]
-        self._run_commands([cmd], "Hook", done_message=f"Hook selesai: {target.name}", cleanup_files=[hook_file])
-
     def run_upload(self):
+        if self.busy:
+            return
         cfg = read_config()
-        review_only = bool(cfg.get("upload_review_only", True))  # UI default safe
-        state = safe_load_state()
-        processed = state.get("processed", {}) if isinstance(state.get("processed"), dict) else {}
-        target = None
-        if READY_DIR.exists():
-            for p in sorted(READY_DIR.glob("*.mp4")):
-                if not p.is_file() or p.stat().st_size == 0:
-                    continue
-                entry = processed.get(p.stem)
-                if isinstance(entry, dict) and (entry.get("youtube_video_id") or entry.get("uploaded_at")):
-                    continue
-                target = p
-                break
-        if target is None:
-            messagebox.showinfo("Upload", "Tidak ada clip siap upload di ready/ (atau semua sudah tercatat terupload).")
+        review = bool(cfg.get("upload_review_only", True))
+        if not messagebox.askyesno("Upload", f"Lanjutkan {'review (tanpa upload)' if review else 'upload'} clip ready?"):
             return
-
-        if review_only:
-            if not messagebox.askyesno("Upload (Review aman)", f"Mode aman aktif (review only).\n\nFile: {target.name}\n\nAksi: simulasi upload (dry-run), TIDAK upload nyata.\nLanjutkan?"):
-                return
-            self._run_commands([[str(PY), str(SCRIPTS_DIR / "upload.py"), "--file", str(target), "--dry-run", "--no-cooldown"]], "Upload Review", done_message=f"Review upload selesai: {target.name}")
-            return
-
-        if not messagebox.askyesno("Upload NYATA", f"Mode upload nyata AKTIF.\n\nFile: {target.name}\n\nIni akan mengupload ke YouTube. Lanjutkan?"):
-            return
-        self._run_commands([[str(PY), str(SCRIPTS_DIR / "upload.py"), "--file", str(target), "--no-cooldown"]], "Upload", done_message=f"Upload selesai: {target.name}")
+        cmd = [str(PY), str(SCRIPTS_DIR / "upload.py")]
+        if review:
+            cmd.append("--dry-run")
+        self.start_process(cmd, "Upload")
 
     def open_settings(self):
         win = tk.Toplevel(self)
-        win.title("Advanced Settings")
-        win.geometry("760x560")
-        win.configure(bg="#f6f7fb")
+        win.title("Advanced")
+        win.geometry("720x520")
+        win.configure(bg=self.p()["bg"])
         win.transient(self)
-
-        tk.Label(win, text="Advanced Settings", font=("Segoe UI", 14, "bold"), bg="#f6f7fb", fg="#111").pack(anchor="w", padx=18, pady=(14, 2))
-        tk.Label(win, text="Pengaturan lanjutan. Yang umum sudah ada di layar utama.", font=("Segoe UI", 9), bg="#f6f7fb", fg="#666").pack(anchor="w", padx=18, pady=(0, 8))
-
-        nb = ttk.Notebook(win)
-        nb.pack(fill="both", expand=True, padx=14, pady=8)
-
-        general = tk.Frame(nb, bg="white", padx=14, pady=14)
-        nb.add(general, text="General")
+        win.grab_set()
         cfg = read_config()
-        review_var = tk.BooleanVar(value=bool(cfg.get("upload_review_only", True)))
-        tk.Checkbutton(general, text="Upload review-only (AMAN, disarankan). Jika mati = Upload akan benar-benar upload.", variable=review_var, bg="white", anchor="w", justify="left", wraplength=680).pack(anchor="w", pady=6)
-        tk.Label(general, text="Privacy default:", bg="white").pack(anchor="w", pady=(10, 2))
-        privacy_var = tk.StringVar(value=str(cfg.get("youtube_privacy_status", "public")))
-        ttk.Combobox(general, textvariable=privacy_var, values=["public", "unlisted", "private"], state="readonly", width=20).pack(anchor="w")
 
-        def save_general():
-            try:
-                write_config_merge({
-                    "upload_review_only": bool(review_var.get()),
-                    "youtube_privacy_status": privacy_var.get().strip() or "public",
-                })
-                messagebox.showinfo("Settings", "Settings disimpan.", parent=win)
-            except Exception as exc:
-                messagebox.showerror("Settings", f"Gagal simpan: {exc}", parent=win)
-        tk.Button(general, text="Simpan", command=save_general, bg="#2563eb", fg="white", relief="flat", padx=12, pady=6).pack(anchor="w", pady=18)
-        tk.Label(general, text="Catatan: secret/token YouTube tidak ditampilkan di sini.", bg="white", fg="#777").pack(anchor="w")
+        header = tk.Label(win, text="Pengaturan Advanced", font=("Segoe UI", 14, "bold"))
+        header.pack(anchor="w", padx=16, pady=(14, 8))
+        note = tk.Label(win, text="Perubahan disimpan ke config/config.json. Jangan simpan kunci OAuth di sini.", font=("Segoe UI", 9), justify="left")
+        note.pack(anchor="w", padx=16)
 
-        urls = tk.Frame(nb, bg="white", padx=14, pady=14)
-        nb.add(urls, text="Manual URLs")
-        tk.Label(urls, text="Satu URL Twitch clip per baris (dipakai saat scrape gagal/403).", bg="white", fg="#444").pack(anchor="w")
-        txt = tk.Text(urls, height=16, wrap="none", font=("Consolas", 9))
-        txt.pack(fill="both", expand=True, pady=8)
+        fields = {}
+        form = tk.Frame(win)
+        form.pack(fill="x", padx=16, pady=12)
+        form.grid_columnconfigure(1, weight=1)
+        rows = [
+            ("upload_review_only", "Upload review-only (disarankan)", "check"),
+            ("privacy_status", "Privacy upload (private/unlisted/public)", "text"),
+            ("max_downloads", "Maksimal download", "text"),
+            ("max_clip_duration", "Durasi clip maksimal (detik)", "text"),
+            ("lookback_days", "Lookback hari", "text"),
+        ]
+        for row, (key, label, kind) in enumerate(rows):
+            lbl = tk.Label(form, text=label, font=("Segoe UI", 9), anchor="w")
+            lbl.grid(row=row, column=0, sticky="w", pady=4)
+            if kind == "check":
+                var = tk.BooleanVar(value=bool(cfg.get(key, True)))
+                tk.Checkbutton(form, text="Aktif", variable=var).grid(row=row, column=1, sticky="w")
+            else:
+                var = tk.StringVar(value=str(cfg.get(key, "")))
+                tk.Entry(form, textvariable=var).grid(row=row, column=1, sticky="ew", pady=4)
+            fields[key] = var
+            self.frames.append(lbl)
+
+        urls_frame = tk.LabelFrame(win, text="Manual URLs (config/manual_urls.txt)")
+        urls_frame.pack(fill="both", expand=True, padx=16, pady=(4, 10))
+        text = tk.Text(urls_frame, height=10, wrap="none")
+        text.pack(fill="both", expand=True, padx=8, pady=8)
         try:
-            if MANUAL_URLS_FILE.exists():
-                txt.insert("1.0", MANUAL_URLS_FILE.read_text(encoding="utf-8"))
-        except Exception as exc:
-            txt.insert("1.0", f"# Gagal baca file: {exc}")
+            existing = MANUAL_URLS_FILE.read_text(encoding="utf-8") if MANUAL_URLS_FILE.exists() else ""
+        except Exception:
+            existing = ""
+        text.insert("1.0", existing)
+        self._log_text_ref = text
+        self._log_win_ref = win
 
-        def save_urls():
+        btns = tk.Frame(win)
+        btns.pack(fill="x", padx=16, pady=14)
+        def save():
             try:
+                patch = {}
+                for key, var in fields.items():
+                    if key == "upload_review_only":
+                        patch[key] = bool(var.get())
+                    elif key in ("max_downloads", "max_clip_duration", "lookback_days"):
+                        raw = var.get().strip()
+                        if raw:
+                            patch[key] = int(raw)
+                    else:
+                        patch[key] = var.get().strip()
+                write_config_merge(patch)
                 MANUAL_URLS_FILE.parent.mkdir(parents=True, exist_ok=True)
-                content = txt.get("1.0", "end").rstrip() + "\n"
-                MANUAL_URLS_FILE.write_text(content, encoding="utf-8")
-                messagebox.showinfo("Manual URLs", "manual_urls.txt disimpan.", parent=win)
+                MANUAL_URLS_FILE.write_text(text.get("1.0", "end").strip() + "\n", encoding="utf-8")
+                self.message_var.set("Pengaturan Advanced tersimpan.")
+                win.destroy()
+                self.refresh_status()
             except Exception as exc:
-                messagebox.showerror("Manual URLs", f"Gagal simpan: {exc}", parent=win)
-        row = tk.Frame(urls, bg="white")
-        row.pack(fill="x")
-        tk.Button(row, text="Simpan URLs", command=save_urls, bg="#2563eb", fg="white", relief="flat", padx=12, pady=6).pack(side="left")
+                messagebox.showerror("Advanced", str(exc), parent=win)
+        btn_save = self._primary_btn(btns, "Simpan", save, "accent")
+        btn_save.pack(side="left")
+        btn_cancel = self._secondary_btn(btns, "Batal", win.destroy)
+        btn_cancel.pack(side="left", padx=(8, 0))
+        self.style_toplevel(win)
 
-        tools = tk.Frame(nb, bg="white", padx=14, pady=14)
-        nb.add(tools, text="Advanced")
-        tk.Label(tools, text="Untuk debugging / akses cepat (disembunyikan dari layar utama).", bg="white", fg="#444").pack(anchor="w", pady=(0, 8))
-        for label, path in [("Buka raw", RAW_DIR), ("Buka ready", READY_DIR), ("Buka final", FINAL_DIR), ("Buka logs", BASE_DIR / "logs"), ("Buka config", BASE_DIR / "config")]:
-            tk.Button(tools, text=label, command=lambda p=path: self.open_path(p), relief="flat", bg="#eef2ff", fg="#3730a3", padx=10, pady=6).pack(anchor="w", pady=3)
+    def open_log(self):
+        win = tk.Toplevel(self)
+        win.title("Log Aplikasi")
+        win.geometry("860x520")
+        win.configure(bg=self.p()["bg"])
+        text = tk.Text(win, wrap="word")
+        text.pack(fill="both", expand=True, padx=12, pady=12)
+        try:
+            content = APP_LOG_FILE.read_text(encoding="utf-8", errors="replace") if APP_LOG_FILE.exists() else "Belum ada log."
+        except Exception as exc:
+            content = f"Gagal baca log: {exc}"
+        text.insert("1.0", content)
+        text.see("end")
+        self._log_win = win
+        self._log_text = text
+        self.style_toplevel(win)
 
-        log_box = tk.Text(tools, height=12, wrap="word", font=("Consolas", 9))
-        log_box.pack(fill="both", expand=True, pady=(10, 0))
-
-        def load_log():
-            path = LOG_FILE if LOG_FILE.exists() else APP_LOG_FILE
-            log_box.delete("1.0", "end")
-            if not path.exists():
-                log_box.insert("1.0", "Belum ada file log.")
-                return
-            try:
-                lines = path.read_text(encoding="utf-8", errors="replace").splitlines()[-200:]
-                log_box.insert("1.0", "\n".join(lines))
-            except Exception as exc:
-                log_box.insert("1.0", f"Gagal baca log: {exc}")
-        tk.Button(tools, text="Muat log terbaru", command=load_log, relief="flat", bg="#f3f4f6", padx=10, pady=6).pack(anchor="w", pady=6)
-        load_log()
 
 def main():
-    try:
-        import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("roman.clip.pipeline")
-    except Exception:
-        pass
     app = App()
     app.mainloop()
 
+
 if __name__ == "__main__":
     main()
-
