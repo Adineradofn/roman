@@ -1,10 +1,10 @@
-@echo off
+﻿@echo off
 setlocal EnableExtensions
 chcp 65001 >nul 2>&1
 cd /d "%~dp0"
 
 set "PY=%~dp0.venv\Scripts\python.exe"
-set "MAIN=%~dp0main.py"
+set "MAIN=%~dp0scripts\main.py"
 
 if not exist "%PY%" (
     echo [ERROR] Python venv not found.
@@ -17,7 +17,7 @@ if not exist "%PY%" (
 )
 
 if not exist "%MAIN%" (
-    echo [ERROR] main.py not found:
+    echo [ERROR] scripts\main.py not found:
     echo         %MAIN%
     echo.
     pause
@@ -32,3 +32,5 @@ if not "%CODE%"=="0" (
 )
 pause
 exit /b %CODE%
+
+

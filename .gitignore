@@ -2,26 +2,61 @@
 .venv/
 __pycache__/
 *.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
 
 # Runtime artifacts
 logs/
 *.log
+data/*
+!data/.gitkeep
+data/state.json
+data/workflow_state.json
 workflow_state.json
 roman.lock
+*.tmp
 
-# Private media (keep folders, ignore video files)
+# Private media (keep folders, ignore video files) - repo-wide for this clip pipeline
 raw/*
 !raw/.gitkeep
 ready/*
 !ready/.gitkeep
 final/*
 !final/.gitkeep
+*.mp4
+*.mkv
+*.webm
+*.mov
+*.srt
+*.ass
+*.part
 
 # Sensitive/local auth/config
+.env
+.env.*
+*.env
+config/config.json
 config.json
+data/state.json
 state.json
-client_secrets.json
+config/manual_urls.txt
+manual_urls.txt
+client_secrets*.json
+client_secret*.json
+credentials.json
+service_account*.json
+*service-account*.json
 token.json
+token*.json
+*.pickle
+*.pem
+*.key
+*.p12
 config/*client_secret*.json
 config/*token*.json
 config/client_secrets.json
@@ -39,4 +74,4 @@ CLAUDE.md
 # OS/editor noise
 .DS_Store
 Thumbs.db
-*.tmp
+desktop.ini

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Unified interactive controller for Roman.
+r"""Unified interactive controller for Roman.
 
 Run via roman.bat (recommended) or:
-    .venv\\Scripts\\python.exe main.py
+    .venv\\Scripts\\python.exe scripts\\main.py
 """
 
 from __future__ import annotations
@@ -19,26 +19,29 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from app_log import APP_LOG_FILE, log_event, log_section
+try:
+    from app_log import APP_LOG_FILE, log_event, log_section
+except ImportError:
+    from scripts.app_log import APP_LOG_FILE, log_event, log_section
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parent.parent
 RAW_DIR = BASE_DIR / "raw"
 READY_DIR = BASE_DIR / "ready"
 FINAL_DIR = BASE_DIR / "final"
 LOGS_DIR = BASE_DIR / "logs"
 CONFIG_DIR = BASE_DIR / "config"
-STATE_FILE = BASE_DIR / "state.json"
-WORKFLOW_STATE_FILE = BASE_DIR / "workflow_state.json"
+STATE_FILE = BASE_DIR / "data" / "state.json"
+WORKFLOW_STATE_FILE = BASE_DIR / "data" / "workflow_state.json"
 LOCK_FILE = LOGS_DIR / "roman.lock"
 VENV_PY = BASE_DIR / ".venv" / "Scripts" / "python.exe"
 PIPELINE_LOG = LOGS_DIR / "pipeline.log"
 
 SCRIPTS = {
-    "fetch": BASE_DIR / "fetch.py",
-    "find_moments": BASE_DIR / "find_moments.py",
-    "process": BASE_DIR / "process.py",
-    "add_hook": BASE_DIR / "add_hook.py",
-    "upload": BASE_DIR / "upload.py",
+    "fetch": BASE_DIR / "scripts" / "fetch.py",
+    "find_moments": BASE_DIR / "scripts" / "find_moments.py",
+    "process": BASE_DIR / "scripts" / "process.py",
+    "add_hook": BASE_DIR / "scripts" / "add_hook.py",
+    "upload": BASE_DIR / "scripts" / "upload.py",
 }
 
 # No arbitrary short timeouts for normal media work; these are safety ceilings.
@@ -1016,7 +1019,7 @@ def choose_from_list(items: list[Path], title: str, *, allow_back: bool = True, 
 # --- Upload helpers ---------------------------------------------------------
 
 def load_config() -> dict:
-    data = load_json_file(BASE_DIR / "config.json", {})
+    data = load_json_file(CONFIG_DIR / "config.json", {})
     return data if isinstance(data, dict) else {}
 
 def resolve_credential_path(name_or_path: str, default_name: str) -> Path | None:
@@ -1048,7 +1051,7 @@ def youtube_config_status() -> tuple[bool, str]:
     client = resolve_credential_path(client_name if isinstance(client_name, str) else "client_secrets.json", "client_secrets.json")
     token = resolve_credential_path(token_name if isinstance(token_name, str) else "token.json", "token.json")
     if client is None:
-        return False, "missing YouTube client secrets (expected client_secrets.json in project root or config/; or set youtube_client_secrets in config.json)"
+        return False, "missing YouTube client secrets (expected config/client_secrets.json; or set youtube_client_secrets in config/config.json)"
     if token is None:
         return True, f"client secrets found ({client.name}); OAuth token will be created on first real upload (console flow)"
     return True, f"configured (client: {client.name}, token: {token.name})"

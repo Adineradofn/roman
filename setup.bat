@@ -1,4 +1,4 @@
-@echo off
+﻿@echo off
 setlocal EnableExtensions
 chcp 65001 >nul 2>&1
 cd /d "%~dp0"
@@ -44,7 +44,7 @@ if errorlevel 1 goto :fail
 if errorlevel 1 goto :fail
 
 echo.
-echo [OK] Setup complete. You can now run roman.bat or run.bat.
+echo [OK] Setup complete. You can now run roman.bat or scripts\run.bat.
 echo     (After renaming this folder, just run setup.bat again.)
 echo.
 pause
@@ -55,3 +55,4 @@ echo.
 echo [ERROR] Dependency install failed. Check your internet connection and try again.
 pause
 exit /b 1
+

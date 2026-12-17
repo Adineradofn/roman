@@ -2,7 +2,7 @@
 r"""Burn a top hook caption onto a rendered 9:16 clip and save to final/.
 
 Usage:
-    .venv\Scripts\python.exe add_hook.py ready\clip.mp4 "Your hook text"
+    .venv\Scripts\python.exe scripts\add_hook.py ready\clip.mp4 "Your hook text"
 """
 
 import argparse
@@ -11,7 +11,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from fetch import BASE_DIR, log
+try:
+    from fetch import BASE_DIR, log
+except ImportError:
+    from scripts.fetch import BASE_DIR, log
 
 READY_DIR = BASE_DIR / "ready"
 FINAL_DIR = BASE_DIR / "final"

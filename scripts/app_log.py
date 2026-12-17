@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shared application logging for Roman.
+r"""Shared application logging for Roman.
 
 Appends timestamped workflow events to logs/pipeline.log while still printing to
 console. Kept separate from fetch.log() (stdout-oriented script logging) so
@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import re
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parent.parent
 LOG_DIR = BASE_DIR / "logs"
 APP_LOG_FILE = LOG_DIR / "pipeline.log"
 

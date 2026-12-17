@@ -2,8 +2,8 @@
 r"""Step 3 - upload a finished clip to YouTube (YouTube Data API v3).
 
 Run with:
-    .venv\Scripts\python.exe upload.py
-    .venv\Scripts\python.exe upload.py --file ready\\clip.mp4 --title "..." --no-cooldown
+    .venv\Scripts\python.exe scripts\upload.py
+    .venv\Scripts\python.exe scripts\upload.py --file ready\\clip.mp4 --title "..." --no-cooldown
 
 Flow:
   1. Optionally enforce a 3-hour cooldown (last_upload_at in state.json). Use
@@ -40,18 +40,29 @@ from googleapiclient.http import MediaFileUpload
 
 # Reuse paths, logging and state helpers from fetch.py so every step agrees on
 # state.json's shape and trimming rules.
-from fetch import (
-    BASE_DIR,
-    format_duration,
-    load_state,
-    log,
-    save_state,
-    seconds_until,
-    utc_now_iso,
-)
+try:
+    from fetch import (
+        BASE_DIR,
+        format_duration,
+        load_state,
+        log,
+        save_state,
+        seconds_until,
+        utc_now_iso,
+    )
+except ImportError:
+    from scripts.fetch import (
+        BASE_DIR,
+        format_duration,
+        load_state,
+        log,
+        save_state,
+        seconds_until,
+        utc_now_iso,
+    )
 
 READY_DIR = BASE_DIR / "ready"
-CONFIG_FILE = BASE_DIR / "config.json"
+CONFIG_FILE = BASE_DIR / "config" / "config.json"
 
 UPLOAD_INTERVAL_SECONDS = 3 * 60 * 60  # 10800 seconds between uploads
 UPLOAD_SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]

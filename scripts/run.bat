@@ -1,13 +1,13 @@
-@echo off
+﻿@echo off
 rem ===========================================================================
 rem  roman pipeline runner
-rem    fetch.py        -> downloads a new clip into raw\   (no cooldown)
-rem    find_moments.py -> (optional) scan VOD, cut top windows into raw\
-rem    process.py      -> renders raw\ clips into ready\   (subtitles + 9:16)
-rem    upload.py       -> uploads one ready\ clip          (3h cooldown, needs OAuth)
+rem    scripts\fetch.py        -> downloads a new clip into raw\   (no cooldown)
+rem    scripts\find_moments.py -> (optional) scan VOD, cut top windows into raw\
+rem    scripts\process.py      -> renders raw\ clips into ready\   (subtitles + 9:16)
+rem    scripts\upload.py       -> uploads one ready\ clip          (3h cooldown, needs OAuth)
 rem
-rem  Usage: run.bat [VOD_URL] [extra find_moments.py flags...]
-rem  If no VOD_URL is given, you are prompted; Enter skips to process.py.
+rem  Usage: run.bat [VOD_URL] [extra scripts\find_moments.py flags...]
+rem  If no VOD_URL is given, you are prompted; Enter skips to process.
 rem
 rem  Every step's stdout/stderr, exit code and timestamp is appended to
 rem  logs\pipeline.log. Exit codes: 0 = ok, 1 = a step failed or setup broke.
@@ -15,13 +15,13 @@ rem ===========================================================================
 setlocal EnableExtensions EnableDelayedExpansion
 chcp 65001 >nul 2>&1
 
-rem Run from this script's folder no matter where it was invoked from.
-cd /d "%~dp0"
-
-set "PY=%~dp0.venv\Scripts\python.exe"
-set "LOGDIR=%~dp0logs"
-set "LOGFILE=%~dp0logs\pipeline.log"
-set "STEPLOG=%~dp0logs\step.tmp"
+rem Run from project root (this script lives in scripts\).
+set "ROOT=%~dp0.."
+cd /d "%ROOT%\"
+set "PY=%ROOT%\.venv\Scripts\python.exe"
+set "LOGDIR=%ROOT%\logs"
+set "LOGFILE=%ROOT%\logs\pipeline.log"
+set "STEPLOG=%ROOT%\logs\step.tmp"
 set "FAILED=0"
 
 rem Force UTF-8 + unbuffered output so anything printed (even Japanese
@@ -68,19 +68,19 @@ if defined VOD_URL (
 rem ---------------------------------------------------------------------------
 rem 1. fetch.py - always runs
 rem ---------------------------------------------------------------------------
-call :run_step fetch.py
+call :run_step scripts\fetch.py
 if not "!CODE!"=="0" (
-    echo [run] WARNING: fetch.py exited with code !CODE!; continuing.
-    echo [%DATE% %TIME%] WARNING fetch.py failed; continuing anyway.>> "%LOGFILE%"
+    echo [run] WARNING: fetch exited with code !CODE!; continuing.
+    echo [%DATE% %TIME%] WARNING fetch failed; continuing anyway.>> "%LOGFILE%"
     set "FAILED=1"
 )
 
 rem ---------------------------------------------------------------------------
-rem 2. find_moments.py - optional VOD scan/cut into raw\ (before process)
+rem 2. find_moments - optional VOD scan/cut into raw\ (before process)
 rem ---------------------------------------------------------------------------
 if defined VOD_URL (
-    echo [run] === find_moments.py ===
-    echo [%DATE% %TIME%] START find_moments.py>> "%LOGFILE%"
+    echo [run] === find_moments ===
+    echo [%DATE% %TIME%] START find_moments>> "%LOGFILE%"
     "%PY%" "%~dp0find_moments.py" "!VOD_URL!" --cut --top 5 --window 25 --min-gap 600 !VOD_EXTRA! > "%STEPLOG%" 2>&1
     set "CODE=!ERRORLEVEL!"
     if exist "%STEPLOG%" (
@@ -88,43 +88,46 @@ if defined VOD_URL (
         type "%STEPLOG%" >> "%LOGFILE%"
         del /q "%STEPLOG%" >nul 2>&1
     )
-    echo [%DATE% %TIME%] find_moments.py exit=!CODE!>> "%LOGFILE%"
+    echo [%DATE% %TIME%] find_moments exit=!CODE!>> "%LOGFILE%"
     if not "!CODE!"=="0" (
-        echo [run] WARNING: find_moments.py exited with code !CODE!; continuing.
-        echo [%DATE% %TIME%] WARNING find_moments.py failed; continuing anyway.>> "%LOGFILE%"
+        echo [run] WARNING: find_moments exited with code !CODE!; continuing.
+        echo [%DATE% %TIME%] WARNING find_moments failed; continuing anyway.>> "%LOGFILE%"
         set "FAILED=1"
     )
 ) else (
-    echo [run] SKIP: no VOD URL provided; skipping find_moments.py.
-    echo [%DATE% %TIME%] SKIP find_moments.py ^(no VOD URL^)>> "%LOGFILE%"
+    echo [run] SKIP: no VOD URL provided; skipping find_moments.
+    echo [%DATE% %TIME%] SKIP find_moments ^(no VOD URL^)>> "%LOGFILE%"
 )
 
 rem ---------------------------------------------------------------------------
-rem 3. process.py - always runs, only touches raw\ clips not yet in ready\
+rem 3. process - always runs, only touches raw\ clips not yet in ready\
 rem ---------------------------------------------------------------------------
-call :run_step process.py
+call :run_step scripts\process.py
 if not "!CODE!"=="0" (
-    echo [run] WARNING: process.py exited with code !CODE!; continuing.
-    echo [%DATE% %TIME%] WARNING process.py failed; continuing anyway.>> "%LOGFILE%"
+    echo [run] WARNING: process exited with code !CODE!; continuing.
+    echo [%DATE% %TIME%] WARNING process failed; continuing anyway.>> "%LOGFILE%"
     set "FAILED=1"
 )
 
 rem ---------------------------------------------------------------------------
-rem 3. upload.py - only when both the script and OAuth secrets are present
+rem 4. upload - only when both the script and OAuth secrets are present
 rem ---------------------------------------------------------------------------
-if not exist "%~dp0upload.py" (
-    echo [run] SKIP: upload.py not found; nothing to upload.
-    echo [%DATE% %TIME%] SKIP upload.py not found.>> "%LOGFILE%"
-) else if not exist "%~dp0client_secrets.json" (
+set "HAS_SECRETS=0"
+if exist "%ROOT%\config\client_secrets.json" set "HAS_SECRETS=1"
+if exist "%ROOT%\client_secrets.json" set "HAS_SECRETS=1"
+if not exist "%ROOT%\scripts\upload.py" (
+    echo [run] SKIP: upload script not found; nothing to upload.
+    echo [%DATE% %TIME%] SKIP upload script not found.>> "%LOGFILE%"
+) else if not "%HAS_SECRETS%"=="1" (
     echo [run] SKIP: client_secrets.json not found.
     echo [run]       Download your OAuth client ^(Desktop app^) from Google Cloud Console
-    echo [run]       and save it as client_secrets.json, then run run.bat again.
+    echo [run]       and save it as config\client_secrets.json, then run scripts\run.bat again.
     echo [%DATE% %TIME%] SKIP client_secrets.json not found.>> "%LOGFILE%"
 ) else (
-    call :run_step upload.py
+    call :run_step scripts\upload.py
     if not "!CODE!"=="0" (
-        echo [run] WARNING: upload.py exited with code !CODE!.
-        echo [%DATE% %TIME%] WARNING upload.py failed.>> "%LOGFILE%"
+        echo [run] WARNING: upload exited with code !CODE!.
+        echo [%DATE% %TIME%] WARNING upload failed.>> "%LOGFILE%"
         set "FAILED=1"
     )
 )
@@ -146,7 +149,7 @@ rem ---------------------------------------------------------------------------
 :run_step
 echo [run] === %~1 ===
 echo [%DATE% %TIME%] --- %~1 --->> "%LOGFILE%"
-"%PY%" "%~dp0%~1" > "%STEPLOG%" 2>&1
+"%PY%" "%ROOT%\%~1" > "%STEPLOG%" 2>&1
 set "CODE=!ERRORLEVEL!"
 if exist "%STEPLOG%" (
     type "%STEPLOG%"
@@ -155,3 +158,7 @@ if exist "%STEPLOG%" (
 )
 echo [%DATE% %TIME%] %~1 exit=!CODE!>> "%LOGFILE%"
 exit /b 0
+
+
+
+

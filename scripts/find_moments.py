@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Find high-energy moments in a VOD/video and optionally cut them into raw/.
+r"""Find high-energy moments in a VOD/video and optionally cut them into raw/.
 
 Usage:
-    .venv\\Scripts\\python.exe find_moments.py <url-or-file> [options]
+    .venv\Scripts\python.exe scripts\find_moments.py <url-or-file> [options]
 
 Default is --dry-run: prints top candidate (start_sec, end_sec) windows only.
 Pass --cut to download/save those windows into raw/ via yt-dlp --download-sections.
@@ -19,7 +19,10 @@ from pathlib import Path
 
 import numpy as np
 
-from fetch import BASE_DIR, RAW_DIR, READY_DIR, log
+try:
+    from fetch import BASE_DIR, RAW_DIR, READY_DIR, log
+except ImportError:
+    from scripts.fetch import BASE_DIR, RAW_DIR, READY_DIR, log
 
 SAMPLE_RATE = 16000
 HOP_SECONDS = 0.5

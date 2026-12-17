@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Step 1 - fetch new Valorant clips from TwitchTracker.
+r"""Step 1 - fetch new Valorant clips from TwitchTracker.
 
 Run with:
-    .venv\\Scripts\\python.exe fetch.py
+    .venv\Scripts\python.exe scripts\fetch.py
 
 Flow:
   1. Scrape https://twitchtracker.com/games/516575/clips and collect direct
@@ -34,12 +34,12 @@ from urllib.parse import urlsplit
 import requests
 from bs4 import BeautifulSoup
 
-# --- Paths (all relative to this file so the script works from any cwd) -----
-BASE_DIR = Path(__file__).resolve().parent
+# --- Paths (project root is the parent of scripts/) -------------------------
+BASE_DIR = Path(__file__).resolve().parent.parent
 RAW_DIR = BASE_DIR / "raw"
 READY_DIR = BASE_DIR / "ready"
-STATE_FILE = BASE_DIR / "state.json"
-MANUAL_URLS_FILE = BASE_DIR / "manual_urls.txt"
+STATE_FILE = BASE_DIR / "data" / "state.json"
+MANUAL_URLS_FILE = BASE_DIR / "config" / "manual_urls.txt"
 
 # File extensions that represent an actual downloaded/rendered clip.
 CLIP_EXTENSIONS = (".mp4", ".mkv", ".webm", ".mov")

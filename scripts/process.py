@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Step 2 - turn downloaded clips into vertical 1080x1920 videos with subtitles.
+r"""Step 2 - turn downloaded clips into vertical 1080x1920 videos with subtitles.
 
 Run with:
-    .venv\\Scripts\\python.exe process.py
+    .venv\Scripts\python.exe scripts\process.py
 
 Flow:
   1. Scan raw/*.mp4. A clip needs processing unless ready/<clip_id>.mp4 exists
@@ -36,7 +36,7 @@ from pathlib import Path
 
 # Keep Hugging Face / faster-whisper model downloads off the C: drive. These
 # must be set BEFORE faster_whisper/huggingface_hub import so their cache paths
-# resolve to D:\data\whisper even when the script runs outside run.bat.
+# resolve to D:\data\whisper even when the script runs outside scripts\run.bat.
 WHISPER_HOME = r"D:\data\whisper"
 os.environ.setdefault("HF_HOME", WHISPER_HOME)
 os.environ.setdefault("HUGGINGFACE_HUB_CACHE", os.path.join(WHISPER_HOME, "hub"))
@@ -46,11 +46,14 @@ from faster_whisper import WhisperModel
 
 # Reuse path, logging and state helpers from fetch.py so both steps agree on
 # state.json's shape and trimming rules.
-from fetch import BASE_DIR, STATE_FILE, load_state, log, save_state
+try:
+    from fetch import BASE_DIR, STATE_FILE, load_state, log, save_state
+except ImportError:
+    from scripts.fetch import BASE_DIR, STATE_FILE, load_state, log, save_state
 
 RAW_DIR = BASE_DIR / "raw"
 READY_DIR = BASE_DIR / "ready"
-CONFIG_FILE = BASE_DIR / "config.json"
+CONFIG_FILE = BASE_DIR / "config" / "config.json"
 
 DEFAULT_MODEL_SIZE = "small"
 DEFAULT_MODEL_DIR = WHISPER_HOME

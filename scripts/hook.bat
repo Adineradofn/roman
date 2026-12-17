@@ -1,12 +1,14 @@
-@echo off
+﻿@echo off
 setlocal EnableExtensions DisableDelayedExpansion
 chcp 65001 >nul
-cd /d "%~dp0"
+set "BASEDIR=%~dp0.."
+for %%I in ("%BASEDIR%") do set "BASEDIR=%%~fI"
+cd /d "%BASEDIR%"
 
 set "BASEDIR=%~dp0"
 if "%BASEDIR:~-1%"=="\" set "BASEDIR=%BASEDIR:~0,-1%"
 set "VENV_PY=%BASEDIR%\.venv\Scripts\python.exe"
-set "HOOK_PY=%BASEDIR%\add_hook.py"
+set "HOOK_PY=%BASEDIR%\scripts\add_hook.py"
 set "READY_DIR=%BASEDIR%\ready"
 set "FINAL_DIR=%BASEDIR%\final"
 
@@ -239,3 +241,5 @@ set "IDX=%~1"
 call set "FNAME=%%FILE_%IDX%%%"
 echo [%IDX%] %FNAME%
 exit /b 0
+
+
