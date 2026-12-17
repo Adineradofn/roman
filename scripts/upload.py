@@ -38,8 +38,6 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaFileUpload
 
-# Reuse paths, logging and state helpers from fetch.py so every step agrees on
-# state.json's shape and trimming rules.
 try:
     from fetch import (
         BASE_DIR,
@@ -72,9 +70,6 @@ DEFAULT_DESCRIPTION = "Valorant clip. #valorant #shorts"
 DEFAULT_CATEGORY_ID = "20"  # Gaming
 DEFAULT_PRIVACY = "public"
 
-
-# --- Config -----------------------------------------------------------------
-
 def load_options():
     """Read optional YouTube settings from config.json, with defaults."""
     file_config = {}
@@ -95,14 +90,12 @@ def load_options():
         p = Path(name)
         if p.is_absolute():
             return p
-        # Prefer config/ for secrets, but also accept project root for backward compat.
         candidate = BASE_DIR / name
         if candidate.exists():
             return candidate
         config_candidate = BASE_DIR / "config" / name
         if config_candidate.exists():
             return config_candidate
-        # Default new location for secrets/tokens is project root unless placed in config/.
         return candidate
 
     privacy = pick_str("youtube_privacy_status", DEFAULT_PRIVACY).lower()
@@ -121,9 +114,6 @@ def load_options():
         "description": pick_str("youtube_description", DEFAULT_DESCRIPTION),
         "review_only": bool(file_config.get("upload_review_only", False)),
     }
-
-
-# --- Auth -------------------------------------------------------------------
 
 def get_credentials(options):
     """Return valid YouTube credentials, running the OAuth flow if needed."""
@@ -160,7 +150,6 @@ def get_credentials(options):
         flow = InstalledAppFlow.from_client_secrets_file(
             str(options["client_secrets"]), UPLOAD_SCOPES
         )
-        # Opens a browser for the one-time consent screen.
         creds = flow.run_local_server(port=0, prompt="consent")
     except Exception as exc:
         log(f"ERROR: OAuth flow failed ({exc}).")
@@ -174,9 +163,6 @@ def get_credentials(options):
 
     return creds
 
-
-# --- Selection --------------------------------------------------------------
-
 def build_video_metadata(entry, options, overrides=None):
     """Build the videos.insert snippet/status body for one clip."""
     overrides = overrides or {}
@@ -187,7 +173,6 @@ def build_video_metadata(entry, options, overrides=None):
         channel=channel, title=title, clip_id=clip_id
     )
     rendered_title = overrides.get("title") or rendered_title
-    # YouTube titles cap at 100 characters; trim defensively.
     rendered_title = rendered_title.replace("\n", " ").strip()[:100]
 
     description = overrides.get("description") if overrides.get("description") is not None else options["description"]
@@ -208,7 +193,6 @@ def build_video_metadata(entry, options, overrides=None):
         },
     }
 
-
 def find_pending_clip(state):
     """Return (clip_id, ready_path, entry) for the first not-yet-uploaded clip."""
     processed = state["processed"]
@@ -218,16 +202,12 @@ def find_pending_clip(state):
         clip_id = path.stem
         entry = processed.get(clip_id)
         if not isinstance(entry, dict):
-            # Render exists but state has no record: adopt it so it can upload.
             entry = {"id": clip_id, "ready_file": str(path.relative_to(BASE_DIR)).replace("\\", "/")}
             processed[clip_id] = entry
         if entry.get("uploaded_at") or entry.get("youtube_video_id"):
             continue
         return clip_id, path, entry
     return None
-
-
-# --- Upload -----------------------------------------------------------------
 
 def upload_video(youtube, path, metadata):
     """Upload one file. Returns the new YouTube video id, or None on failure."""
@@ -261,7 +241,6 @@ def upload_video(youtube, path, metadata):
     log(f"Uploaded: https://youtu.be/{video_id}")
     return video_id
 
-
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Upload a clip to YouTube (optional 3-hour cooldown).")
     parser.add_argument("--file", help="Video file to upload (default: next pending ready/*.mp4)")
@@ -273,7 +252,6 @@ def parse_args(argv=None):
     parser.add_argument("--dry-run", action="store_true", help="Validate inputs/metadata and print plan; do not upload")
     return parser.parse_args(argv)
 
-
 def resolve_target_file(file_arg):
     if not file_arg:
         return None
@@ -281,9 +259,6 @@ def resolve_target_file(file_arg):
     if not p.is_absolute():
         p = (BASE_DIR / p).resolve()
     return p
-
-
-# --- Main -------------------------------------------------------------------
 
 def main(argv=None):
     args = parse_args(argv)
@@ -324,7 +299,6 @@ def main(argv=None):
         log(f"ERROR: {target_path.name} is missing or empty.")
         return 1
 
-    # Explicit local duplicate guard (state is source of truth for upload history).
     processed = state.setdefault("processed", {})
     state_key = clip_id
     for key in processed:
@@ -390,7 +364,6 @@ def main(argv=None):
         log("Next scheduled upload in 3h.")
     return 0
 
-
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
@@ -400,6 +373,5 @@ if __name__ == "__main__":
     except SystemExit:
         raise
     except BaseException:
-        # Print the full traceback so run.bat captures it in logs/pipeline.log.
         traceback.print_exc()
         raise SystemExit(1)

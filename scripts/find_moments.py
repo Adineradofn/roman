@@ -35,10 +35,8 @@ DOWNLOAD_TIMEOUT = 600
 PROBE_TIMEOUT = 120
 CUT_TIMEOUT = 300
 
-
 def is_url(value):
     return re.match(r"^https?://", value, re.IGNORECASE) is not None
-
 
 def run(cmd, timeout=PROBE_TIMEOUT, capture=True, check=False):
     return subprocess.run(
@@ -48,7 +46,6 @@ def run(cmd, timeout=PROBE_TIMEOUT, capture=True, check=False):
         timeout=timeout,
         check=check,
     )
-
 
 def run_stream(cmd, timeout=PROBE_TIMEOUT):
     """Run a command with live console output (no capture) so long cuts show progress."""
@@ -64,13 +61,11 @@ def run_stream(cmd, timeout=PROBE_TIMEOUT):
         raise
     return subprocess.CompletedProcess(cmd, returncode)
 
-
 def ffmpeg_cmd():
     path = shutil.which("ffmpeg")
     if not path:
         raise RuntimeError("ffmpeg not found on PATH")
     return path
-
 
 def ffprobe_cmd():
     path = shutil.which("ffprobe")
@@ -78,18 +73,15 @@ def ffprobe_cmd():
         raise RuntimeError("ffprobe not found on PATH")
     return path
 
-
 def yt_dlp_base():
     exe = shutil.which("yt-dlp")
     if exe:
         return [exe]
     return [sys.executable, "-m", "yt_dlp"]
 
-
 def safe_name(value):
     value = re.sub(r"[^A-Za-z0-9._-]+", "_", value).strip("._")
     return value[:120] or "clip"
-
 
 def probe_duration_local(path):
     cmd = [
@@ -107,7 +99,6 @@ def probe_duration_local(path):
         return value if value > 0 else None
     except ValueError:
         return None
-
 
 def probe_duration_source(source):
     """Try ffprobe on a URL/stream; return duration seconds or None."""
@@ -129,7 +120,6 @@ def probe_duration_source(source):
         return value if math.isfinite(value) and value > 0 else None
     except ValueError:
         return None
-
 
 def yt_dlp_info(url):
     """Return dict with id/title/duration/audio_url for a remote URL."""
@@ -162,7 +152,6 @@ def yt_dlp_info(url):
         except ValueError:
             duration = None
 
-    # Prefer audio-only stream so we don't pull high-res video while scanning.
     audio_cmd = base + [
         "--no-playlist",
         "--no-warnings",
@@ -179,12 +168,9 @@ def yt_dlp_info(url):
                 audio_url = raw
                 break
     if not audio_url:
-        # Fall back to ffmpeg reading the original URL via yt-dlp is not possible;
-        # let ffmpeg try the page URL only if it looks direct (rare). Otherwise fail clearly.
         raise RuntimeError("could not resolve a remote audio stream URL via yt-dlp")
 
     return {"id": vid, "title": title, "duration": duration, "audio_url": audio_url}
-
 
 def resolve_source(source):
     """Return (scan_input, duration, label, source_url_or_none)."""
@@ -201,7 +187,6 @@ def resolve_source(source):
         raise FileNotFoundError(f"input not found: {source}")
     duration = probe_duration_local(path)
     return str(path), duration, safe_name(path.stem), None
-
 
 def read_audio_rms_series(scan_input, hop_seconds=HOP_SECONDS):
     """Decode audio via ffmpeg and return per-hop RMS values."""
@@ -255,7 +240,6 @@ def read_audio_rms_series(scan_input, hop_seconds=HOP_SECONDS):
         raise RuntimeError("no audio samples decoded")
     return np.array(rms_values, dtype=np.float32), hop_seconds
 
-
 def smooth(values, radius=2):
     if radius <= 0 or values.size == 0:
         return values
@@ -263,7 +247,6 @@ def smooth(values, radius=2):
     kernel /= kernel.sum()
     padded = np.pad(values, (radius, radius), mode="edge")
     return np.convolve(padded, kernel, mode="valid")
-
 
 def decay_envelope(values, attack_hops=1, release_hops=24):
     """Fast attack, slow release so peaks taper off gradually."""
@@ -279,12 +262,10 @@ def decay_envelope(values, attack_hops=1, release_hops=24):
         out[i] = prev + alpha * (cur - prev)
     return out
 
-
 def score_audio_peaks(rms_values, hop_seconds, window_seconds):
     """Return list of (center_sec, score) for windowed loudness peaks."""
     if rms_values.size == 0:
         return []
-    # Convert to dB-like scale for stability, then normalize.
     db = 20.0 * np.log10(np.maximum(rms_values, 1e-6))
     db = smooth(db, radius=3)
     baseline = float(np.median(db))
@@ -293,7 +274,6 @@ def score_audio_peaks(rms_values, hop_seconds, window_seconds):
     if float(np.max(prominence)) <= 0:
         prominence = db - float(np.min(db))
 
-    # Fast rise, slow fall so loudness peaks taper off gradually.
     release_hops = max(20, int(round(14.0 / max(hop_seconds, 1e-6))))
     prominence = decay_envelope(prominence, attack_hops=1, release_hops=release_hops)
 
@@ -304,7 +284,6 @@ def score_audio_peaks(rms_values, hop_seconds, window_seconds):
     for i in range(n):
         lo = max(0, i - half)
         hi = min(n, i + half)
-        # Favor sustained loud windows, with a small peak bonus.
         window_mean = float(np.mean(prominence[lo:hi]))
         peak_bonus = float(prominence[i]) * 0.35
         scores.append(window_mean + peak_bonus)
@@ -324,7 +303,6 @@ def score_audio_peaks(rms_values, hop_seconds, window_seconds):
     candidates.sort(key=lambda x: x[1], reverse=True)
     return candidates
 
-
 def _extract_offset_seconds(item):
     if not isinstance(item, dict):
         return None
@@ -336,11 +314,9 @@ def _extract_offset_seconds(item):
                     return value
             except (TypeError, ValueError):
                 pass
-    # Twitch chat dump shapes
     if isinstance(item.get("content_offset_seconds"), (int, float)):
         return float(item["content_offset_seconds"])
     return None
-
 
 def load_chat_offsets(chat_json_path):
     path = Path(chat_json_path)
@@ -355,7 +331,6 @@ def load_chat_offsets(chat_json_path):
                 items = value
                 break
         if not items and all(isinstance(v, list) for v in data.values()):
-            # Pick the largest list as a fallback.
             items = max((v for v in data.values() if isinstance(v, list)), key=len, default=[])
     offsets = []
     for item in items:
@@ -363,7 +338,6 @@ def load_chat_offsets(chat_json_path):
         if sec is not None:
             offsets.append(sec)
     return offsets
-
 
 def score_chat_peaks(offsets, duration, hop_seconds, window_seconds):
     if not offsets:
@@ -403,7 +377,6 @@ def score_chat_peaks(offsets, duration, hop_seconds, window_seconds):
     candidates.sort(key=lambda x: x[1], reverse=True)
     return candidates
 
-
 def merge_peak_sources(audio_peaks, chat_peaks, audio_weight=0.7, chat_weight=0.3):
     merged = {}
     def add(peaks, weight):
@@ -416,7 +389,6 @@ def merge_peak_sources(audio_peaks, chat_peaks, audio_weight=0.7, chat_weight=0.
     items.sort(key=lambda x: x[1], reverse=True)
     return items
 
-
 def select_windows(peaks, duration, window_seconds, top_n, min_gap):
     selected = []
     for center, score in peaks:
@@ -426,7 +398,6 @@ def select_windows(peaks, duration, window_seconds, top_n, min_gap):
             if end > duration:
                 end = duration
                 start = max(0.0, end - window_seconds)
-        # Enforce spacing between window centers.
         too_close = False
         for s in selected:
             if abs(((start + end) / 2.0) - ((s["start"] + s["end"]) / 2.0)) < min_gap:
@@ -440,7 +411,6 @@ def select_windows(peaks, duration, window_seconds, top_n, min_gap):
     selected.sort(key=lambda x: x["start"])
     return selected
 
-
 def format_ts(seconds):
     seconds = max(0.0, float(seconds))
     h = int(seconds // 3600)
@@ -450,10 +420,8 @@ def format_ts(seconds):
         return f"{h:02d}:{m:02d}:{s:06.3f}"
     return f"{m:02d}:{s:06.3f}"
 
-
 def window_stamp(start, end):
     return f"{int(round(start))}-{int(round(end))}"
-
 
 def find_existing_cut(base_label, start, end):
     """Return an existing raw/ready cut for this source window, if any."""
@@ -468,7 +436,6 @@ def find_existing_cut(base_label, start, end):
                     return candidate
     return None
 
-
 def unique_output_path(base_label, start, end, ext=".mp4"):
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     stamp = window_stamp(start, end)
@@ -480,7 +447,6 @@ def unique_output_path(base_label, start, end, ext=".mp4"):
         n += 1
     return path
 
-
 def _find_cut_output(out_path):
     if out_path.exists() and out_path.stat().st_size > 0:
         return out_path
@@ -489,7 +455,6 @@ def _find_cut_output(out_path):
         if c.is_file() and c.suffix.lower() in (".mp4", ".mkv", ".webm", ".mov") and c.stat().st_size > 0:
             return c
     return None
-
 
 def _run_cut(cmd, out_path, timeout, label):
     log(label)
@@ -501,14 +466,11 @@ def _run_cut(cmd, out_path, timeout, label):
     if res.returncode == 0 and produced:
         return produced
     if produced:
-        # Some ffmpeg postprocess exits nonzero but a usable file exists.
         log(f"WARN: yt-dlp exited {res.returncode} but output exists; using {produced.name}")
         return produced
     raise RuntimeError(f"yt-dlp cut failed (exit {res.returncode})")
 
-
 def cut_window(source_url, start, end, out_path, timeout=CUT_TIMEOUT):
-    # yt-dlp download-sections expects times; use seconds for precision.
     section = f"*{start:.3f}-{end:.3f}"
     base = yt_dlp_base() + [
         "--no-playlist",
@@ -520,15 +482,12 @@ def cut_window(source_url, start, end, out_path, timeout=CUT_TIMEOUT):
         source_url,
     ]
     label = f"Cutting {format_ts(start)} -> {format_ts(end)}"
-    # First attempt: fast keyframe cut. Second: precise re-encode cut (slower but
-    # avoids HLS/keyframe seek stalls on long VODs).
     attempts = [
         (base + ["--force-keyframes-at-cuts"], f"{label} (keyframe cut)"),
         (base, f"{label} (retry without force-keyframes)"),
     ]
     last_error = None
     for cmd, attempt_label in attempts:
-        # Clean partial outputs before retry.
         for p in out_path.parent.glob(out_path.stem + ".*"):
             if p.is_file():
                 try:
@@ -542,7 +501,6 @@ def cut_window(source_url, start, end, out_path, timeout=CUT_TIMEOUT):
             log(f"WARN: cut attempt failed: {exc}")
     raise RuntimeError(str(last_error) if last_error else "yt-dlp cut failed")
 
-
 def print_candidates(windows, duration, source_label):
     print("")
     print(f"Top {len(windows)} candidate(s) for {source_label}:")
@@ -554,7 +512,6 @@ def print_candidates(windows, duration, source_label):
         score = item["score"]
         print(f"{i:2d}. start={start:8.2f}s  end={end:8.2f}s  dur={end-start:6.2f}s  score={score:.3f}  [{format_ts(start)} -> {format_ts(end)}]")
     print("")
-
 
 def main():
     parser = argparse.ArgumentParser(description="Find high-energy moments in a VOD/video.")
@@ -637,7 +594,6 @@ def main():
     if not saved:
         raise SystemExit("All cuts failed.")
     return 0
-
 
 if __name__ == "__main__":
     try:

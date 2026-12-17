@@ -44,8 +44,6 @@ SCRIPTS = {
     "upload": BASE_DIR / "scripts" / "upload.py",
 }
 
-# No arbitrary short timeouts for normal media work; these are safety ceilings.
-# Override via env vars if needed.
 DEFAULT_TIMEOUTS = {
     "fetch": int(os.environ.get("ROMAN_TIMEOUT_FETCH", "900")),          # 15 min
     "find_moments": int(os.environ.get("ROMAN_TIMEOUT_VOD", "7200")),    # 2 hr (download/cut can be long)
@@ -136,7 +134,6 @@ def load_workflow_state() -> dict:
             f"workflow_state.json is corrupted and was NOT silently reset ({err}). Backup: {backup.name if backup else 'none'}",
             echo=True,
         )
-        # Fresh in-memory structure; corrupted file is preserved on disk until a safe explicit save.
         data = {"_corrupted_backup": str(backup) if backup else None, "runs": [], "clips": {}}
     if not isinstance(data, dict):
         data = {"runs": [], "clips": {}}
@@ -212,8 +209,6 @@ def sync_workflow_from_state() -> None:
     if changed:
         save_workflow_state(wf)
 
-# --- Locking (Windows-safe, atomic) ----------------------------------------
-
 def _pid_is_running(pid: int) -> bool:
     if not isinstance(pid, int) or pid <= 0:
         return False
@@ -275,7 +270,6 @@ def _process_image_name(pid: int) -> str | None:
     if not isinstance(pid, int) or pid <= 0:
         return None
     try:
-        # Query limited info gives exe path on modern Windows.
         import ctypes
         from ctypes import wintypes
         kernel32 = ctypes.windll.kernel32
@@ -286,7 +280,6 @@ def _process_image_name(pid: int) -> str | None:
         try:
             buf = ctypes.create_unicode_buffer(32768)
             size = wintypes.DWORD(len(buf))
-            # QueryFullProcessImageNameW
             if kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
                 return buf.value
             return None
@@ -309,18 +302,15 @@ def _lock_is_stale(lock_data: dict) -> tuple[bool, str]:
     if not _pid_is_running(pid):
         return True, f"PID {pid} is not running"
 
-    # PID is running; do NOT assume it's Roman (PID reuse risk).
     recorded_start = lock_data.get("process_start_time")
     current_start = _windows_process_start_time(pid)
     if recorded_start and current_start:
         if recorded_start != current_start:
             return True, f"PID {pid} reused (start time mismatch)"
-        # Same PID and same start time: likely same process. If it's our app, treat active.
         if lock_data.get("app") == "roman":
             return False, f"PID {pid} is running (same process start time; app=roman)"
         return False, f"PID {pid} is running (same start time)"
 
-    # Running PID but we cannot prove identity. Be conservative: treat as active.
     image = _process_image_name(pid)
     if image:
         return False, f"PID {pid} is running ({Path(image).name}); ownership unverified"
@@ -355,7 +345,6 @@ def acquire_lock() -> bool:
             except Exception:
                 pass
             try:
-                # only remove if it's still ours (best effort)
                 cur = _read_lock(LOCK_FILE)
                 if cur.get("pid") == os.getpid():
                     LOCK_FILE.unlink(missing_ok=True)
@@ -382,7 +371,6 @@ def acquire_lock() -> bool:
         if not stale2:
             log_event(f"Lock is no longer stale ({reason2}); not removing.", echo=True)
             return False
-        # Only remove when we positively identified staleness (dead PID / start mismatch).
         LOCK_FILE.unlink(missing_ok=True)
     except FileNotFoundError:
         pass
@@ -412,8 +400,6 @@ def release_lock() -> None:
     except Exception:
         pass
 
-# --- Subprocess execution ---------------------------------------------------
-
 def _decode_output_bytes(data: bytes) -> str:
     if not data:
         return ""
@@ -423,7 +409,6 @@ def _decode_output_bytes(data: bytes) -> str:
         except Exception:
             continue
     return data.decode("utf-8", errors="replace")
-
 
 def run_script(name: str, args: list[str] | None = None, *, timeout: int | None = None, capture_output: bool = True) -> dict:
     """Run a pipeline script, stream output to console, append raw output to pipeline.log.
@@ -565,8 +550,6 @@ def script_failure_reason(result: dict) -> str:
         return str(result["error"])
     return f"exit code {result.get('exit_code')}"
 
-# --- Filesystem helpers -----------------------------------------------------
-
 def file_size_mb(path: Path) -> float:
     try:
         return path.stat().st_size / 1024 / 1024
@@ -626,9 +609,7 @@ def detect_new_mp4_files(folder: Path, before: dict[str, tuple[int, int]]) -> li
             new_paths.append(Path(key))
             continue
         if before[key] != meta:
-            # Existing file changed during this run; do not treat as a new clip to process.
             log_event(f"Detected changed existing file during scan (will not auto-select): {Path(key).name}")
-    # restore original case/path from folder listing
     by_lower = {str(p.resolve()).lower(): p for p in list_mp4(folder)}
     return [by_lower[k] for k in sorted(by_lower.keys()) if k in {str(p).lower() for p in new_paths} and k in by_lower]
 
@@ -643,7 +624,6 @@ def parse_saved_clip_paths_from_output(output: str) -> list[Path]:
         candidate = RAW_DIR / name
         if candidate.exists() and candidate.is_file():
             found.append(candidate.resolve())
-    # unique preserve order
     uniq: list[Path] = []
     seen = set()
     for p in found:
@@ -676,8 +656,6 @@ def source_menu() -> str:
     print("[0] Exit")
     print()
     return prompt("Select option: ").strip()
-
-# --- Source steps -----------------------------------------------------------
 
 def step_fetch() -> tuple[str, list[Path], str | None]:
     banner("STEP 1 - FETCH TWITCH CLIPS")
@@ -735,7 +713,6 @@ def step_scan_vod() -> tuple[str, list[Path], str | None]:
     result = run_script("find_moments", [url, "--cut"])
     new_files = detect_new_mp4_files(RAW_DIR, before)
     parsed = parse_saved_clip_paths_from_output(result.get("output", ""))
-    # Prefer parsed saved paths (exact current-run outputs); fall back to snapshot diff.
     selected: list[Path] = []
     seen = set()
     for p in [*parsed, *new_files]:
@@ -781,8 +758,6 @@ def step_use_existing_raw() -> tuple[str, list[Path], str | None]:
     for p in raw_videos:
         print(f"- {p.name}")
     return "SUCCESS", raw_videos, None
-
-# --- Processing -------------------------------------------------------------
 
 def process_selected_clips(raw_videos: list[Path], *, source: str) -> str:
     """Process only the selected raw clips.
@@ -846,12 +821,10 @@ def process_selected_clips(raw_videos: list[Path], *, source: str) -> str:
         sync_workflow_from_state()
         return "SUCCESS" if result["ok"] else "FAILED"
     finally:
-        # Restore moved files even on failure/interrupt.
         restore_errors = []
         for src, dest in reversed(moved_aside):
             try:
                 if dest.exists():
-                    # Do not overwrite an unexpected file; keep moved-aside copy.
                     restore_errors.append(f"restore conflict for {dest.name}")
                     continue
                 shutil.move(str(src), str(dest))
@@ -863,12 +836,9 @@ def process_selected_clips(raw_videos: list[Path], *, source: str) -> str:
             log_event(f"Restore warning: {err}", echo=True)
         if temp_hold is not None:
             try:
-                # remove only if empty
                 temp_hold.rmdir()
             except Exception:
                 pass
-
-# --- Hooks ------------------------------------------------------------------
 
 def hook_output_path_for(source_video: Path) -> Path:
     candidate = FINAL_DIR / f"{source_video.stem}.mp4"
@@ -1015,8 +985,6 @@ def choose_from_list(items: list[Path], title: str, *, allow_back: bool = True, 
             if 1 <= n <= len(items):
                 return items[n - 1]
         print("Invalid selection. Try again.")
-
-# --- Upload helpers ---------------------------------------------------------
 
 def load_config() -> dict:
     data = load_json_file(CONFIG_DIR / "config.json", {})
@@ -1188,7 +1156,6 @@ def step_youtube_upload() -> dict:
 
     title = prompt("Video title (leave blank for default): ").strip()
     description = prompt("Video description (optional): ").strip()
-    # Match upload.py default privacy (public) unless user explicitly chooses otherwise.
     privacy = prompt("Privacy (public/unlisted/private) [default: public]: ").strip().lower() or "public"
     if privacy not in {"public", "unlisted", "private"}:
         print("Invalid privacy value. Use public, unlisted, or private.")
@@ -1237,9 +1204,6 @@ def step_youtube_upload() -> dict:
     log_event(f"Upload command failed for {chosen.name}: {reason}", echo=True)
     return {"status": "FAILED", "file": chosen.name, "reason": reason}
 
-
-# --- Main -------------------------------------------------------------------
-
 def print_summary(results: dict, *, source: str) -> None:
     banner("WORKFLOW SUMMARY")
     labels = [
@@ -1270,7 +1234,6 @@ def print_summary(results: dict, *, source: str) -> None:
     else:
         print("Workflow finished.")
 
-
 def write_run_record(results: dict, source: str) -> None:
     wf = load_workflow_state()
     runs = wf.setdefault("runs", [])
@@ -1281,7 +1244,6 @@ def write_run_record(results: dict, source: str) -> None:
         "results": {k: v for k, v in results.items() if not k.startswith("_")},
     })
     save_workflow_state(wf)
-
 
 def main() -> int:
     configure_stdio()
@@ -1384,7 +1346,6 @@ def main() -> int:
         except Exception as e:
             log_event(f"Failed to write workflow run record: {e}", echo=True)
         release_lock()
-
 
 if __name__ == "__main__":
     try:

@@ -38,7 +38,6 @@ def log_event(message: str, *, also_print: bool = True, echo: bool = False, sour
     if not clean:
         return ""
 
-    # Avoid immediate duplicates (e.g. same event emitted by wrapper + caller).
     if clean == _LAST_EVENT:
         return clean
     _LAST_EVENT = clean
@@ -49,7 +48,6 @@ def log_event(message: str, *, also_print: bool = True, echo: bool = False, sour
         with APP_LOG_FILE.open("a", encoding="utf-8") as fh:
             fh.write(line + "\n")
     except Exception:
-        # Logging must never break the workflow.
         pass
 
     if also_print and echo:

@@ -35,9 +35,7 @@ EMOJI_FONT_CANDIDATES = [
     r"C:\Windows\Fonts\seguisym.ttf",
 ]
 
-
 def _is_emoji_cp(cp):
-    # Covers common emoji ranges + symbols rendered as emoji; includes modifiers/selectors.
     return (
         0x1F000 <= cp <= 0x1FAFF  # pictographs, symbols, supplemental
         or 0x2600 <= cp <= 0x27BF  # misc symbols / dingbats
@@ -49,10 +47,8 @@ def _is_emoji_cp(cp):
         or 0xE0020 <= cp <= 0xE007F  # tag sequences
     )
 
-
 def _is_emoji_base(cp):
     return _is_emoji_cp(cp) and cp not in (0x200D, 0xFE0F, 0xFE0E, 0x20E3) and not (0x1F3FB <= cp <= 0x1F3FF)
-
 
 def split_hook_segments(text):
     """Split text into [('text', str), ('emoji', str)] preserving order."""
@@ -65,7 +61,6 @@ def split_hook_segments(text):
         ch = chars[i]
         cp = ord(ch)
         if _is_emoji_base(cp) or (buf_kind == "emoji" and cp in (0x200D, 0xFE0F, 0xFE0E, 0x20E3) or (0x1F3FB <= cp <= 0x1F3FF)):
-            # Start/continue emoji cluster.
             if buf_kind != "emoji":
                 if buf:
                     segments.append((buf_kind, "".join(buf)))
@@ -73,7 +68,6 @@ def split_hook_segments(text):
                 buf_kind = "emoji"
             else:
                 buf.append(ch)
-            # Consume continuation of an emoji sequence (ZWJ chains, skin tones, variation selectors, keycap combining).
             i += 1
             while i < len(chars):
                 ncp = ord(chars[i])
@@ -82,11 +76,9 @@ def split_hook_segments(text):
                     i += 1
                     continue
                 if ncp == 0x200D:
-                    # ZWJ: include joiner and next emoji char(s) if present.
                     buf.append(chars[i])
                     i += 1
                     if i < len(chars):
-                        # consume next base emoji + its modifiers
                         buf.append(chars[i])
                         i += 1
                         while i < len(chars) and (ord(chars[i]) in (0xFE0F, 0xFE0E, 0x20E3) or (0x1F3FB <= ord(chars[i]) <= 0x1F3FF)):
@@ -106,7 +98,6 @@ def split_hook_segments(text):
             i += 1
     if buf:
         segments.append((buf_kind, "".join(buf)))
-    # Merge adjacent same-kind segments (defensive)
     merged = []
     for kind, s in segments:
         if not s:
@@ -116,7 +107,6 @@ def split_hook_segments(text):
         else:
             merged.append((kind, s))
     return merged
-
 
 def _load_font(candidates, size):
     from PIL import ImageFont
@@ -128,11 +118,9 @@ def _load_font(candidates, size):
             continue
     return ImageFont.load_default()
 
-
 def _measure_text(draw, text, font):
     bbox = draw.textbbox((0, 0), text, font=font)
     return bbox[2] - bbox[0], bbox[3] - bbox[1], bbox
-
 
 def render_hook_png(text, out_path):
     from PIL import Image, ImageDraw
@@ -146,13 +134,11 @@ def render_hook_png(text, out_path):
     if not segments:
         segments = [("text", text)]
 
-    # Measure total width and max height.
     total_width = 0
     max_h = 0
     measurements = []
     for kind, seg in segments:
         font = emoji_font if kind == "emoji" else text_font
-        # For emoji, embedded_color measurement can be quirky; use textbbox.
         bbox = draw.textbbox((0, 0), seg, font=font, embedded_color=(kind == "emoji"))
         w = bbox[2] - bbox[0]
         h = bbox[3] - bbox[1]
@@ -164,11 +150,8 @@ def render_hook_png(text, out_path):
     x = max(0, (TARGET_WIDTH - total_width) // 2)
     y = HOOK_MARGIN_TOP
 
-    # Draw text segments with outline; emoji segments in native color.
-    # First pass: outlines for text only.
     for kind, seg, font, w, h, bbox in measurements:
         if kind == "text":
-            # Draw outline by offsetting.
             for dx in range(-HOOK_OUTLINE, HOOK_OUTLINE + 1):
                 for dy in range(-HOOK_OUTLINE, HOOK_OUTLINE + 1):
                     if dx * dx + dy * dy > HOOK_OUTLINE * HOOK_OUTLINE:
@@ -178,15 +161,11 @@ def render_hook_png(text, out_path):
                     draw.text((x + dx, y + dy), seg, font=font, fill=(0, 0, 0, 255))
             draw.text((x, y), seg, font=font, fill=(255, 255, 255, 255))
         else:
-            # Emoji: draw with embedded color. Add a subtle dark shadow for readability.
             shadow_off = max(1, HOOK_OUTLINE // 2)
-            # Shadow: render emoji as mask-like by drawing black behind with slight offset.
-            # Pillow embedded_color ignores fill; shadow is approximated by drawing again offset on a temp layer.
             try:
                 shadow = Image.new("RGBA", (TARGET_WIDTH, TARGET_HEIGHT), (0, 0, 0, 0))
                 sdraw = ImageDraw.Draw(shadow)
                 sdraw.text((x + shadow_off, y + shadow_off), seg, font=font, embedded_color=True)
-                # tint shadow to black semi-transparent
                 alpha = shadow.split()[3]
                 black = Image.new("RGBA", shadow.size, (0, 0, 0, 160))
                 img.paste(black, (0, 0), alpha)
@@ -198,7 +177,6 @@ def render_hook_png(text, out_path):
     out_path.parent.mkdir(parents=True, exist_ok=True)
     img.save(out_path)
     return out_path
-
 
 def get_duration(video_path):
     ffprobe = shutil.which("ffprobe")
@@ -226,20 +204,16 @@ def get_duration(video_path):
     except ValueError:
         return None
 
-
 def ffmpeg_path():
     path = shutil.which("ffmpeg")
     if not path:
         raise RuntimeError("ffmpeg not found on PATH")
     return path
 
-
 def run_ffmpeg(cmd):
     return subprocess.run(cmd, capture_output=True, text=True, timeout=600)
 
-
 def build_command(ffmpeg, video_path, overlay_path, output_path, encoder):
-    # Overlay full-frame transparent PNG (text + full-color emoji) onto video.
     return [
         ffmpeg,
         "-y",
@@ -268,14 +242,12 @@ def build_command(ffmpeg, video_path, overlay_path, output_path, encoder):
         str(output_path),
     ]
 
-
 def pick_encoder(configured):
     encoders = [configured]
     for enc in ENCODER_FALLBACKS:
         if enc not in encoders:
             encoders.append(enc)
     return encoders
-
 
 def render_hook(video_path, hook_text, output_path, configured_encoder=DEFAULT_ENCODER):
     ffmpeg = ffmpeg_path()
@@ -303,7 +275,6 @@ def render_hook(video_path, hook_text, output_path, configured_encoder=DEFAULT_E
         if overlay_path.exists():
             overlay_path.unlink(missing_ok=True)
 
-
 def parse_args():
     parser = argparse.ArgumentParser(description="Burn a hook caption onto a ready clip.")
     parser.add_argument("video", help="Path to rendered video (e.g. ready\\clip.mp4)")
@@ -313,7 +284,6 @@ def parse_args():
     parser.add_argument("--force", action="store_true", help="Overwrite output if it already exists")
     parser.add_argument("--hook-file", help="Read hook text from a UTF-8 file (safer for special chars)")
     return parser.parse_args()
-
 
 def resolve_output_path(output_path, force=False):
     output_path = Path(output_path)
@@ -328,7 +298,6 @@ def resolve_output_path(output_path, force=False):
         if not candidate.exists():
             return candidate
         n += 1
-
 
 def main():
     args = parse_args()
@@ -375,7 +344,6 @@ def main():
     log(f"OK: {video_path.name} -> {output_path}")
     print(f"OUTPUT={output_path}")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())
