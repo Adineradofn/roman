@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""Burn a top hook caption onto a rendered 9:16 clip and save to final/.
+r"""Burn a top hook caption onto a rendered 9:16 clip and save to videos/final/.
 
 Usage:
     .venv\Scripts\python.exe scripts\add_hook.py ready\clip.mp4 "Your hook text"
@@ -16,8 +16,9 @@ try:
 except ImportError:
     from scripts.fetch import BASE_DIR, log
 
-READY_DIR = BASE_DIR / "ready"
-FINAL_DIR = BASE_DIR / "final"
+VIDEOS_DIR = BASE_DIR / "videos"
+READY_DIR = VIDEOS_DIR / "ready"
+FINAL_DIR = VIDEOS_DIR / "final"
 DEFAULT_ENCODER = "libx264"
 ENCODER_FALLBACKS = ["libx264", "h264_nvenc", "h264_qsv", "h264_amf"]
 TARGET_WIDTH = 1080
@@ -277,10 +278,10 @@ def render_hook(video_path, hook_text, output_path, configured_encoder=DEFAULT_E
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Burn a hook caption onto a ready clip.")
-    parser.add_argument("video", help="Path to rendered video (e.g. ready\\clip.mp4)")
+    parser.add_argument("video", help="Path to rendered video (e.g. videos\\ready\\clip.mp4)")
     parser.add_argument("hook", nargs="?", help="Hook text to burn at top/upper-third")
     parser.add_argument("--encoder", default=DEFAULT_ENCODER, help="ffmpeg video encoder (default: libx264)")
-    parser.add_argument("-o", "--output", help="Output path (default: final\\<name>_hook.mp4)")
+    parser.add_argument("-o", "--output", help="Output path (default: videos\\final\\<name>_hook.mp4)")
     parser.add_argument("--force", action="store_true", help="Overwrite output if it already exists")
     parser.add_argument("--hook-file", help="Read hook text from a UTF-8 file (safer for special chars)")
     return parser.parse_args()

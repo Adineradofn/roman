@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-r"""Find high-energy moments in a VOD/video and optionally cut them into raw/.
+r"""Find high-energy moments in a VOD/video and optionally cut them into videos/raw/.
 
 Usage:
     .venv\Scripts\python.exe scripts\find_moments.py <url-or-file> [options]
 
 Default is --dry-run: prints top candidate (start_sec, end_sec) windows only.
-Pass --cut to download/save those windows into raw/ via yt-dlp --download-sections.
+Pass --cut to download/save those windows into videos/raw/ via yt-dlp --download-sections.
 """
 
 import argparse
@@ -20,9 +20,9 @@ from pathlib import Path
 import numpy as np
 
 try:
-    from fetch import BASE_DIR, RAW_DIR, READY_DIR, log
+    from fetch import BASE_DIR, RAW_DIR, READY_DIR, VIDEOS_DIR, log
 except ImportError:
-    from scripts.fetch import BASE_DIR, RAW_DIR, READY_DIR, log
+    from scripts.fetch import BASE_DIR, RAW_DIR, READY_DIR, VIDEOS_DIR, log
 
 SAMPLE_RATE = 16000
 HOP_SECONDS = 0.5
@@ -424,7 +424,7 @@ def window_stamp(start, end):
     return f"{int(round(start))}-{int(round(end))}"
 
 def find_existing_cut(base_label, start, end):
-    """Return an existing raw/ready cut for this source window, if any."""
+    """Return an existing videos/raw/ready cut for this source window, if any."""
     stamp = window_stamp(start, end)
     patterns = [f"{base_label}_moment_{stamp}.*", f"{base_label}_moment_{stamp}_*.*"]
     for folder in (RAW_DIR, READY_DIR):
@@ -522,7 +522,7 @@ def main():
     parser.add_argument("--min-gap", type=float, default=DEFAULT_MIN_GAP, help="Minimum center spacing between picks in seconds (default: 10)")
     parser.add_argument("--hop", type=float, default=HOP_SECONDS, help="Analysis hop size in seconds (default: 0.5)")
     parser.add_argument("--dry-run", action="store_true", default=True, help="Print candidates only (default)")
-    parser.add_argument("--cut", action="store_true", help="Download/save selected windows into raw/ using yt-dlp --download-sections")
+    parser.add_argument("--cut", action="store_true", help="Download/save selected windows into videos/raw/ using yt-dlp --download-sections")
     parser.add_argument("--cut-timeout", type=float, default=CUT_TIMEOUT, help="Per-window cut timeout in seconds (default: 300)")
     args = parser.parse_args()
 
@@ -560,7 +560,7 @@ def main():
     print_candidates(windows, duration, label)
 
     if dry_run:
-        print("Dry run only. Re-run with --cut to save these windows into raw/.")
+        print("Dry run only. Re-run with --cut to save these windows into videos/raw/.")
         return 0
 
     if not source_url:
@@ -590,7 +590,7 @@ def main():
         log(f"Saved {produced.relative_to(BASE_DIR).as_posix()} ({size_mb:.1f} MB)")
         saved.append(produced)
 
-    log(f"Done. Saved {len(saved)}/{len(windows)} window(s) to raw/ ({skipped} skipped, {failed} failed).")
+    log(f"Done. Saved {len(saved)}/{len(windows)} window(s) to videos/raw/ ({skipped} skipped, {failed} failed).")
     if not saved:
         raise SystemExit("All cuts failed.")
     return 0

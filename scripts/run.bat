@@ -1,10 +1,10 @@
 ﻿@echo off
 rem ===========================================================================
 rem  roman pipeline runner
-rem    scripts\fetch.py        -> downloads a new clip into raw\   (no cooldown)
-rem    scripts\find_moments.py -> (optional) scan VOD, cut top windows into raw\
-rem    scripts\process.py      -> renders raw\ clips into ready\   (subtitles + 9:16)
-rem    scripts\upload.py       -> uploads one ready\ clip          (3h cooldown, needs OAuth)
+rem    scripts\fetch.py        -> downloads a new clip into videos\raw\   (no cooldown)
+rem    scripts\find_moments.py -> (optional) scan VOD, cut top windows into videos\raw\
+rem    scripts\process.py      -> renders videos\raw\ clips into videos\ready\   (subtitles + 9:16)
+rem    scripts\upload.py       -> uploads one videos\ready\ clip          (3h cooldown, needs OAuth)
 rem
 rem  Usage: run.bat [VOD_URL] [extra scripts\find_moments.py flags...]
 rem  If no VOD_URL is given, you are prompted; Enter skips to process.
@@ -100,7 +100,7 @@ if defined VOD_URL (
 )
 
 rem ---------------------------------------------------------------------------
-rem 3. process - always runs, only touches raw\ clips not yet in ready\
+rem 3. process - always runs, only touches videos\raw\ clips not yet in videos\ready\
 rem ---------------------------------------------------------------------------
 call :run_step scripts\process.py
 if not "!CODE!"=="0" (

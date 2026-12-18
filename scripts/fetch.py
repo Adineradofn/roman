@@ -8,10 +8,10 @@ Flow:
   1. Scrape https://twitchtracker.com/games/516575/clips and collect direct
      Twitch clip links (clips.twitch.tv/<slug> or twitch.tv/<channel>/clip/<slug>).
   2. Deduplicate links and, when falling back, compare manual_urls.txt against
-     the clip files already present in raw/ and ready/. A URL is "new" only if
+     the clip files already present in videos/raw/ and videos/ready/. A URL is "new" only if
      no matching clip file exists, even if state.json records an earlier
      failed/attempted download.
-  3. Try the missing clips in order until one downloads into raw/ with yt-dlp.
+  3. Try the missing clips in order until one downloads into videos/raw/ with yt-dlp.
      Clips whose download fails (e.g. "This clip is no longer available") are
      recorded as failed in state.json and the next candidate is tried.
   4. Stop after the first successful download, then record it in state.json.
@@ -35,8 +35,9 @@ import requests
 from bs4 import BeautifulSoup
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-RAW_DIR = BASE_DIR / "raw"
-READY_DIR = BASE_DIR / "ready"
+VIDEOS_DIR = BASE_DIR / "videos"
+RAW_DIR = VIDEOS_DIR / "raw"
+READY_DIR = VIDEOS_DIR / "ready"
 STATE_FILE = BASE_DIR / "data" / "state.json"
 MANUAL_URLS_FILE = BASE_DIR / "config" / "manual_urls.txt"
 
@@ -200,7 +201,7 @@ def normalized_clip_id(url):
     return parsed[0].casefold()
 
 def index_clip_files():
-    """Map casefolded clip id -> Path for every clip file in raw/ and ready/."""
+    """Map casefolded clip id -> Path for every clip file in videos/raw/ and videos/ready/."""
     index = {}
     for directory in (RAW_DIR, READY_DIR):
         if not directory.is_dir():
@@ -229,7 +230,7 @@ def index_state_files(state):
     return index
 
 def build_existing_index(state):
-    """Union of clip files on disk (raw/ + ready/) and files recorded in state."""
+    """Union of clip files on disk (videos/raw/ + videos/ready/) and files recorded in state."""
     index = index_clip_files()
     for clip_id, path in index_state_files(state).items():
         index.setdefault(clip_id, path)
@@ -238,7 +239,7 @@ def build_existing_index(state):
 def partition_manual_urls(pairs, index):
     """Split manual URL pairs into (missing, matched) using the disk index.
 
-    A URL is "missing" when no clip file for its slug exists in raw/, ready/,
+    A URL is "missing" when no clip file for its slug exists in videos/raw/, videos/ready/,
     or state.json. Earlier failed/attempted state entries do not count.
     """
     missing = []
@@ -341,7 +342,7 @@ def collect_candidates(processed, state=None):
     """Return the clip pairs worth trying this run.
 
     Scraped links come first. If none are new, manual_urls.txt is used, and its
-    URLs are matched against clip files already in raw/, ready/ and state.json.
+    URLs are matched against clip files already in videos/raw/, videos/ready/ and state.json.
     Only manual URLs with no matching clip file are returned, so failed or
     attempted state entries alone never block a missing file from downloading.
     """
@@ -367,7 +368,7 @@ def collect_candidates(processed, state=None):
     missing, matched = partition_manual_urls(manual, index)
     log(
         f"{MANUAL_URLS_FILE.name}: {len(matched)} URL(s) already on disk "
-        f"(raw/ or ready/), {len(missing)} URL(s) genuinely missing."
+        f"(videos/raw/ or videos/ready/), {len(missing)} URL(s) genuinely missing."
     )
     for clip_id, _url, path in matched:
         log(f"  matched existing file: {clip_id} -> {path.relative_to(BASE_DIR).as_posix()}")
@@ -395,7 +396,7 @@ def cleanup_partial_files(clip_id):
             leftover.unlink(missing_ok=True)
 
 def download_clip(clip_id, url):
-    """Download one clip into raw/.
+    """Download one clip into videos/raw/.
 
     Returns (path, None) on success or (None, error_message) on failure. Any
     yt-dlp failure (removed clip, private clip, network error, timeout) is

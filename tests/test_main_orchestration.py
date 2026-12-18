@@ -23,9 +23,10 @@ class TempProjectMixin:
     def setUp(self):
         self._td = tempfile.TemporaryDirectory()
         self.td = Path(self._td.name)
-        self.raw = self.td / "raw"
-        self.ready = self.td / "ready"
-        self.final = self.td / "final"
+        self.videos = self.td / "videos"
+        self.raw = self.videos / "raw"
+        self.ready = self.videos / "ready"
+        self.final = self.videos / "final"
         self.logs = self.td / "logs"
         self.config = self.td / "config"
         for p in (self.raw, self.ready, self.final, self.logs, self.config):
@@ -37,6 +38,7 @@ class TempProjectMixin:
         # Patch module-level paths used by main.
         self._patches = [
             mock.patch.object(main, "BASE_DIR", self.td),
+            mock.patch.object(main, "VIDEOS_DIR", self.videos),
             mock.patch.object(main, "RAW_DIR", self.raw),
             mock.patch.object(main, "READY_DIR", self.ready),
             mock.patch.object(main, "FINAL_DIR", self.final),
@@ -70,9 +72,9 @@ class SourceIsolationTests(TempProjectMixin, unittest.TestCase):
             if name == "find_moments":
                 # Simulate a cut produced by this run.
                 self._write(self.raw / new_name, b"new")
-                return {"ok": True, "exit_code": 0, "timed_out": False, "interrupted": False, "error": None, "output": f"Saved: raw/{new_name}\n"}
+                return {"ok": True, "exit_code": 0, "timed_out": False, "interrupted": False, "error": None, "output": f"Saved: videos/raw/{new_name}\n"}
             if name == "process":
-                # During isolation only the new clip should be visible in raw/.
+                # During isolation only the new clip should be visible in videos/raw/.
                 names = sorted(p.name for p in self.raw.glob("*.mp4"))
                 self.assertEqual(names, [new_name])
                 return {"ok": True, "exit_code": 0, "timed_out": False, "interrupted": False, "error": None, "output": ""}
@@ -281,7 +283,7 @@ class WorkflowStateTests(TempProjectMixin, unittest.TestCase):
 class UploadTests(TempProjectMixin, unittest.TestCase):
     def test_upload_duplicate_detection_and_no_record_warning(self):
         clip = self._write(self.ready / "clip1.mp4", b"video")
-        state = {"processed": {"clip1": {"ready_file": "ready/clip1.mp4", "uploaded_at": "2026-01-01T00:00:00Z", "youtube_video_id": "abc"}}}
+        state = {"processed": {"clip1": {"ready_file": "videos/ready/clip1.mp4", "uploaded_at": "2026-01-01T00:00:00Z", "youtube_video_id": "abc"}}}
         entry = main.upload_state_for_path(clip, state)
         self.assertTrue(main.is_uploaded_entry(entry))
         self.assertIn("local-state-record", main.upload_record_source(entry))

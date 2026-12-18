@@ -8,14 +8,15 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox, ttk
 
 try:
-    from fetch import BASE_DIR, READY_DIR, RAW_DIR, STATE_FILE, load_state
+    from fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, load_state
 except Exception:
-    from scripts.fetch import BASE_DIR, READY_DIR, RAW_DIR, STATE_FILE, load_state
+    from scripts.fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, load_state
 
 SCRIPTS_DIR = BASE_DIR / "scripts"
 CONFIG_FILE = BASE_DIR / "config" / "config.json"
@@ -23,7 +24,7 @@ MANUAL_URLS_FILE = BASE_DIR / "config" / "manual_urls.txt"
 PY = BASE_DIR / ".venv" / "Scripts" / "python.exe"
 LOG_FILE = BASE_DIR / "logs" / "pipeline.log"
 APP_LOG_FILE = BASE_DIR / "logs" / "roman_app.log"
-FINAL_DIR = BASE_DIR / "final"
+FINAL_DIR = VIDEOS_DIR / "final"
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
 THEMES = {
@@ -179,16 +180,19 @@ class App(tk.Tk):
         self.muted_labels.append(sub_label)
         return outer
 
-    def _primary_btn(self, parent, text, command, color_key):
+    def _primary_btn(self, parent, text, command, color_key, transient=False):
         btn = tk.Button(parent, text=text, command=command, font=("Segoe UI", 11, "bold"), relief="flat", bd=0, padx=14, pady=14, cursor="hand2")
         btn._color_key = color_key
         btn._kind = "primary"
+        if not transient:
+            self.primary_buttons.setdefault(f"_p{len(self.primary_buttons)}", btn)
         return btn
 
-    def _secondary_btn(self, parent, text, command):
+    def _secondary_btn(self, parent, text, command, transient=False):
         btn = tk.Button(parent, text=text, command=command, font=("Segoe UI", 9), relief="flat", bd=0, padx=12, pady=8, cursor="hand2")
         btn._kind = "secondary"
-        self.secondary_buttons.append(btn)
+        if not transient:
+            self.secondary_buttons.append(btn)
         return btn
 
     def _build(self):
@@ -499,11 +503,11 @@ class App(tk.Tk):
             self.vod_entry.pack_forget()
             self.raw_target_combo.pack(side="left", fill="x", expand=True)
             self._refresh_raw_targets()
-            self.run_hint_var.set("Proses clip dari folder raw/. Pilih semua pending atau satu file.")
+            self.run_hint_var.set("Proses clip dari folder videos/raw/. Pilih semua pending atau satu file.")
         else:
             self.vod_entry.pack_forget()
             self.raw_target_combo.pack_forget()
-            self.run_hint_var.set("Ambil clip dari sumber otomatis (manual URL/Twitch) lalu proses ke ready/.")
+            self.run_hint_var.set("Ambil clip dari sumber otomatis (manual URL/Twitch) lalu proses ke videos/ready/.")
 
     def _refresh_raw_targets(self):
         raw = []
@@ -539,7 +543,10 @@ class App(tk.Tk):
                     self.message_var.set(payload)
         except queue.Empty:
             pass
-        self.after(150, self._drain_log)
+        try:
+            self.after(150, self._drain_log)
+        except Exception:
+            pass
 
     def _append_log(self, text):
         text = (text or "").rstrip("\n")
@@ -560,8 +567,15 @@ class App(tk.Tk):
                 widget.see("end")
 
     def start_process(self, cmd, title):
-        if self.proc is not None and self.proc.poll() is None:
+        self.start_processes([cmd], title)
+
+    def start_processes(self, cmds, title):
+        if self.busy or (self.proc is not None and self.proc.poll() is None):
             messagebox.showwarning("Proses berjalan", "Proses masih berjalan. Tunggu atau tekan Stop.")
+            return
+        cmds = [list(c) for c in (cmds or []) if c]
+        if not cmds:
+            messagebox.showwarning(title, "Tidak ada perintah untuk dijalankan.")
             return
         self.set_status(f"{title} berjalan...")
         self.message_var.set("Menjalankan proses di background (tanpa CMD).")
@@ -570,25 +584,55 @@ class App(tk.Tk):
         env = os.environ.copy()
         env.setdefault("PYTHONUTF8", "1")
         env.setdefault("PYTHONIOENCODING", "utf-8")
-        try:
-            self.proc = subprocess.Popen(
-                cmd,
-                cwd=str(BASE_DIR),
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                env=env,
-                creationflags=CREATE_NO_WINDOW,
-            )
-            threading.Thread(target=self._read_process, args=(self.proc, title), daemon=True).start()
-        except Exception as exc:
-            self.busy = False
-            self._set_buttons_state("normal")
-            self.set_status(f"{title} gagal")
-            self.message_var.set(str(exc))
-            messagebox.showerror(title, str(exc))
+        threading.Thread(target=self._run_command_sequence, args=(cmds, title, env), daemon=True).start()
+
+    def _run_command_sequence(self, cmds, title, env):
+        total = len(cmds)
+        for idx, cmd in enumerate(cmds, start=1):
+            if not self.busy:
+                break
+            label = title if total == 1 else f"{title} ({idx}/{total})"
+            self.log_q.put(("status", f"{label} berjalan..."))
+            self.log_q.put(("line", f"$ {' '.join(cmd)}"))
+            try:
+                proc = subprocess.Popen(
+                    cmd,
+                    cwd=str(BASE_DIR),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    env=env,
+                    stdin=subprocess.DEVNULL,
+                    creationflags=CREATE_NO_WINDOW,
+                )
+            except Exception as exc:
+                self.proc = None
+                self.log_q.put(("line", f"[error] {exc}"))
+                self.log_q.put(("status", f"{title} gagal"))
+                self.log_q.put(("message", f"{title} gagal: {exc}"))
+                self.after(0, self._process_done)
+                return
+
+            self.proc = proc
+            try:
+                for line in proc.stdout:
+                    self.log_q.put(("line", line))
+            except Exception as exc:
+                self.log_q.put(("line", f"[reader] {exc}"))
+            code = proc.wait()
+            self.proc = None
+            if code != 0:
+                self.log_q.put(("status", f"{title} gagal"))
+                self.log_q.put(("message", f"{label} gagal (exit {code}). Cek log di logs/roman_app.log."))
+                self.after(0, self._process_done)
+                return
+
+        if self.busy:
+            self.log_q.put(("status", f"{title} selesai"))
+            self.log_q.put(("message", f"{title} selesai."))
+        self.after(0, self._process_done)
 
     def _read_process(self, proc, title):
         try:
@@ -638,40 +682,57 @@ class App(tk.Tk):
         if self.busy:
             return
         source = self.run_source_var.get()
-        cmd = [str(PY), str(SCRIPTS_DIR / "main.py")]
         if source == "Link VOD/Twitch (find moments + proses)":
             url = self.vod_url_var.get().strip()
             if not url or url.startswith("https://www.twitch.tv/videos/"):
                 messagebox.showwarning("Link VOD", "Masukkan link VOD/Twitch yang valid.")
                 return
-            cmd += ["--vod-url", url]
+            cmd = [str(PY), str(SCRIPTS_DIR / "main.py"), "--vod-url", url]
+            self.start_process(cmd, "Run Program (VOD)")
         elif source == "Folder raw yang sudah ada (proses saja)":
             target = self.raw_target_var.get()
+            clips_to_process = []
             if target != "Semua raw pending" and RAW_DIR.exists():
                 path = RAW_DIR / target
                 if path.exists():
-                    cmd += ["--file", str(path)]
+                    clips_to_process.append(path)
             else:
                 pending = [p for p in RAW_DIR.glob("*.mp4") if p.is_file()] if RAW_DIR.exists() else []
                 ready = {p.stem.casefold() for p in READY_DIR.glob("*.mp4")} if READY_DIR.exists() else set()
                 missing = [p for p in pending if p.stem.casefold() not in ready]
-                for path in missing:
-                    cmd += ["--file", str(path)]
-        self.start_process(cmd, "Run Program")
+                clips_to_process = missing
+            if not clips_to_process:
+                messagebox.showinfo("Run Program", "Tidak ada clip yang perlu diproses.")
+                return
+            cmds = []
+            for path in clips_to_process:
+                cmds.append([str(PY), str(SCRIPTS_DIR / "process.py"), "--file", str(path)])
+            self.start_processes(cmds, "Run Program (Process)")
+        elif source == "Otomatis (fetch + proses)":
+            # fetch -> process pipeline
+            cmds = [
+                [str(PY), str(SCRIPTS_DIR / "fetch.py")],
+                [str(PY), str(SCRIPTS_DIR / "process.py")],
+            ]
+            self.start_processes(cmds, "Run Program (Auto)")
 
     def run_hook(self):
         if self.busy:
             return
         clips = self.refresh_hook_targets()
         if not clips:
-            messagebox.showwarning("Hook", "Belum ada video di folder ready/.")
+            messagebox.showwarning("Hook", "Belum ada video di folder videos/ready/.")
             return
         target = self.hook_target_var.get()
         path = next((p for p in clips if p.name == target), clips[0])
-        hook_text = self._ask_hook_text(path)
+        try:
+            hook_text = self._ask_hook_text(path)
+        except Exception as exc:
+            messagebox.showerror("Hook", f"Gagal membuka dialog hook: {exc}")
+            return
         if not hook_text:
             return
-        temp_path = Path(tempfile.gettempdir()) / f"roman_hook_input_{os.getpid()}.txt"
+        temp_path = Path(tempfile.gettempdir()) / f"roman_hook_input_{os.getpid()}_{int(time.time()*1000)}.txt"
         try:
             temp_path.write_text(hook_text, encoding="utf-8")
             out_path = FINAL_DIR / (path.stem + "_hook.mp4")
@@ -682,86 +743,110 @@ class App(tk.Tk):
             messagebox.showerror("Hook", str(exc))
 
     def _cleanup_temp(self, path):
+        self._safe_unlink(path)
+
+    def _safe_unlink(self, path):
         try:
-            if path.exists():
-                path.unlink()
+            p = Path(path)
+            if str(p) and p.exists():
+                p.unlink()
         except Exception:
             pass
 
     def _ask_hook_text(self, target):
         win = tk.Toplevel(self)
         win.title("Tambah Hook")
-        win.geometry("640x270")
-        win.configure(bg=self.p()["bg"])
-        win.transient(self)
-        win.grab_set()
+        win.geometry("680x340")
+        win.minsize(560, 300)
+        p = self.p()
+        win.configure(bg=p["bg"])
         result = {"text": None}
-        temp_path = Path(tempfile.gettempdir()) / f"roman_hook_edit_{os.getpid()}.txt"
-        initial = "BRO IS RAGEPROMPTING\U0001F62D\U0001F940"
+        temp_path = Path(tempfile.gettempdir()) / f"roman_hook_edit_{os.getpid()}_{int(time.time()*1000)}.txt"
+        win._hook_temp = str(temp_path)
+        initial = "BRO IS RAGEPROMPTING"
 
-        title = tk.Label(win, text="Tambah Hook", font=("Segoe UI", 13, "bold"))
-        title.pack(anchor="w", padx=16, pady=(14, 2))
-        target_lbl = tk.Label(win, text=f"Video: {target.name}", font=("Segoe UI", 9))
-        target_lbl.pack(anchor="w", padx=16)
-        prompt = tk.Label(win, text="Teks hook (emoji aman lewat Notepad):", font=("Segoe UI", 9))
-        prompt.pack(anchor="w", padx=16, pady=(12, 4))
-        entry = tk.Entry(win, font=("Segoe UI Emoji", 12))
-        entry.pack(fill="x", padx=16)
+        body = tk.Frame(win, bg=p["bg"])
+        body.pack(fill="both", expand=True)
+
+        title = tk.Label(body, text="Tambah Hook", font=("Segoe UI", 14, "bold"), bg=p["bg"], fg=p["text"])
+        title.pack(anchor="w", padx=18, pady=(16, 2))
+        target_lbl = tk.Label(body, text=f"Video: {target.name}", font=("Segoe UI", 9), bg=p["bg"], fg=p["muted"])
+        target_lbl.pack(anchor="w", padx=18)
+        prompt = tk.Label(body, text="Teks hook", font=("Segoe UI", 10, "bold"), bg=p["bg"], fg=p["text"])
+        prompt.pack(anchor="w", padx=18, pady=(14, 4))
+        entry = tk.Entry(body, font=("Segoe UI", 12), bg=p["entry_bg"], fg=p["entry_fg"], insertbackground=p["entry_fg"], relief="solid", bd=1)
+        entry.pack(fill="x", padx=18, ipady=7)
         entry.insert(0, initial)
-        entry.focus_set()
-        entry.selection_range(0, "end")
-        tip = tk.Label(win, text="Tip: klik 'Edit di Notepad' untuk paste emoji, Save, tutup Notepad, lalu klik Pakai Hook.", font=("Segoe UI", 9), justify="left")
-        tip.pack(anchor="w", padx=16, pady=(8, 0))
+        tip = tk.Label(
+            body,
+            text="Ketik teks biasa lalu klik 'Pakai Hook'.\nUntuk emoji: klik 'Edit di Notepad (Emoji aman)' -> paste emoji -> Save -> tutup Notepad -> klik 'Pakai Hook'.",
+            font=("Segoe UI", 9), justify="left", wraplength=620, bg=p["bg"], fg=p["muted"],
+        )
+        tip.pack(anchor="w", padx=18, pady=(10, 0))
 
-        btns = tk.Frame(win)
-        btns.pack(fill="x", padx=16, pady=16)
+        btns = tk.Frame(body, bg=p["bg"])
+        btns.pack(fill="x", padx=18, pady=18)
+
+        notepad_state = {"used": False, "mtime": None}
 
         def open_notepad():
             try:
-                current = entry.get().strip() or initial
+                current = (entry.get() or "").strip() or initial
                 temp_path.write_text(current, encoding="utf-8")
+                notepad_state["used"] = True
+                notepad_state["mtime"] = temp_path.stat().st_mtime_ns
                 subprocess.Popen(["notepad.exe", str(temp_path)])
                 self.message_var.set("Edit hook di Notepad, lalu Save dan tutup Notepad, lalu klik Pakai Hook.")
             except Exception as exc:
                 messagebox.showerror("Hook", f"Gagal buka Notepad: {exc}", parent=win)
 
         def submit():
-            value = entry.get().strip()
-            if temp_path.exists():
+            value = (entry.get() or "").strip()
+            if notepad_state["used"] and temp_path.exists():
                 try:
+                    mtime = temp_path.stat().st_mtime_ns
                     file_value = temp_path.read_text(encoding="utf-8-sig").strip()
-                    if file_value:
+                    if file_value and (notepad_state["mtime"] is None or mtime >= notepad_state["mtime"]):
                         value = file_value
                 except Exception:
                     pass
             if not value:
-                messagebox.showwarning("Hook", "Teks hook kosong.", parent=win)
+                messagebox.showwarning("Hook", "Teks hook tidak boleh kosong.", parent=win)
                 return
             result["text"] = value
+            self._safe_unlink(temp_path)
             try:
-                if temp_path.exists():
-                    temp_path.unlink()
+                win.grab_release()
             except Exception:
                 pass
             win.destroy()
 
         def cancel():
+            self._safe_unlink(temp_path)
             try:
-                if temp_path.exists():
-                    temp_path.unlink()
+                win.grab_release()
             except Exception:
                 pass
             win.destroy()
 
-        btn_edit = self._secondary_btn(btns, "Edit di Notepad (Emoji aman)", open_notepad)
+        btn_edit = self._secondary_btn(btns, "Edit di Notepad (Emoji aman)", open_notepad, transient=True)
         btn_edit.pack(side="left")
-        btn_ok = self._primary_btn(btns, "Pakai Hook", submit, "accent")
+        btn_ok = self._primary_btn(btns, "Pakai Hook", submit, "accent", transient=True)
         btn_ok.pack(side="left", padx=(8, 0))
-        btn_cancel = self._secondary_btn(btns, "Batal", cancel)
+        btn_cancel = self._secondary_btn(btns, "Batal", cancel, transient=True)
         btn_cancel.pack(side="left", padx=(8, 0))
         self.style_toplevel(win)
+        win.protocol("WM_DELETE_WINDOW", cancel)
         win.bind("<Return>", lambda _e: submit())
         win.bind("<Escape>", lambda _e: cancel())
+        win.update_idletasks()
+        try:
+            win.deiconify()
+            win.lift()
+            win.focus_force()
+            entry.focus_set()
+        except Exception:
+            pass
         self.wait_window(win)
         return result["text"]
 
@@ -801,6 +886,11 @@ class App(tk.Tk):
             ("max_downloads", "Maksimal download", "text"),
             ("max_clip_duration", "Durasi clip maksimal (detik)", "text"),
             ("lookback_days", "Lookback hari", "text"),
+            ("trim_start_offset", "Trim start offset detik (+ terlambat / - lebih awal)", "text"),
+            ("trim_end_offset", "Trim end offset detik (+ lebih panjang / - lebih pendek)", "text"),
+            ("trim_start", "Trim start absolut detik (opsional, override)", "text"),
+            ("trim_duration", "Trim duration absolut detik (opsional, override)", "text"),
+            ("subtitle_margin_v", "Subtitle margin bawah (default 680)", "text"),
         ]
         for row, (key, label, kind) in enumerate(rows):
             lbl = tk.Label(form, text=label, font=("Segoe UI", 9), anchor="w")
@@ -834,10 +924,16 @@ class App(tk.Tk):
                 for key, var in fields.items():
                     if key == "upload_review_only":
                         patch[key] = bool(var.get())
-                    elif key in ("max_downloads", "max_clip_duration", "lookback_days"):
+                    elif key in ("max_downloads", "max_clip_duration", "lookback_days", "subtitle_margin_v"):
                         raw = var.get().strip()
-                        if raw:
+                        if raw != "":
                             patch[key] = int(raw)
+                    elif key in ("trim_start_offset", "trim_end_offset", "trim_start", "trim_duration"):
+                        raw = var.get().strip()
+                        if raw == "":
+                            patch[key] = None
+                        else:
+                            patch[key] = float(raw)
                     else:
                         patch[key] = var.get().strip()
                 write_config_merge(patch)

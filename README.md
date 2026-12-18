@@ -12,8 +12,8 @@ This project automates the boring parts of short-form clip production so you can
 
 The pipeline follows three stages:
 
-1. **Fetch** — discover clips from Twitch (manual URL list fallback; live scraping is HTTP 403) and download to `raw/`.
-2. **Process** — transcribe with faster-whisper, build 2–4 word subtitle bursts, render 1080x1920 (9:16) vertical videos into `ready/`.
+1. **Fetch** — discover clips from Twitch (manual URL list fallback; live scraping is HTTP 403) and download to `videos/raw/`.
+2. **Process** — transcribe with faster-whisper, build 2–4 word subtitle bursts, render 1080x1920 (9:16) vertical videos into `videos/ready/`.
 3. **Upload** — send to YouTube Data API v3 with cooldown and review-only defaults.
 
 On top of the CLI stages, a GUI (`scripts/gui.py`) gives you three main buttons — **Run Program**, **Hook**, **Upload** — plus an Advanced panel, a light/dark lamp toggle, and emoji-safe hook entry.
@@ -49,9 +49,10 @@ roman/
 │  ├─ run.bat                Pipeline runner (logs to logs/pipeline.log)
 │  ├─ run_gui.bat            GUI launcher (bat)
 │  └─ run_gui_silent.vbs     GUI launcher (no console)
-├─ raw/                      Downloaded source clips
-├─ ready/                    Rendered vertical clips
-├─ final/                    Hooked output videos
+├─ videos/
+│  ├─ raw/                   Downloaded source clips
+│  ├─ ready/                 Rendered vertical clips
+│  └─ final/                 Hooked output videos
 ├─ logs/                     pipeline.log & roman_app.log
 └─ tests/
    └─ test_main_orchestration.py
@@ -66,14 +67,20 @@ roman/
 - CLI entry: `roman.bat cli` or `.venv\Scripts\python.exe scripts\main.py`.
 - Use `.venv\Scripts\python.exe` from `D:\Coding\roman` for all Python commands.
 
+## Requirements
+
+- Python 3.13.3 (venv) + pinned deps in `requirements.txt` (install via `setup.bat`).
+- ffmpeg/ffprobe on PATH.
+- See `docs/specs.md` for full runtime/spec details and `pyproject.toml` metadata.
+
 ---
 
 ## Design Notes
 
-- **Subtitle bursts** are 2–4 words, anchored to the first word's start, clamped before the next word, with a tiny fade (`{\fad(60,180)}`) and no pre-roll.
+- **Subtitle bursts** are 2–4 words, anchored to the first word's start, clamped before the next word, with no fade and no pre-roll.
 - **Hook text** supports emoji via a UTF-8 file path (`--hook-file`) and a Notepad-safe entry dialog; emoji render with Segoe UI Emoji.
 - **GUI theme** is a lamp in the header: lit bulb = light mode, dim bulb = dark mode; preference saved as `gui_theme` in `config/config.json`.
-- **Idempotency**: clips with an existing non-zero `ready/<clip_id>.mp4` are skipped; failed state entries do not block retries.
+- **Idempotency**: clips with an existing non-zero `videos/ready/<clip_id>.mp4` are skipped; failed state entries do not block retries.
 - **Whisper cache is pinned to D:** to avoid C: spillover.
 
 ---

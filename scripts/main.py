@@ -25,9 +25,10 @@ except ImportError:
     from scripts.app_log import APP_LOG_FILE, log_event, log_section
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-RAW_DIR = BASE_DIR / "raw"
-READY_DIR = BASE_DIR / "ready"
-FINAL_DIR = BASE_DIR / "final"
+VIDEOS_DIR = BASE_DIR / "videos"
+RAW_DIR = VIDEOS_DIR / "raw"
+READY_DIR = VIDEOS_DIR / "ready"
+FINAL_DIR = VIDEOS_DIR / "final"
 LOGS_DIR = BASE_DIR / "logs"
 CONFIG_DIR = BASE_DIR / "config"
 STATE_FILE = BASE_DIR / "data" / "state.json"
@@ -652,7 +653,7 @@ def source_menu() -> str:
     print("Select video source:")
     print("[1] Fetch Twitch clips")
     print("[2] Scan a VOD URL")
-    print("[3] Use existing clips in raw/")
+    print("[3] Use existing clips in videos/raw/")
     print("[0] Exit")
     print()
     return prompt("Select option: ").strip()
@@ -671,7 +672,7 @@ def step_fetch() -> tuple[str, list[Path], str | None]:
         reason = script_failure_reason(result)
         if not raw_videos:
             print()
-            print("Fetch failed and no clips are available in raw/.")
+            print("Fetch failed and no clips are available in videos/raw/.")
         else:
             print()
             print(f"Fetch failed ({reason}). Existing raw clips were left untouched.")
@@ -1027,9 +1028,9 @@ def youtube_config_status() -> tuple[bool, str]:
 def get_upload_candidates() -> list[tuple[str, Path]]:
     out: list[tuple[str, Path]] = []
     for p in list_mp4(READY_DIR):
-        out.append(("ready", p))
+        out.append(("videos/ready", p))
     for p in list_mp4(FINAL_DIR):
-        out.append(("final", p))
+        out.append(("videos/final", p))
     return out
 
 def upload_state_for_path(path: Path, state: dict) -> dict | None:
@@ -1076,16 +1077,16 @@ def choose_upload_video() -> Path | None:
     if not isinstance(state, dict):
         state = {}
 
-    stems_ready = {p.stem for folder, p in candidates if folder == "ready"}
-    stems_final = {p.stem for folder, p in candidates if folder == "final"}
+    stems_ready = {p.stem for folder, p in candidates if folder.endswith("ready")}
+    stems_final = {p.stem for folder, p in candidates if folder.endswith("final")}
     conflicts = stems_ready & stems_final
 
     while True:
         print()
-        print("Upload source folders: ready/ and final/")
+        print("Upload source folders: videos/ready/ and videos/final/")
         print("Note: upload history is based on local state records only; it cannot prove YouTube has never seen this file.")
         if conflicts:
-            print(f"Warning: {len(conflicts)} clip(s) exist in both ready/ and final/ with the same name. Uploading both versions can create duplicate YouTube videos.")
+            print(f"Warning: {len(conflicts)} clip(s) exist in both videos/ready/ and videos/final/ with the same name. Uploading both versions can create duplicate YouTube videos.")
         print("Available videos:")
         print_upload_options(candidates, state)
         print("[0] Back")
@@ -1122,7 +1123,7 @@ def choose_upload_video() -> Path | None:
             if not ask_yes_no("Continue with upload?", default="y"):
                 continue
         if selected.stem in conflicts:
-            other_folder = "final" if folder == "ready" else "ready"
+            other_folder = "videos/final" if folder.endswith("ready") else "videos/ready"
             print()
             print(f"You selected the [{folder}] version of '{selected.stem}'. A same-named {other_folder} version also exists.")
             if not ask_yes_no(f"Upload only this {folder} version now?", default="y"):

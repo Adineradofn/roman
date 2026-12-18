@@ -5,14 +5,14 @@ Run with:
     .venv\Scripts\python.exe scripts\process.py
 
 Flow:
-  1. Scan raw/*.mp4. A clip needs processing unless ready/<clip_id>.mp4 exists
+  1. Scan videos/raw/*.mp4. A clip needs processing unless videos/ready/<clip_id>.mp4 exists
      on disk AND state.json records it as completed.
   2. Transcribe the audio with faster-whisper (default: base, int8, CPU),
      translating any non-English speech to English, and chunk speech into
      punchy 2-4 word bursts with word-level timestamps.
-  3. Generate a temporary .ass file in ready/ from those bursts and burn it in
+  3. Generate a temporary .ass file in videos/ready/ from those bursts and burn it in
      with ffmpeg: scale/pad to 9:16 1080x1920, encode H.264 + AAC into
-     ready/<clip_id>.mp4. The temp .ass is deleted after render.
+     videos/ready/<clip_id>.mp4. The temp .ass is deleted after render.
   4. Save state.json after each clip so an interrupted run resumes cleanly.
 
 A failure on one clip is logged and skipped; the run continues.
@@ -28,9 +28,11 @@ Optional config.json keys (all have sane defaults):
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import traceback
 from datetime import datetime, timezone
 from pathlib import Path
@@ -47,8 +49,9 @@ try:
 except ImportError:
     from scripts.fetch import BASE_DIR, STATE_FILE, load_state, log, save_state
 
-RAW_DIR = BASE_DIR / "raw"
-READY_DIR = BASE_DIR / "ready"
+VIDEOS_DIR = BASE_DIR / "videos"
+RAW_DIR = VIDEOS_DIR / "raw"
+READY_DIR = VIDEOS_DIR / "ready"
 CONFIG_FILE = BASE_DIR / "config" / "config.json"
 
 DEFAULT_MODEL_SIZE = "small"
@@ -258,8 +261,20 @@ def fallback_bursts(text, start, end):
         i += size
     return bursts
 
-def write_ass_file(bursts, ass_path, font_size=DEFAULT_FONT_SIZE):
+def sanitize_subtitle_text(text):
+    value = str(text or "").replace("\r", " ").replace("\n", " ").replace("\t", " ")
+    value = re.sub(r"[^\S ]+", " ", value, flags=re.UNICODE)
+    value = re.sub(r"\s+", " ", value).strip()
+    value = re.sub(r"[\x00-\x1f\x7f]", "", value)
+    return value
+
+
+def write_ass_file(bursts, ass_path, font_size=DEFAULT_FONT_SIZE, margin_v=CAPTION_MARGIN_V):
     """Write bursts to a temporary .ass caption file."""
+    style = ASS_STYLE.format(size=font_size).replace(
+        f",20,20,{CAPTION_MARGIN_V},1",
+        f",20,20,{int(margin_v)},1",
+    )
     header = [
         "[Script Info]",
         "Title: clip subtitles",
@@ -267,13 +282,14 @@ def write_ass_file(bursts, ass_path, font_size=DEFAULT_FONT_SIZE):
         f"PlayResX: {TARGET_WIDTH}",
         f"PlayResY: {TARGET_HEIGHT}",
         "WrapStyle: 0",
+        "ScaledBorderAndShadow: yes",
         "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, "
         "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, "
         "ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
         "MarginL, MarginR, MarginV, Encoding",
-        ASS_STYLE.format(size=font_size),
+        style,
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, "
@@ -282,7 +298,7 @@ def write_ass_file(bursts, ass_path, font_size=DEFAULT_FONT_SIZE):
 
     lines = list(header)
     for burst in bursts:
-        text = (burst.get("text") or "").strip()
+        text = sanitize_subtitle_text(burst.get("text", ""))
         if not text or _is_noise(text):
             continue
         start = format_ass_timestamp(burst["start"])
@@ -317,6 +333,15 @@ def load_options():
         except (TypeError, ValueError):
             return default
 
+    def pick_float(key, default=None):
+        value = data.get(key)
+        if value is None or value == "":
+            return default
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return default
+
     encoder = pick_str("ffmpeg_encoder", DEFAULT_ENCODER)
     if encoder not in ENCODER_FLAGS:
         log(f"WARNING: unknown ffmpeg_encoder '{encoder}'; using {DEFAULT_ENCODER}.")
@@ -328,6 +353,11 @@ def load_options():
         "compute_type": pick_str("whisper_compute_type", DEFAULT_COMPUTE_TYPE),
         "encoder": encoder,
         "font_size": max(8, pick_int("subtitle_font_size", DEFAULT_FONT_SIZE)),
+        "margin_v": max(40, pick_int("subtitle_margin_v", CAPTION_MARGIN_V)),
+        "trim_start": pick_float("trim_start", None),
+        "trim_duration": pick_float("trim_duration", None),
+        "trim_start_offset": pick_float("trim_start_offset", 0.0) or 0.0,
+        "trim_end_offset": pick_float("trim_end_offset", 0.0) or 0.0,
     }
 
 def find_ffmpeg():
@@ -407,7 +437,7 @@ def clean_bursts(bursts):
     """
     cleaned = []
     for burst in bursts:
-        text = (burst.get("text") or "").strip()
+        text = sanitize_subtitle_text(burst.get("text", ""))
         if not text or _is_noise(text):
             continue
         start = burst.get("start")
@@ -469,6 +499,64 @@ def speech_trim_window(bursts, media_duration, pad_start=0.25, pad_end=0.40, min
         return 0.0, None
     return start, duration
 
+
+def _coerce_float(value):
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def resolve_trim_window(auto_start, auto_duration, media_duration, args=None, options=None):
+    """Resolve final trim window: auto trim -> offsets -> absolute overrides -> clamp."""
+    args = args or argparse.Namespace()
+    options = options or {}
+    start = max(0.0, float(auto_start or 0.0))
+    media = float(media_duration) if media_duration and media_duration > 0 else None
+    end = (start + float(auto_duration)) if auto_duration else media
+
+    start_offset = _coerce_float(getattr(args, "trim_start_offset", None))
+    if start_offset is None:
+        start_offset = float(options.get("trim_start_offset") or 0.0)
+    end_offset = _coerce_float(getattr(args, "trim_end_offset", None))
+    if end_offset is None:
+        end_offset = float(options.get("trim_end_offset") or 0.0)
+
+    start += start_offset
+    if end is not None:
+        end += end_offset
+
+    abs_start = _coerce_float(getattr(args, "trim_start", None))
+    if abs_start is None:
+        abs_start = _coerce_float(options.get("trim_start"))
+    abs_duration = _coerce_float(getattr(args, "trim_duration", None))
+    if abs_duration is None:
+        abs_duration = _coerce_float(options.get("trim_duration"))
+
+    if abs_start is not None:
+        start = abs_start
+    if abs_duration is not None:
+        end = start + abs_duration
+
+    if media is not None:
+        start = min(max(0.0, start), max(0.0, media - 0.1))
+        if end is None:
+            end = media
+        end = min(max(start + 0.1, end), media)
+    else:
+        start = max(0.0, start)
+        if end is not None and end <= start:
+            end = start + 0.1
+
+    if end is None:
+        return start, None
+    duration = end - start
+    if media is not None and start <= 0.0 and end >= media - 0.05 and abs_start is None and abs_duration is None and start_offset == 0.0 and end_offset == 0.0:
+        return 0.0, None
+    return start, duration
+
 def shift_bursts(bursts, offset):
     shifted = []
     for burst in bursts:
@@ -478,7 +566,7 @@ def shift_bursts(bursts, offset):
             shifted.append({"start": start, "end": end, "text": burst["text"]})
     return shifted
 
-def transcribe(model, video_path, ass_path, options, media_duration):
+def transcribe(model, video_path, ass_path, options, media_duration, args=None):
     """Transcribe video_path into burst captions in ass_path.
 
     Uses task="translate" so non-English speech is rendered as English
@@ -567,17 +655,24 @@ def transcribe(model, video_path, ass_path, options, media_duration):
     if not ok:
         raise QualityGateError(reason)
 
-    trim_start, trim_duration = speech_trim_window(bursts, media_duration)
+    auto_start, auto_duration = speech_trim_window(bursts, media_duration)
+    trim_start, trim_duration = resolve_trim_window(auto_start, auto_duration, media_duration, args=args, options=options)
     render_bursts = shift_bursts(bursts, trim_start) if trim_start > 0 else bursts
-    if trim_start > 0:
-        log(
-            f"Trimmed dead air: start={trim_start:.2f}s "
-            f"duration={float(trim_duration):.2f}s (kept speech padding)."
-        )
+    if trim_start > 0 or trim_duration is not None:
+        if auto_start != trim_start or auto_duration != trim_duration:
+            log(
+                f"Trim window: start={trim_start:.2f}s "
+                f"duration={float(trim_duration):.2f}s (auto start={auto_start:.2f}s)."
+            )
+        elif trim_start > 0:
+            log(
+                f"Trimmed dead air: start={trim_start:.2f}s "
+                f"duration={float(trim_duration):.2f}s (kept speech padding)."
+            )
 
-    write_ass_file(render_bursts, ass_path, options["font_size"])
-    count = len(render_bursts)
-    log(f"Wrote {count} subtitle burst cue(s) to {ass_path.name}{retry_note}")
+    word_count = sum(len(burst["text"].split()) for burst in render_bursts)
+    log(f"Wrote {len(render_bursts)} subtitle burst(s) / {word_count} words.{retry_note}")
+    write_ass_file(render_bursts, ass_path, options["font_size"], options.get("margin_v", CAPTION_MARGIN_V))
     return trim_start, trim_duration
 
 def build_ffmpeg_command(ffmpeg, input_rel, ass_rel, output_rel, encoder, font_size, with_subs, trim_start=0.0, trim_duration=None):
@@ -637,11 +732,70 @@ def run_ffmpeg(command):
     detail = (result.stderr or result.stdout or "").strip().splitlines()
     return False, " | ".join(detail[-4:]) if detail else "no output"
 
+def check_subtitle_position(options):
+    ffmpeg, _ = find_ffmpeg()
+    if not ffmpeg:
+        log("ERROR: ffmpeg not found on PATH; cannot check subtitles.")
+        return False
+    sample = [
+        {"start": 0.2, "end": 1.6, "text": "BRO IS RAGEPROMPTING"},
+        {"start": 1.7, "end": 2.8, "text": "THIS IS A TEST"},
+    ]
+    ass_path = READY_DIR / "_subtitle_check.ass"
+    out_path = READY_DIR / "_subtitle_check.mp4"
+    frame_path = READY_DIR / "_subtitle_check.png"
+    READY_DIR.mkdir(parents=True, exist_ok=True)
+    write_ass_file(sample, ass_path, options.get("font_size", DEFAULT_FONT_SIZE), options.get("margin_v", CAPTION_MARGIN_V))
+    command = [
+        ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", f"color=c=black:s={TARGET_WIDTH}x{TARGET_HEIGHT}:r=30:d=3",
+        "-vf", f"subtitles={ass_path.name}",
+        "-frames:v", "60", "-c:v", "libx264", "-pix_fmt", "yuv420p", out_path.name,
+    ]
+    frame_cmd = [
+        ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+        "-ss", "1.0", "-i", out_path.name,
+        "-frames:v", "1", frame_path.name,
+    ]
+    try:
+        result = subprocess.run(command, cwd=str(READY_DIR), capture_output=True, text=True)
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout or "").strip().splitlines()
+            log("ERROR: subtitle check render failed: " + (" | ".join(detail[-3:]) if detail else "no output"))
+            return False
+        fr = subprocess.run(frame_cmd, cwd=str(READY_DIR), capture_output=True, text=True)
+        if fr.returncode != 0 or not frame_path.exists():
+            detail = (fr.stderr or fr.stdout or "").strip().splitlines()
+            log("ERROR: could not extract subtitle check frame: " + (" | ".join(detail[-3:]) if detail else "no output"))
+            return False
+        try:
+            from PIL import Image
+        except Exception as exc:
+            log(f"ERROR: Pillow not available for subtitle check ({exc}).")
+            return False
+        img = Image.open(frame_path).convert("L")
+        pixels = img.load()
+        width, height = img.size
+        bright_rows = [y for y in range(height) if any(pixels[x, y] > 20 for x in range(width))]
+        top = min(bright_rows) if bright_rows else None
+        bottom = max(bright_rows) if bright_rows else None
+        bottom_clean = not any(y > 1264 for y in bright_rows)
+        log(f"Subtitle check: bright_rows={len(bright_rows)} top={top} bottom={bottom} clean_bottom_bar={bottom_clean} margin_v={options.get('margin_v', CAPTION_MARGIN_V)} font_size={options.get('font_size', DEFAULT_FONT_SIZE)}")
+        return True
+    finally:
+        for path in (ass_path, out_path, frame_path):
+            try:
+                if path.exists():
+                    path.unlink()
+            except OSError:
+                pass
+
+
 def render(input_path, ass_path, output_path, options, with_subs, trim_start=0.0, trim_duration=None):
     """Render the vertical video using a temporary .ass file.
 
     The .ass file is written just before this call; it is deleted (via finally)
-    after render regardless of success/failure so ready/ never keeps a stray
+    after render regardless of success/failure so videos/ready/ never keeps a stray
     caption file.
     """
     ffmpeg, _ = find_ffmpeg()
@@ -649,7 +803,7 @@ def render(input_path, ass_path, output_path, options, with_subs, trim_start=0.0
         log("ERROR: ffmpeg not found on PATH; cannot render.")
         return False
 
-    input_rel = f"../raw/{input_path.name}"
+    input_rel = str(input_path)
     ass_rel = ass_path.name
     output_rel = output_path.name
 
@@ -688,7 +842,7 @@ def find_state_key(processed, clip_id):
     return None
 
 def has_ready_output(clip_id):
-    """True when ready/<clip_id>.mp4 exists on disk with a non-zero size."""
+    """True when videos/ready/<clip_id>.mp4 exists on disk with a non-zero size."""
     output_path = READY_DIR / f"{clip_id}.mp4"
     return output_path.exists() and output_path.stat().st_size > 0
 
@@ -723,7 +877,7 @@ def get_media_duration(ffprobe, video_path):
     except ValueError:
         return 0.0
 
-def process_clip(model, clip_path, entry, state, options):
+def process_clip(model, clip_path, entry, state, options, args=None):
     """Transcribe + render one clip. Returns True when state was updated."""
     clip_id = clip_path.stem
     output_path = READY_DIR / f"{clip_id}.mp4"
@@ -751,7 +905,7 @@ def process_clip(model, clip_path, entry, state, options):
         with_subs = False
     else:
         try:
-            trim_start, trim_duration = transcribe(model, clip_path, ass_path, options, media_duration)
+            trim_start, trim_duration = transcribe(model, clip_path, ass_path, options, media_duration, args=args)
             with_subs = True
         except QualityGateError as exc:
             log(f"SKIP quality gate: {clip_id} ({exc})")
@@ -801,8 +955,13 @@ def record_success(state, clip_id, entry, output_path, ass_path, with_subs):
     processed[clip_id].pop("failed_at", None)
 
 def parse_args(argv=None):
-    parser = argparse.ArgumentParser(description="Process raw clips into ready/ vertical videos.")
+    parser = argparse.ArgumentParser(description="Process raw clips into videos/ready/ vertical videos.")
     parser.add_argument("--file", help="Process only this raw clip (path or filename).")
+    parser.add_argument("--trim-start", type=float, default=None, help="Absolute trim start in seconds (overrides auto).")
+    parser.add_argument("--trim-duration", type=float, default=None, help="Absolute trim duration in seconds (overrides auto).")
+    parser.add_argument("--trim-start-offset", type=float, default=None, help="Seconds added to auto start (negative starts earlier).")
+    parser.add_argument("--trim-end-offset", type=float, default=None, help="Seconds added to auto end (negative ends earlier).")
+    parser.add_argument("--check-subs", action="store_true", help="Render a sample ASS to a black canvas and print bright-pixel band.")
     return parser.parse_args(argv)
 
 def resolve_target_clip(file_arg):
@@ -828,9 +987,13 @@ def main(argv=None):
         return 1
 
     if not RAW_DIR.exists():
-        log("raw/ does not exist; nothing to process.")
+        log("videos/raw/ does not exist; nothing to process.")
         log("No video processed.")
         return 0
+
+    options = load_options()
+    if args.check_subs:
+        return 0 if check_subtitle_position(options) else 1
 
     if args.file:
         target = resolve_target_clip(args.file)
@@ -841,7 +1004,7 @@ def main(argv=None):
     else:
         clips = sorted(path for path in RAW_DIR.glob("*.mp4") if path.is_file())
     if not clips:
-        log("No .mp4 files in raw/; nothing to process.")
+        log("No .mp4 files in videos/raw/; nothing to process.")
         log("No video processed.")
         return 0
 
@@ -861,7 +1024,7 @@ def main(argv=None):
         pending.append((clip_path, entry))
 
     log(
-        f"{len(clips)} clip(s) in raw/, {len(pending)} need processing "
+        f"{len(clips)} clip(s) in videos/raw/, {len(pending)} need processing "
         f"({len(clips) - len(pending)} already rendered)."
     )
     if not pending:
@@ -871,7 +1034,6 @@ def main(argv=None):
             log("No video processed.")
         return 0
 
-    options = load_options()
     log(
         f"Loading faster-whisper model '{options['model_size']}' "
         f"({options['device']}, {options['compute_type']})..."
@@ -887,7 +1049,7 @@ def main(argv=None):
     failed_count = 0
     for clip_path, entry in pending:
         try:
-            if process_clip(model, clip_path, entry, state, options):
+            if process_clip(model, clip_path, entry, state, options, args=args):
                 ready_count += 1
             else:
                 failed_count += 1

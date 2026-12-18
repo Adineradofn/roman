@@ -8,7 +8,7 @@ Run with:
 Flow:
   1. Optionally enforce a 3-hour cooldown (last_upload_at in state.json). Use
      --no-cooldown to bypass for manual/interactive uploads.
-  2. Pick a target video: --file if provided, else the first ready/*.mp4 not yet
+  2. Pick a target video: --file if provided, else the first videos/ready/*.mp4 not yet
      uploaded per state.json.
   3. Upload via videos.insert (resumable), reusing token.json (OAuth Desktop
      client flow; created from client_secrets.json on first run).
@@ -59,7 +59,8 @@ except ImportError:
         utc_now_iso,
     )
 
-READY_DIR = BASE_DIR / "ready"
+VIDEOS_DIR = BASE_DIR / "videos"
+READY_DIR = VIDEOS_DIR / "ready"
 CONFIG_FILE = BASE_DIR / "config" / "config.json"
 
 UPLOAD_INTERVAL_SECONDS = 3 * 60 * 60  # 10800 seconds between uploads

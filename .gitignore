@@ -22,12 +22,12 @@ roman.lock
 *.tmp
 
 # Private media (keep folders, ignore video files) - repo-wide for this clip pipeline
-raw/*
-!raw/.gitkeep
-ready/*
-!ready/.gitkeep
-final/*
-!final/.gitkeep
+videos/raw/*
+!videos/raw/.gitkeep
+videos/ready/*
+!videos/ready/.gitkeep
+videos/final/*
+!videos/final/.gitkeep
 *.mp4
 *.mkv
 *.webm
