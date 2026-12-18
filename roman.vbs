@@ -6,6 +6,12 @@ pyw = root & "\.venv\Scripts\pythonw.exe"
 py  = root & "\.venv\Scripts\python.exe"
 gui = root & "\scripts\gui.py"
 
+iconIco = root & "\roman.ico"
+legacyIco = root & "\roman icon ico.ico"
+If (Not fso.FileExists(iconIco)) And fso.FileExists(legacyIco) Then
+  iconIco = legacyIco
+End If
+
 If Not fso.FileExists(gui) Then
   MsgBox "scripts\gui.py tidak ditemukan.", 16, "Roman"
   WScript.Quit 1
@@ -21,4 +27,17 @@ Else
 End If
 
 shell.CurrentDirectory = root
+If fso.FileExists(iconIco) Then
+  Set lnk = shell.CreateShortcut(root & "\Roman.lnk")
+  If fso.FileExists(pyw) Then
+    lnk.TargetPath = pyw
+  Else
+    lnk.TargetPath = py
+  End If
+  lnk.Arguments =  & gui & 
+  lnk.WorkingDirectory = root
+  lnk.IconLocation = iconIco & ",0"
+  lnk.Description = "Roman - Valorant Clip Pipeline"
+  lnk.Save
+End If
 shell.Run cmd, 0, False

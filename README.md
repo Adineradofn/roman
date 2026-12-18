@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="roman%20icon.png" width="180" alt="Roman icon">
+</p>
+
 # Roman — Night City Clip Pipeline
 
 > _"Keep filming. Even when the city burns."_ — inspired by Roman Carax, _Cyberpunk: Edgerunners 2_

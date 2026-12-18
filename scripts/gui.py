@@ -27,6 +27,14 @@ APP_LOG_FILE = BASE_DIR / "logs" / "roman_app.log"
 FINAL_DIR = VIDEOS_DIR / "final"
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
+if os.name == "nt":
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Roman.ClipPipeline")
+    except Exception:
+        pass
+
+
 THEMES = {
     "light": {
         "bg": "#F4F7FB",
@@ -145,6 +153,8 @@ class App(tk.Tk):
         self.title("Roman")
         self.geometry("960x700")
         self.minsize(860, 640)
+        self._set_window_icon()
+        self.after(200, self._set_window_icon)
         cfg = read_config()
         self.theme_name = cfg.get("gui_theme") if cfg.get("gui_theme") in THEMES else "light"
         self.proc = None
@@ -160,6 +170,114 @@ class App(tk.Tk):
         self.refresh_status()
         self.after(150, self._drain_log)
 
+
+    def _set_window_icon(self):
+        icon_ico = BASE_DIR / "roman.ico"
+        icon_ico_legacy = BASE_DIR / "roman icon ico.ico"
+        icon_png = BASE_DIR / "roman icon.png"
+        if not icon_ico.exists() and icon_ico_legacy.exists():
+            icon_ico = icon_ico_legacy
+
+        if icon_ico.exists():
+            ico = str(icon_ico)
+            try:
+                self.iconbitmap(ico)
+            except Exception:
+                pass
+            try:
+                self.iconbitmap(default=ico)
+            except Exception:
+                pass
+            try:
+                self.wm_iconbitmap(ico)
+            except Exception:
+                pass
+
+        if icon_png.exists():
+            try:
+                self._icon_img = tk.PhotoImage(file=str(icon_png))
+                self.iconphoto(False, self._icon_img)
+                self.iconphoto(True, self._icon_img)
+            except Exception:
+                pass
+
+        if os.name == "nt" and icon_ico.exists():
+            try:
+                import ctypes
+                from ctypes import wintypes
+                user32 = ctypes.windll.user32
+                shell32 = ctypes.windll.shell32
+                try:
+                    shell32.SetCurrentProcessExplicitAppUserModelID("Roman.ClipPipeline")
+                except Exception:
+                    pass
+
+                self.update_idletasks()
+                hwnd = wintypes.HWND(self.winfo_id())
+                GA_ROOT = 2
+                try:
+                    user32.GetAncestor.restype = wintypes.HWND
+                    user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+                    root_hwnd = user32.GetAncestor(hwnd, GA_ROOT)
+                    if root_hwnd:
+                        hwnd = wintypes.HWND(root_hwnd)
+                except Exception:
+                    pass
+
+                GCL_HICON = -14
+                GCL_HICONSM = -34
+                WM_SETICON = 0x0080
+                ICON_SMALL = 0
+                ICON_BIG = 1
+                IMAGE_ICON = 1
+                LR_LOADFROMFILE = 0x00000010
+                SM_CXICON = 11
+                SM_CYICON = 12
+                SM_CXSMICON = 49
+                SM_CYSMICON = 50
+
+                user32.LoadImageW.restype = wintypes.HANDLE
+                user32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+                user32.SendMessageW.restype = wintypes.LPARAM
+                user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+
+                cx = user32.GetSystemMetrics(SM_CXICON)
+                cy = user32.GetSystemMetrics(SM_CYICON)
+                cxsm = user32.GetSystemMetrics(SM_CXSMICON)
+                cysm = user32.GetSystemMetrics(SM_CYSMICON)
+                ico = str(icon_ico)
+                hicon_big = user32.LoadImageW(None, ico, IMAGE_ICON, cx, cy, LR_LOADFROMFILE)
+                hicon_small = user32.LoadImageW(None, ico, IMAGE_ICON, cxsm, cysm, LR_LOADFROMFILE)
+
+                def _set_class_icon(index, hicon):
+                    for fn_name, res_t, arg_t in (
+                        ("SetClassLongPtrW", wintypes.ULONG, wintypes.ULONG),
+                        ("SetClassLongW", wintypes.DWORD, wintypes.DWORD),
+                    ):
+                        try:
+                            fn = getattr(ctypes.windll.user32, fn_name)
+                            fn.restype = res_t
+                            fn.argtypes = [wintypes.HWND, ctypes.c_int, arg_t]
+                            fn(hwnd, index, hicon)
+                            return
+                        except Exception:
+                            continue
+
+                for target in (wintypes.HWND(self.winfo_id()), hwnd):
+                    if not target:
+                        continue
+                    if hicon_big:
+                        self._hicon_big = hicon_big
+                        user32.SendMessageW(target, WM_SETICON, ICON_BIG, hicon_big)
+                    if hicon_small:
+                        self._hicon_small = hicon_small
+                        user32.SendMessageW(target, WM_SETICON, ICON_SMALL, hicon_small)
+                if hicon_big:
+                    _set_class_icon(GCL_HICON, hicon_big)
+                if hicon_small:
+                    _set_class_icon(GCL_HICONSM, hicon_small)
+            except Exception:
+                pass
     def p(self):
         return THEMES[self.theme_name]
 
