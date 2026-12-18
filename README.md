@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="roman%20icon.png" width="180" alt="Roman icon">
+  <img src="assets/roman.png" width="180" alt="Roman icon">
 </p>
 
 # Roman — Night City Clip Pipeline
