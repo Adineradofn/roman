@@ -27,40 +27,23 @@ On top of the CLI stages, a GUI (`scripts/gui.py`) gives you three main buttons 
 ## Folder Structure
 
 ```
-roman/
-├─ AGENTS.md                 Agent rules & project invariants
-├─ README.md                 This file
-├─ requirements.txt          Python dependencies
-├─ roman.bat                 Root launcher (GUI default, pipeline, cli)
-├─ roman.vbs                 No-console GUI launcher
-├─ setup.bat                 Environment setup
+roman/                      (portable release root)
+├─ roman.bat                Launcher (GUI default)
+├─ roman.vbs                No-console GUI launcher
+├─ setup.bat                One-time setup (creates .venv, installs deps)
+├─ requirements.txt         Python dependencies
+├─ README.md
+├─ assets/                  Icons
 ├─ config/
-│  ├─ config.json            Local config (Whisper, encoder, YouTube keys, gui_theme) — never commit secrets
-│  └─ manual_urls.txt        Clip URLs used for real downloads
-├─ data/
-│  ├─ state.json             Pipeline state (do not break schema)
-│  └─ workflow_state.json    Extra workflow state
-├─ docs/
-│  └─ context.md             Detailed agent context
-├─ scripts/
-│  ├─ fetch.py               Twitch scrape / manual URL fetch + shared helpers
-│  ├─ find_moments.py        Find interesting moments from VODs
-│  ├─ process.py             Transcription, subtitle bursts, vertical render
-│  ├─ add_hook.py            Hook text/emoji overlay renderer
-│  ├─ upload.py              YouTube upload (dry-run/review-only support)
-│  ├─ main.py                CLI orchestration
-│  ├─ gui.py                 Tkinter GUI (lamp theme toggle, 3 main buttons)
-│  ├─ run.bat                Pipeline runner (logs to logs/pipeline.log)
-│  ├─ run_gui.bat            GUI launcher (bat)
-│  └─ run_gui_silent.vbs     GUI launcher (no console)
-├─ videos/
-│  ├─ raw/                   Downloaded source clips
-│  ├─ ready/                 Rendered vertical clips
-│  └─ final/                 Hooked output videos
-├─ logs/                     pipeline.log & roman_app.log
-└─ tests/
-   └─ test_main_orchestration.py
+│  ├─ config.example.json   Copy to config.json for local settings
+│  └─ manual_urls.example.txt
+├─ scripts/                 Pipeline + GUI source
+├─ docs/                    Notes
+├─ tests/
+└─ videos/                  Runtime media (raw/ready/final)
 ```
+
+Runtime/local folders (created on use, ignored by git): `.venv/`, `data/`, `logs/`, `videos/*`, `config/config.json`.
 
 ---
 

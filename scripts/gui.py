@@ -172,11 +172,17 @@ class App(tk.Tk):
 
 
     def _set_window_icon(self):
-        icon_ico = BASE_DIR / "roman.ico"
-        icon_ico_legacy = BASE_DIR / "roman icon ico.ico"
-        icon_png = BASE_DIR / "roman icon.png"
-        if not icon_ico.exists() and icon_ico_legacy.exists():
-            icon_ico = icon_ico_legacy
+        icon_ico = BASE_DIR / "assets" / "roman.ico"
+        icon_png = BASE_DIR / "assets" / "roman icon.png"
+        # legacy root locations (backward compat)
+        for cand in [BASE_DIR / "roman.ico", BASE_DIR / "roman icon ico.ico"]:
+            if not icon_ico.exists() and cand.exists():
+                icon_ico = cand
+        if not icon_png.exists():
+            for cand in [BASE_DIR / "roman icon.png", BASE_DIR / "assets" / "roman.png"]:
+                if cand.exists():
+                    icon_png = cand
+                    break
 
         if icon_ico.exists():
             ico = str(icon_ico)
