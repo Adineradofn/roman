@@ -1,0 +1,25 @@
+{
+  "source": "data\\test_chat2.json",
+  "generated_at": "2026-12-19T00:31:23.037778",
+  "count": 3,
+  "candidates": [
+    {
+      "start": 972.5,
+      "end": 1027.5,
+      "score": 0.308,
+      "reason": "chat spike: 20 msgs, 1 users, 100% reactions"
+    },
+    {
+      "start": 972.5,
+      "end": 1027.5,
+      "score": 0.308,
+      "reason": "chat spike: 20 msgs, 1 users, 100% reactions"
+    },
+    {
+      "start": 972.5,
+      "end": 1027.5,
+      "score": 0.308,
+      "reason": "chat spike: 20 msgs, 1 users, 100% reactions"
+    }
+  ]
+}

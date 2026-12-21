@@ -1,0 +1,327 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hook — Roman</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-background': '#F5F5F2',
+        'light-on-background': '#17181A',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#17181A',
+        'light-surface-elevated': '#ECEDE9',
+        'light-on-surface-elevated': '#17181A',
+        'light-on-surface-muted': '#5E6268',
+        'light-primary': '#D9C900',
+        'light-on-primary': '#17181A',
+        'light-secondary': '#008F9A',
+        'light-on-secondary': '#191919',
+        'light-outline': '#DCDCD6',
+        'light-outline-strong': '#BFBFB7',
+        'light-success': '#15803D',
+        'light-on-success': '#FFFFFF',
+        'light-warning': '#B45309',
+        'light-on-warning': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'dark-background': '#101114',
+        'dark-on-background': '#F2F2F2',
+        'dark-surface': '#191B20',
+        'dark-on-surface': '#F2F2F2',
+        'dark-surface-elevated': '#22252B',
+        'dark-on-surface-elevated': '#F2F2F2',
+        'dark-on-surface-muted': '#A0A4AB',
+        'dark-primary': '#FCEE0A',
+        'dark-on-primary': '#101114',
+        'dark-secondary': '#00D9E8',
+        'dark-on-secondary': '#101114',
+        'dark-outline': '#2C3038',
+        'dark-outline-strong': '#3F4550',
+        'dark-success': '#22C55E',
+        'dark-on-success': '#101114',
+        'dark-warning': '#F59E0B',
+        'dark-on-warning': '#101114',
+        'dark-error': '#FF5449',
+        'dark-on-error': '#101114',
+      },
+      borderRadius: {
+        'none': '0px',
+        'sm': '2px',
+        'DEFAULT': '4px',
+        'md': '6px',
+        'lg': '8px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Space Grotesk"', 'sans-serif'],
+        'headline': ['"Space Grotesk"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Space Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-sm': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex bg-light-background dark:bg-dark-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Left Sidebar Navigation -->
+    <aside class="w-56 shrink-0 min-h-[1024px] border-r border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <div class="h-14 px-gutter-lg flex items-center justify-between border-b border-light-outline dark:border-dark-outline">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="inline-flex items-center justify-center w-6 h-6 rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-display text-title-md" aria-hidden="true">R</span>
+            <span class="font-display text-headline-sm text-light-on-surface dark:text-dark-on-surface tracking-tight" data-design-text-token="headline-sm">ROMAN</span>
+          </div>
+          <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="mono-sm">GUI</span>
+        </div>
+
+        <nav aria-label="Pipeline navigation" class="p-gutter-md flex flex-col gap-gutter-xs">
+          <a href="#dashboard" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded border border-transparent text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">dashboard</span>
+            <span data-design-text-token="label-lg">Dashboard</span>
+          </a>
+
+          <a href="#fetch" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded border border-transparent text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">download</span>
+            <span data-design-text-token="label-lg">Fetch</span>
+          </a>
+
+          <a href="#process" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded border border-transparent text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">subtitles</span>
+            <span data-design-text-token="label-lg">Process</span>
+          </a>
+
+          <a href="#hook" aria-current="page" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded border border-light-secondary dark:border-dark-secondary bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md text-light-secondary dark:text-dark-secondary" aria-hidden="true">title</span>
+            <span data-design-text-token="label-lg">Hook</span>
+          </a>
+
+          <a href="#upload" class="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded border border-transparent text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="flex items-center gap-gutter-md">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">upload</span>
+              <span data-design-text-token="label-lg">Upload</span>
+            </span>
+            <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="mono-sm">OPT</span>
+          </a>
+
+          <div class="my-gutter-xs border-t border-light-outline dark:border-dark-outline"></div>
+
+          <a href="#logs" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded border border-transparent text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">terminal</span>
+            <span data-design-text-token="label-lg">Logs &amp; Status</span>
+          </a>
+
+          <a href="#settings" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded border border-transparent text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">folder_open</span>
+            <span data-design-text-token="label-lg">Settings / Paths</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="p-gutter-md border-t border-light-outline dark:border-dark-outline">
+        <p class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="mono-sm">data/state.json</p>
+        <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mt-gutter-xs" data-design-text-token="body-sm">Ready verified by file size &gt; 0</p>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Compact Top Bar -->
+      <header class="h-14 px-gutter-xl border-b border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex items-center justify-between gap-gutter-lg">
+        <div class="flex items-center gap-gutter-md">
+          <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-lg">Hook</h1>
+          <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-success dark:border-dark-success bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-success dark:text-dark-success font-label text-label-sm">
+            <span class="material-symbols-outlined text-body-sm" aria-hidden="true">movie</span>
+            <span data-design-text-token="label-sm">14 Ready Clips</span>
+          </span>
+        </div>
+
+        <div class="flex items-center gap-gutter-md">
+          <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums" data-design-text-token="mono-sm">Last run: 2026-12-21 08:42</span>
+          <button id="theme-toggle" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Switch color theme" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline dark:border-dark-outline bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:border-light-secondary dark:hover:border-dark-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-secondary dark:focus-visible:ring-dark-secondary">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">contrast</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Content -->
+      <main class="flex-1 p-page-margin grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+
+        <!-- Left: 9:16 Vertical Preview -->
+        <section aria-label="Vertical clip preview" class="lg:col-span-4 p-gutter-lg rounded-md border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between">
+            <h2 class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-sm">9:16 Preview</h2>
+            <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="mono-sm">1080x1920</span>
+          </div>
+
+          <div class="w-full max-w-64 mx-auto aspect-[9/16] rounded border border-light-outline-strong dark:border-dark-outline-strong bg-light-background dark:bg-dark-background p-gutter-lg flex flex-col justify-between">
+            <div class="p-gutter-sm rounded border border-light-primary dark:border-dark-primary bg-light-surface dark:bg-dark-surface text-center">
+              <p id="hook-preview-text" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">WAIT FOR THE 1V3 CLUTCH</p>
+            </div>
+
+            <div class="flex flex-col items-center gap-gutter-xs text-center">
+              <span class="material-symbols-outlined text-display-md text-light-on-surface-muted dark:text-dark-on-surface-muted" aria-hidden="true">smart_display</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="mono-sm">awkward-penguin-4821.mp4</span>
+            </div>
+
+            <div class="p-gutter-xs rounded bg-light-surface-elevated dark:bg-dark-surface-elevated text-center">
+              <span class="font-mono text-mono-sm text-light-secondary dark:text-dark-secondary" data-design-text-token="mono-sm">[Burned .ass subtitles]</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right: Hook Controls & Output List -->
+        <div class="lg:col-span-8 flex flex-col gap-gutter-xl">
+
+          <!-- Hook Text & Apply Controls -->
+          <section aria-label="Hook text controls" class="p-gutter-lg rounded-md border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex flex-col gap-gutter-md">
+            <div>
+              <h2 class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-sm">Hook Text</h2>
+              <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Burned onto ready clips in videos/ready/ and saved to videos/final/.</p>
+            </div>
+
+            <div>
+              <label for="hook-input" class="block font-label text-label-sm uppercase text-light-on-surface-muted dark:text-dark-on-surface-muted mb-gutter-xs" data-design-text-token="label-sm">Selected Clip: awkward-penguin-4821.mp4</label>
+              <input id="hook-input" type="text" value="WAIT FOR THE 1V3 CLUTCH" class="w-full px-gutter-md py-gutter-sm rounded border border-light-outline-strong dark:border-dark-outline-strong bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body text-body-md focus:border-light-secondary dark:focus:border-dark-secondary focus:ring-0">
+            </div>
+
+            <label class="inline-flex items-center gap-gutter-sm cursor-pointer">
+              <input type="checkbox" class="rounded-sm border-light-outline-strong dark:border-dark-outline-strong bg-light-surface dark:bg-dark-surface text-light-primary dark:text-dark-primary focus:ring-light-secondary dark:focus:ring-dark-secondary">
+              <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">Apply hook to all ready clips in videos/ready/</span>
+            </label>
+
+            <div class="flex flex-wrap items-center justify-between gap-gutter-md pt-gutter-sm border-t border-light-outline dark:border-dark-outline">
+              <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded border border-light-primary dark:border-dark-primary bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-secondary dark:focus-visible:ring-dark-secondary">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">done</span>
+                <span data-design-text-token="label-lg">Apply Hook</span>
+              </button>
+
+              <button data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded border border-light-outline dark:border-dark-outline bg-transparent text-light-on-surface dark:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-secondary dark:focus-visible:ring-dark-secondary">
+                <span data-design-text-token="label-lg">Open Final Folder</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Output List (videos/final/) -->
+          <section aria-label="Hooked final clips">
+            <div class="flex items-center justify-between mb-gutter-md">
+              <h2 class="font-headline text-headline-sm text-light-on-background dark:text-dark-on-background" data-design-text-token="headline-sm">Final Output (videos/final/)</h2>
+              <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="mono-sm">scripts/add_hook.py</span>
+            </div>
+
+            <div data-component-id="table-standard" data-component-type="table" data-component-variant="standard" class="w-full overflow-x-auto rounded-md border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface">
+              <table class="w-full border-collapse text-left">
+                <thead>
+                  <tr class="border-b border-light-outline dark:border-dark-outline bg-light-surface-elevated dark:bg-dark-surface-elevated">
+                    <th scope="col" class="px-gutter-lg py-gutter-sm font-label text-label-sm uppercase text-light-on-surface-muted dark:text-dark-on-surface-muted"><span data-design-text-token="label-sm">Final File</span></th>
+                    <th scope="col" class="px-gutter-lg py-gutter-sm font-label text-label-sm uppercase text-light-on-surface-muted dark:text-dark-on-surface-muted"><span data-design-text-token="label-sm">Hook Text</span></th>
+                    <th scope="col" class="px-gutter-lg py-gutter-sm font-label text-label-sm uppercase text-light-on-surface-muted dark:text-dark-on-surface-muted text-right"><span data-design-text-token="label-sm">Action</span></th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-light-outline dark:divide-dark-outline">
+                  <tr class="hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated transition-colors duration-state-change">
+                    <td class="px-gutter-lg py-gutter-md font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface"><span data-design-text-token="mono-md">clutch-ace-9103.mp4</span></td>
+                    <td class="px-gutter-lg py-gutter-md font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted"><span data-design-text-token="body-md">NO WAY HE HIT THAT</span></td>
+                    <td class="px-gutter-lg py-gutter-md text-right">
+                      <button type="button" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-transparent text-light-on-surface dark:text-dark-on-surface font-label text-label-sm hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated"><span data-design-text-token="label-sm">Open File</span></button>
+                    </td>
+                  </tr>
+                  <tr class="hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated transition-colors duration-state-change">
+                    <td class="px-gutter-lg py-gutter-md font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface"><span data-design-text-token="mono-md">eco-round-7740.mp4</span></td>
+                    <td class="px-gutter-lg py-gutter-md font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted"><span data-design-text-token="body-md">ECO ROUND ACE</span></td>
+                    <td class="px-gutter-lg py-gutter-md text-right">
+                      <button type="button" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-transparent text-light-on-surface dark:text-dark-on-surface font-label text-label-sm hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated"><span data-design-text-token="label-sm">Open File</span></button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const btn = document.getElementById('theme-toggle');
+      if (btn) {
+        btn.addEventListener('click', function () {
+          document.documentElement.classList.toggle('dark');
+        });
+      }
+      const input = document.getElementById('hook-input');
+      const preview = document.getElementById('hook-preview-text');
+      if (input && preview) {
+        input.addEventListener('input', function () {
+          preview.textContent = input.value || 'HOOK TEXT PREVIEW';
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

@@ -6,8 +6,8 @@ pyw = root & "\.venv\Scripts\pythonw.exe"
 py  = root & "\.venv\Scripts\python.exe"
 gui = root & "\scripts\gui.py"
 
-iconIco = root & "\roman.ico"
-legacyIco = root & "\roman icon ico.ico"
+iconIco = root & "\assets\roman.ico"
+legacyIco = root & "\roman.ico"
 If (Not fso.FileExists(iconIco)) And fso.FileExists(legacyIco) Then
   iconIco = legacyIco
 End If
@@ -34,7 +34,7 @@ If fso.FileExists(iconIco) Then
   Else
     lnk.TargetPath = py
   End If
-  lnk.Arguments =  & gui & 
+  lnk.Arguments = """" & gui & """" 
   lnk.WorkingDirectory = root
   lnk.IconLocation = iconIco & ",0"
   lnk.Description = "Roman - Valorant Clip Pipeline"

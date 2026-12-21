@@ -1,0 +1,279 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Logs &amp; Status — Roman</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-background': '#F5F5F2',
+        'light-on-background': '#17181A',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#17181A',
+        'light-surface-elevated': '#ECEDE9',
+        'light-on-surface-elevated': '#17181A',
+        'light-on-surface-muted': '#5E6268',
+        'light-primary': '#D9C900',
+        'light-on-primary': '#17181A',
+        'light-secondary': '#008F9A',
+        'light-on-secondary': '#191919',
+        'light-outline': '#DCDCD6',
+        'light-outline-strong': '#BFBFB7',
+        'light-success': '#15803D',
+        'light-on-success': '#FFFFFF',
+        'light-warning': '#B45309',
+        'light-on-warning': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'dark-background': '#101114',
+        'dark-on-background': '#F2F2F2',
+        'dark-surface': '#191B20',
+        'dark-on-surface': '#F2F2F2',
+        'dark-surface-elevated': '#22252B',
+        'dark-on-surface-elevated': '#F2F2F2',
+        'dark-on-surface-muted': '#A0A4AB',
+        'dark-primary': '#FCEE0A',
+        'dark-on-primary': '#101114',
+        'dark-secondary': '#00D9E8',
+        'dark-on-secondary': '#101114',
+        'dark-outline': '#2C3038',
+        'dark-outline-strong': '#3F4550',
+        'dark-success': '#22C55E',
+        'dark-on-success': '#101114',
+        'dark-warning': '#F59E0B',
+        'dark-on-warning': '#101114',
+        'dark-error': '#FF5449',
+        'dark-on-error': '#101114',
+      },
+      borderRadius: {
+        'none': '0px',
+        'sm': '2px',
+        'DEFAULT': '4px',
+        'md': '6px',
+        'lg': '8px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Space Grotesk"', 'sans-serif'],
+        'headline': ['"Space Grotesk"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Space Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-sm': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex bg-light-background dark:bg-dark-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Left Sidebar Navigation -->
+    <aside class="w-56 shrink-0 min-h-[1024px] border-r border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <div class="h-14 px-gutter-lg flex items-center justify-between border-b border-light-outline dark:border-dark-outline">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="inline-flex items-center justify-center w-6 h-6 rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-display text-title-md" aria-hidden="true">R</span>
+            <span class="font-display text-headline-sm text-light-on-surface dark:text-dark-on-surface tracking-tight" data-design-text-token="headline-sm">ROMAN</span>
+          </div>
+          <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="mono-sm">GUI</span>
+        </div>
+
+        <nav aria-label="Pipeline navigation" class="p-gutter-md flex flex-col gap-gutter-xs">
+          <a href="#dashboard" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded border border-transparent text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">dashboard</span>
+            <span data-design-text-token="label-lg">Dashboard</span>
+          </a>
+
+          <a href="#fetch" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded border border-transparent text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">download</span>
+            <span data-design-text-token="label-lg">Fetch</span>
+          </a>
+
+          <a href="#process" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded border border-transparent text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">subtitles</span>
+            <span data-design-text-token="label-lg">Process</span>
+          </a>
+
+          <a href="#hook" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded border border-transparent text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">title</span>
+            <span data-design-text-token="label-lg">Hook</span>
+          </a>
+
+          <a href="#upload" class="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded border border-transparent text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="flex items-center gap-gutter-md">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">upload</span>
+              <span data-design-text-token="label-lg">Upload</span>
+            </span>
+            <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="mono-sm">OPT</span>
+          </a>
+
+          <div class="my-gutter-xs border-t border-light-outline dark:border-dark-outline"></div>
+
+          <a href="#logs" aria-current="page" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded border border-light-secondary dark:border-dark-secondary bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md text-light-secondary dark:text-dark-secondary" aria-hidden="true">terminal</span>
+            <span data-design-text-token="label-lg">Logs &amp; Status</span>
+          </a>
+
+          <a href="#settings" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded border border-transparent text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">folder_open</span>
+            <span data-design-text-token="label-lg">Settings / Paths</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="p-gutter-md border-t border-light-outline dark:border-dark-outline">
+        <p class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="mono-sm">data/state.json</p>
+        <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mt-gutter-xs" data-design-text-token="body-sm">Ready verified by file size &gt; 0</p>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Compact Top Bar -->
+      <header class="h-14 px-gutter-xl border-b border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex items-center justify-between gap-gutter-lg">
+        <div class="flex items-center gap-gutter-md">
+          <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-lg">Logs &amp; Status</h1>
+          <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="mono-sm">logs/pipeline.log</span>
+        </div>
+
+        <div class="flex items-center gap-gutter-md">
+          <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums" data-design-text-token="mono-sm">Last run: 2026-12-21 08:42</span>
+          <button id="theme-toggle" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Switch color theme" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline dark:border-dark-outline bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:border-light-secondary dark:hover:border-dark-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-secondary dark:focus-visible:ring-dark-secondary">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">contrast</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Content -->
+      <main class="flex-1 p-page-margin grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+
+        <!-- Left: Log Viewer (logs/pipeline.log) -->
+        <section aria-label="Pipeline log viewer" class="lg:col-span-8 p-gutter-lg rounded-md border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex flex-col gap-gutter-md">
+          <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-xs" role="group" aria-label="Log level filter">
+              <button type="button" class="px-gutter-md py-gutter-xs rounded border border-light-secondary dark:border-dark-secondary bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface font-label text-label-sm"><span data-design-text-token="label-sm">All</span></button>
+              <button type="button" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-transparent text-light-on-surface-muted dark:text-dark-on-surface-muted font-label text-label-sm hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated"><span data-design-text-token="label-sm">Info</span></button>
+              <button type="button" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-transparent text-light-on-surface-muted dark:text-dark-on-surface-muted font-label text-label-sm hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated"><span data-design-text-token="label-sm">Warning</span></button>
+              <button type="button" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-transparent text-light-on-surface-muted dark:text-dark-on-surface-muted font-label text-label-sm hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated"><span data-design-text-token="label-sm">Error</span></button>
+            </div>
+
+            <div class="flex items-center gap-gutter-sm">
+              <button type="button" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-transparent text-light-on-surface dark:text-dark-on-surface font-label text-label-sm hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated"><span data-design-text-token="label-sm">Open Log File</span></button>
+              <button type="button" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-transparent text-light-on-surface dark:text-dark-on-surface font-label text-label-sm hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated"><span data-design-text-token="label-sm">Open Logs Folder</span></button>
+            </div>
+          </div>
+
+          <pre class="p-gutter-md rounded border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface overflow-x-auto leading-relaxed">[2026-12-21 08:34:10] INFO     Pipeline started via scripts/gui.py
+[2026-12-21 08:34:12] WARNING  TwitchTracker returned HTTP 403; falling back to config/manual_urls.txt
+[2026-12-21 08:34:15] INFO     Fetched awkward-penguin-4821 -&gt; videos/raw/awkward-penguin-4821.mp4
+[2026-12-21 08:35:02] INFO     Fetched midnight-squad-2290 -&gt; videos/raw/midnight-squad-2290.mp4
+[2026-12-21 08:36:18] INFO     Process skipped clutch-ace-9103 (videos/ready/clutch-ace-9103.mp4 exists, size &gt; 0)
+[2026-12-21 08:38:44] INFO     faster-whisper translated awkward-penguin-4821 (task=translate, vad=True)
+[2026-12-21 08:39:11] INFO     Rendered 1080x1920 -&gt; videos/ready/awkward-penguin-4821.mp4
+[2026-12-21 08:40:05] ERROR    silent-lobby-0119: ffmpeg PCM decode returned exit code 1
+[2026-12-21 08:42:00] INFO     add_hook.py wrote videos/final/clutch-ace-9103.mp4</pre>
+        </section>
+
+        <!-- Right: Read-Only State Summary (data/state.json) -->
+        <section aria-label="State summary" class="lg:col-span-4 p-gutter-lg rounded-md border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <div>
+              <h2 class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-sm">State Summary</h2>
+              <p class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="mono-sm">data/state.json (read-only)</p>
+            </div>
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="px-gutter-md py-gutter-xs rounded border border-light-outline-strong dark:border-dark-outline-strong bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface-elevated dark:text-dark-on-surface-elevated font-label text-label-sm hover:border-light-secondary dark:hover:border-dark-secondary">
+              <span data-design-text-token="label-sm">Refresh</span>
+            </button>
+          </div>
+
+          <div class="flex flex-col gap-gutter-sm">
+            <div class="p-gutter-md rounded border border-light-outline dark:border-dark-outline bg-light-surface-elevated dark:bg-dark-surface-elevated flex items-center justify-between">
+              <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">Tracked Entries</span>
+              <span class="font-mono text-mono-md tabular-nums text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-md">19</span>
+            </div>
+            <div class="p-gutter-md rounded border border-light-outline dark:border-dark-outline bg-light-surface-elevated dark:bg-dark-surface-elevated flex items-center justify-between">
+              <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">Verified Ready (&gt;0 B)</span>
+              <span class="font-mono text-mono-md tabular-nums text-light-success dark:text-dark-success" data-design-text-token="mono-md">14</span>
+            </div>
+            <div class="p-gutter-md rounded border border-light-outline dark:border-dark-outline bg-light-surface-elevated dark:bg-dark-surface-elevated flex items-center justify-between">
+              <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">Failed (Retryable)</span>
+              <span class="font-mono text-mono-md tabular-nums text-light-error dark:text-dark-error" data-design-text-token="mono-md">1</span>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const btn = document.getElementById('theme-toggle');
+      if (!btn) return;
+      btn.addEventListener('click', function () {
+        document.documentElement.classList.toggle('dark');
+      });
+    })();
+  </script>
+
+
+</body></html>

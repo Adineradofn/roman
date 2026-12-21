@@ -658,6 +658,52 @@ def source_menu() -> str:
     print()
     return prompt("Select option: ").strip()
 
+
+def parse_main_args(argv=None):
+    args = {"vod_url": None, "source": None}
+    raw = list(argv if argv is not None else sys.argv[1:])
+    i = 0
+    while i < len(raw):
+        token = raw[i]
+        if token == "--vod-url" and i + 1 < len(raw):
+            args["vod_url"] = raw[i + 1].strip()
+            i += 2
+            continue
+        if token == "--source" and i + 1 < len(raw):
+            args["source"] = raw[i + 1].strip()
+            i += 2
+            continue
+        i += 1
+    return args
+
+
+def step_vod_url(url: str) -> tuple[str, list[Path], str | None]:
+    banner("STEP 1 - VOD URL (SEGMENT ONLY)")
+    print("Detecting highlight candidates and downloading only selected sections...")
+    print(f"URL: {url}")
+    log_event(f"Video source selected: vod_url ({url})")
+    if not (fetch_module.is_twitch_vod(url) or fetch_module.is_youtube_video(url)):
+        reason = "Invalid VOD/YouTube URL."
+        print(reason)
+        return "FAILED", [], reason
+    before = snapshot_paths(RAW_DIR, "*.mp4")
+    vod_match = fetch_module.VOD_URL_RE.search(url)
+    vod_id = vod_match.group(1) if vod_match else f"vod_{abs(hash(url)) % 10**8}"
+    clip_id = f"vod_{vod_id}"
+    path, error = fetch_module.download_clip(clip_id, url, sections=None)
+    new_files = detect_new_mp4_files(RAW_DIR, before)
+    if path is None:
+        reason = error or "VOD segment download failed"
+        print(f"FAILED: {reason}")
+        return "FAILED", new_files, reason
+    state = fetch_module.load_state()
+    processed = state.setdefault("processed", {})
+    entry = processed.setdefault(clip_id, {})
+    entry.update({"url": url, "source": "vod_segment", "downloaded_at": now_iso()})
+    fetch_module.save_state(state)
+    print(f"Saved segment clip: {path.name}")
+    return "SUCCESS", new_files or [path], None
+
 def step_fetch() -> tuple[str, list[Path], str | None]:
     banner("STEP 1 - FETCH TWITCH CLIPS")
     print("Running existing fetch.py (TwitchTracker scrape + manual_urls.txt fallback)...")
@@ -1251,6 +1297,7 @@ def main() -> int:
     ensure_dirs()
     cleanup_temp_ass_files()
     sync_workflow_from_state()
+    cli = parse_main_args()
 
     if not acquire_lock():
         return 1
@@ -1281,28 +1328,38 @@ def main() -> int:
             set_step_result(results, "source_step", "FAILED", reason=reason)
             return 1
 
-        choice = source_menu()
-        if choice == "0":
-            print("Goodbye.")
-            log_event("User exited from source menu")
-            return 0
-        elif choice == "1":
-            source = "fetch_twitch_clips"
-            status, selected_clips, reason = step_fetch()
-            set_step_result(results, "source_step", status, reason=reason, selected_count=len(selected_clips))
-        elif choice == "2":
+        selected_clips = []
+        if cli.get("vod_url"):
             source = "scan_vod_url"
-            status, selected_clips, reason = step_scan_vod()
+            status, selected_clips, reason = step_vod_url(cli["vod_url"])
             set_step_result(results, "source_step", status, reason=reason, selected_count=len(selected_clips), selected_files=[p.name for p in selected_clips])
-        elif choice == "3":
+        elif cli.get("source") == "existing_raw":
             source = "existing_raw_clips"
             status, selected_clips, reason = step_use_existing_raw()
             set_step_result(results, "source_step", status, reason=reason, selected_count=len(selected_clips))
         else:
-            print("Invalid option.")
-            log_event(f"Invalid source menu option: {choice!r}", echo=True)
-            set_step_result(results, "source_step", "FAILED", reason=f"invalid menu option: {choice!r}")
-            return 1
+            choice = source_menu()
+            if choice == "0":
+                print("Goodbye.")
+                log_event("User exited from source menu")
+                return 0
+            elif choice == "1":
+                source = "fetch_twitch_clips"
+                status, selected_clips, reason = step_fetch()
+                set_step_result(results, "source_step", status, reason=reason, selected_count=len(selected_clips))
+            elif choice == "2":
+                source = "scan_vod_url"
+                status, selected_clips, reason = step_scan_vod()
+                set_step_result(results, "source_step", status, reason=reason, selected_count=len(selected_clips), selected_files=[p.name for p in selected_clips])
+            elif choice == "3":
+                source = "existing_raw_clips"
+                status, selected_clips, reason = step_use_existing_raw()
+                set_step_result(results, "source_step", status, reason=reason, selected_count=len(selected_clips))
+            else:
+                print("Invalid option.")
+                log_event(f"Invalid source menu option: {choice!r}", echo=True)
+                set_step_result(results, "source_step", "FAILED", reason=f"invalid menu option: {choice!r}")
+                return 1
 
         if results["source_step"] != "SUCCESS":
             print_summary(results, source=source)

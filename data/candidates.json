@@ -1,0 +1,37 @@
+{
+  "source": "https://www.twitch.tv/videos/2961588394",
+  "generated_at": "2026-12-19T09:32:15.891294",
+  "count": 5,
+  "candidates": [
+    {
+      "start": 332.5,
+      "end": 367.5,
+      "score": 1.774,
+      "reason": "audio energy: peak -21.7 dB (baseline -27.9 dB)"
+    },
+    {
+      "start": 589.5,
+      "end": 624.5,
+      "score": 1.378,
+      "reason": "audio energy: peak -22.2 dB (baseline -27.9 dB)"
+    },
+    {
+      "start": 799.5,
+      "end": 834.5,
+      "score": 1.195,
+      "reason": "audio energy: peak -21.8 dB (baseline -27.9 dB)"
+    },
+    {
+      "start": 736.5,
+      "end": 771.5,
+      "score": 1.147,
+      "reason": "audio energy: peak -22.2 dB (baseline -27.9 dB)"
+    },
+    {
+      "start": 402.5,
+      "end": 437.5,
+      "score": 0.945,
+      "reason": "audio energy: peak -21.6 dB (baseline -27.9 dB)"
+    }
+  ]
+}

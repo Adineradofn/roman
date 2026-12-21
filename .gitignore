@@ -13,21 +13,11 @@ dist/
 # Runtime artifacts
 logs/
 *.log
-data/*
-!data/.gitkeep
-data/state.json
-data/workflow_state.json
-workflow_state.json
-roman.lock
-*.tmp
 
-# Private media (keep folders, ignore video files) - repo-wide for this clip pipeline
-videos/raw/*
-!videos/raw/.gitkeep
-videos/ready/*
-!videos/ready/.gitkeep
-videos/final/*
-!videos/final/.gitkeep
+# Private media (keep folder, ignore video files) - repo-wide for this clip pipeline
+videos/raw/
+videos/ready/
+videos/final/
 *.mp4
 *.mkv
 *.webm
@@ -41,26 +31,7 @@ videos/final/*
 .env.*
 *.env
 config/config.json
-config.json
-data/state.json
-state.json
 config/manual_urls.txt
-manual_urls.txt
-client_secrets*.json
-client_secret*.json
-credentials.json
-service_account*.json
-*service-account*.json
-token.json
-token*.json
-*.pickle
-*.pem
-*.key
-*.p12
-config/*client_secret*.json
-config/*token*.json
-config/client_secrets.json
-config/token.json
 
 # Personal/local agent files (private)
 AGENTS.md
@@ -75,3 +46,10 @@ CLAUDE.md
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Data state files (keep essential)
+data/state.json
+data/workflow_state.json
+!videos/raw/.gitkeep
+!videos/ready/.gitkeep
+!videos/final/.gitkeep

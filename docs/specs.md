@@ -24,18 +24,27 @@
 - `data/state.json`: pipeline state schema must remain stable.
 - Video layout: `videos/raw/`, `videos/ready/`, `videos/final/`.
 
-### Optional trim/subtitle config keys
+### Optional trim/subtitle/layout config keys
 ```json
 {
   "trim_start_offset": -0.5,
   "trim_end_offset": 0.5,
   "trim_start": null,
   "trim_duration": null,
-  "subtitle_margin_v": 680
+  "subtitle_margin_v": 400,
+  "layout": "blurred_fill"
 }
 ```
 - Offset negatif start = mulai lebih awal; offset negatif end = potong lebih pendek.
 - `trim_start`/`trim_duration` (detik) adalah override absolut (CLI flag menang atas config).
+- `subtitle_margin_v`: safe-zone margin bawah subtitle (ASS `MarginV`, default 680; naikkan = lebih naik).
+- `layout`: `blurred_fill` (default, 16:9 foreground + blurred background, 9:16) atau `center_crop`.
+
+## VOD/YouTube highlight ingest (segment-only)
+- Input: Twitch VOD (`twitch.tv/videos/<id>`) / YouTube URL.
+- `scripts/highlights.py` deteksi kandidat (chat spike via TwitchDownloaderCLI bila tersedia; fallback audio-energy RMS via ffmpeg/yt-dlp stream URL, tanpa download VOD penuh) dan tulis `data/candidates.json`:
+  `{"source","generated_at","count","candidates":[{"start","end","score","reason"}]}`.
+- `scripts/fetch.py` / `scripts/main.py --vod-url <url>` download hanya section kandidat via yt-dlp `--download-sections` + `--force-keyframes-at-cuts` (butuh ffmpeg/ffprobe). Tidak ada fallback download VOD penuh; jika tidak ada kandidat/section, proses gagal dengan error jelas.
 
 ## Verification commands
 - ` .venv\Scripts\python.exe -m py_compile scripts\<file>.py`

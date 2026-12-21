@@ -16,8 +16,8 @@ This project automates the boring parts of short-form clip production so you can
 
 The pipeline follows three stages:
 
-1. **Fetch** — discover clips from Twitch (manual URL list fallback; live scraping is HTTP 403) and download to `videos/raw/`.
-2. **Process** — transcribe with faster-whisper, build 2–4 word subtitle bursts, render 1080x1920 (9:16) vertical videos into `videos/ready/`.
+1. **Fetch** — discover clips from Twitch (manual URL list fallback; live scraping is HTTP 403) and download to `videos/raw/`. For Twitch VOD/YouTube URLs, Roman detects highlight candidates (`data/candidates.json`) and downloads only selected sections (`yt-dlp --download-sections`, no full-VOD fallback).
+2. **Process** — transcribe with faster-whisper, build 2–4 word subtitle bursts, render 1080x1920 (9:16) vertical videos into `videos/ready/` (`layout`: `blurred_fill` default or `center_crop`; subtitle safe-zone `subtitle_margin_v`, default 680).
 3. **Upload** — send to YouTube Data API v3 with cooldown and review-only defaults.
 
 On top of the CLI stages, a GUI (`scripts/gui.py`) gives you three main buttons — **Run Program**, **Hook**, **Upload** — plus an Advanced panel, a light/dark lamp toggle, and emoji-safe hook entry.
@@ -40,7 +40,7 @@ roman/                      (portable release root)
 ├─ scripts/                 Pipeline + GUI source
 ├─ docs/                    Notes
 ├─ tests/
-└─ videos/                  Runtime media (raw/ready/final)
+└─ videos/                  Runtime media (raw/ready/final) — Night City’s raw footage, analog glitch and all, as if Roman Carax shot it on burnt 35mm in Edgerunners 2
 ```
 
 Runtime/local folders (created on use, ignored by git): `.venv/`, `data/`, `logs/`, `videos/*`, `config/config.json`.

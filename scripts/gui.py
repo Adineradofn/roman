@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal local GUI wrapper for the Roman pipeline (safe defaults)."""
+"""Roman desktop GUI (Tkinter) styled per stitch_markdown_design_blueprint."""
 
 import json
 import os
@@ -22,9 +22,10 @@ SCRIPTS_DIR = BASE_DIR / "scripts"
 CONFIG_FILE = BASE_DIR / "config" / "config.json"
 MANUAL_URLS_FILE = BASE_DIR / "config" / "manual_urls.txt"
 PY = BASE_DIR / ".venv" / "Scripts" / "python.exe"
-LOG_FILE = BASE_DIR / "logs" / "pipeline.log"
+PIPELINE_LOG = BASE_DIR / "logs" / "pipeline.log"
 APP_LOG_FILE = BASE_DIR / "logs" / "roman_app.log"
 FINAL_DIR = VIDEOS_DIR / "final"
+WHISPER_CACHE = Path(r"D:\data\whisper")
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
 if os.name == "nt":
@@ -34,1067 +35,935 @@ if os.name == "nt":
     except Exception:
         pass
 
-
 THEMES = {
-    "light": {
-        "bg": "#F4F7FB",
-        "surface": "#FFFFFF",
-        "surface2": "#F8FAFC",
-        "text": "#111827",
-        "muted": "#667085",
-        "border": "#D9E2EF",
-        "accent": "#2563EB",
-        "accent2": "#7C3AED",
-        "accent3": "#059669",
-        "btn_fg": "#FFFFFF",
-        "muted_btn_bg": "#EEF2F7",
-        "muted_btn_fg": "#1F2937",
-        "danger_bg": "#FEE2E2",
-        "danger_fg": "#991B1B",
-        "entry_bg": "#FFFFFF",
-        "entry_fg": "#111827",
-        "sel_bg": "#DBEAFE",
-        "sel_fg": "#111827",
-        "status_info_bg": "#EEF4FF",
-        "status_info_fg": "#1E40AF",
-        "status_ok_bg": "#ECFDF5",
-        "status_ok_fg": "#065F46",
-        "status_err_bg": "#FEF2F2",
-        "status_err_fg": "#991B1B",
-        "lamp_glow": "#FDE68A",
-        "lamp_bulb": "#FBBF24",
-        "lamp_outline": "#D97706",
-        "lamp_base": "#94A3B8",
-        "lamp_cap": "#64748B",
-        "lamp_ray": "#F59E0B",
-        "log_bg": "#FCFCFD",
-        "log_fg": "#1F2937",
-    },
     "dark": {
-        "bg": "#0F172A",
-        "surface": "#162235",
-        "surface2": "#1B2A40",
-        "text": "#E6EDF7",
-        "muted": "#9AA7BD",
-        "border": "#2A3A52",
-        "accent": "#3B82F6",
-        "accent2": "#8B5CF6",
-        "accent3": "#10B981",
-        "btn_fg": "#F8FAFC",
-        "muted_btn_bg": "#24344C",
-        "muted_btn_fg": "#E6EDF7",
-        "danger_bg": "#4A232B",
-        "danger_fg": "#FECACA",
-        "entry_bg": "#0F1B2D",
-        "entry_fg": "#E6EDF7",
-        "sel_bg": "#2C4A74",
-        "sel_fg": "#F8FAFC",
-        "status_info_bg": "#1B2D46",
-        "status_info_fg": "#BFDBFE",
-        "status_ok_bg": "#16382F",
-        "status_ok_fg": "#A7F3D0",
-        "status_err_bg": "#3A1F28",
-        "status_err_fg": "#FECACA",
-        "lamp_glow": "#22344D",
-        "lamp_bulb": "#4B5563",
-        "lamp_outline": "#9CA3AF",
-        "lamp_base": "#475569",
-        "lamp_cap": "#64748B",
-        "lamp_ray": "#334155",
-        "log_bg": "#0F1B2D",
-        "log_fg": "#D7E3F3",
+        "bg": "#101114", "surface": "#191B20", "surface2": "#22252B", "text": "#F2F2F2",
+        "muted": "#A0A4AB", "border": "#2C3038", "border_strong": "#3F4550",
+        "primary": "#FCEE0A", "on_primary": "#101114", "secondary": "#00D9E8", "on_secondary": "#101114",
+        "success": "#22C55E", "warning": "#F59E0B", "error": "#FF5449",
+        "entry_bg": "#191B20", "entry_fg": "#F2F2F2", "sel_bg": "#3A3600", "sel_fg": "#F2F2F2",
+        "log_bg": "#101114", "log_fg": "#F2F2F2",
+    },
+    "light": {
+        "bg": "#F5F5F2", "surface": "#FFFFFF", "surface2": "#ECEDE9", "text": "#17181A",
+        "muted": "#5E6268", "border": "#DCDCD6", "border_strong": "#BFBFB7",
+        "primary": "#D9C900", "on_primary": "#17181A", "secondary": "#008F9A", "on_secondary": "#191919",
+        "success": "#15803D", "warning": "#B45309", "error": "#BA1A1A",
+        "entry_bg": "#FFFFFF", "entry_fg": "#17181A", "sel_bg": "#F4EEA8", "sel_fg": "#17181A",
+        "log_bg": "#FFFFFF", "log_fg": "#17181A",
     },
 }
+NAV = [("Dashboard","dashboard"),("Fetch","fetch"),("Process","process"),("Hook","hook"),("Upload (Optional)","upload"),("Logs & Status","logs"),("Settings / Paths","settings")]
 
 
-def safe_load_state():
+def _counts():
+    raw = len(list(RAW_DIR.glob("*.mp4"))) if RAW_DIR.exists() else 0
+    ready = len(list(READY_DIR.glob("*.mp4"))) if READY_DIR.exists() else 0
+    final = len(list(FINAL_DIR.glob("*.mp4"))) if FINAL_DIR.exists() else 0
+    uploaded = 0
+    state_err = None
     try:
         state = load_state()
-        return state if isinstance(state, dict) else {"processed": {}}
-    except Exception as exc:
-        return {"processed": {}, "_error": str(exc)}
+        clips = state.get("clips", {}) if isinstance(state, dict) else {}
+        for c in clips.values():
+            if isinstance(c, dict) and c.get("uploaded_at"):
+                uploaded += 1
+    except Exception as e:
+        state_err = str(e)
+    pending = 0
+    if RAW_DIR.exists():
+        ready_names = {p.name for p in READY_DIR.glob("*.mp4")} if READY_DIR.exists() else set()
+        pending = len([p for p in RAW_DIR.glob("*.mp4") if p.name not in ready_names])
+    return {"raw": raw, "ready": ready, "final": final, "uploaded": uploaded, "pending": pending, "state_error": state_err}
 
+def _fmt_mtime(p: Path):
+    try: return time.strftime("%Y-%m-%d %H:%M", time.localtime(p.stat().st_mtime))
+    except Exception: return "-"
 
-def clip_counts():
-    state = safe_load_state()
-    processed = state.get("processed", {})
-    if not isinstance(processed, dict):
-        processed = {}
-    raw = [p for p in RAW_DIR.glob("*.mp4") if p.is_file()] if RAW_DIR.exists() else []
-    ready = [p for p in READY_DIR.glob("*.mp4") if p.is_file() and p.stat().st_size > 0] if READY_DIR.exists() else []
-    ready_stems = {p.stem.casefold() for p in ready}
-    pending = [p for p in raw if p.stem.casefold() not in ready_stems]
-    failed = sum(1 for v in processed.values() if isinstance(v, dict) and v.get("status") == "failed")
-    uploaded = sum(1 for v in processed.values() if isinstance(v, dict) and (v.get("youtube_video_id") or v.get("uploaded_at")))
-    return {"raw": len(raw), "ready": len(ready), "pending": len(pending), "failed": failed, "uploaded": uploaded, "state_error": state.get("_error")}
-
-
-def read_config():
-    if not CONFIG_FILE.exists():
-        return {}
+def _file_size(p: Path):
     try:
-        data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except Exception:
-        return {}
+        b = p.stat().st_size
+        for u in ("B","KB","MB","GB"):
+            if b < 1024 or u == "GB": return f"{b:.0f} {u}" if u=="B" else f"{b:.1f} {u}"
+            b /= 1024
+    except Exception: return "-"
+    return "-"
 
-
-def write_config_merge(patch):
-    cfg = read_config()
-    cfg.update(patch)
-    CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    CONFIG_FILE.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return cfg
+def _read_last_lines(path: Path, n=250):
+    if not path.exists(): return f"(log belum ada: {path})"
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        return "\n".join(lines[-n:]) if lines else "(log kosong)"
+    except Exception as e: return f"(gagal baca log: {e})"
 
 
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("Roman")
-        self.geometry("960x700")
-        self.minsize(860, 640)
-        self._set_window_icon()
-        self.after(200, self._set_window_icon)
-        cfg = read_config()
-        self.theme_name = cfg.get("gui_theme") if cfg.get("gui_theme") in THEMES else "light"
-        self.proc = None
+        self.title("Roman - Clip Pipeline")
+        self.geometry("1360x840")
+        self.minsize(1180, 720)
+        self._set_icon()
+        self.theme_name = self._load_theme_pref()
         self.log_q = queue.Queue()
+        self.proc = None
         self.busy = False
-        self.card_frames = []
-        self.muted_labels = []
-        self.primary_buttons = {}
-        self.secondary_buttons = []
-        self.frames = []
-        self._build()
-        self.apply_theme(self.theme_name)
-        self.refresh_status()
-        self.after(150, self._drain_log)
+        self.current_page = "dashboard"
+        self.nav_buttons = {}
+        self.page_frames = {}
+        self.cards = []
+        self.muted = []
+        self.ghosts = []
+        self.primaries = []
+        self.entries = []
+        self.texts = []
+        self._build_ui()
+        self.apply_theme()
+        self.show_page("dashboard")
+        self.refresh_all()
+        self._poll_log_queue()
+        self._schedule_log_tail()
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
 
-
-    def _set_window_icon(self):
+    def _set_icon(self):
         icon_ico = BASE_DIR / "assets" / "roman.ico"
-        icon_png = BASE_DIR / "assets" / "roman icon.png"
-        # legacy root locations (backward compat)
-        for cand in [BASE_DIR / "roman.ico", BASE_DIR / "roman icon ico.ico"]:
-            if not icon_ico.exists() and cand.exists():
-                icon_ico = cand
-        if not icon_png.exists():
-            for cand in [BASE_DIR / "roman icon.png", BASE_DIR / "assets" / "roman.png"]:
-                if cand.exists():
-                    icon_png = cand
-                    break
-
-        if icon_ico.exists():
-            ico = str(icon_ico)
-            try:
-                self.iconbitmap(ico)
-            except Exception:
-                pass
-            try:
-                self.iconbitmap(default=ico)
-            except Exception:
-                pass
-            try:
-                self.wm_iconbitmap(ico)
-            except Exception:
-                pass
-
+        icon_png = BASE_DIR / "assets" / "roman.png"
         if icon_png.exists():
             try:
-                self._icon_img = tk.PhotoImage(file=str(icon_png))
-                self.iconphoto(False, self._icon_img)
-                self.iconphoto(True, self._icon_img)
-            except Exception:
-                pass
-
+                self._icon_photo = tk.PhotoImage(file=str(icon_png))
+                self.iconphoto(True, self._icon_photo)
+            except Exception: pass
         if os.name == "nt" and icon_ico.exists():
-            try:
-                import ctypes
-                from ctypes import wintypes
-                user32 = ctypes.windll.user32
-                shell32 = ctypes.windll.shell32
-                try:
-                    shell32.SetCurrentProcessExplicitAppUserModelID("Roman.ClipPipeline")
-                except Exception:
-                    pass
+            try: self.iconbitmap(default=str(icon_ico))
+            except Exception: pass
+            self.after(10, self._force_windows_icon, icon_ico)
 
-                self.update_idletasks()
-                hwnd = wintypes.HWND(self.winfo_id())
-                GA_ROOT = 2
-                try:
-                    user32.GetAncestor.restype = wintypes.HWND
-                    user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
-                    root_hwnd = user32.GetAncestor(hwnd, GA_ROOT)
-                    if root_hwnd:
-                        hwnd = wintypes.HWND(root_hwnd)
-                except Exception:
-                    pass
-
-                GCL_HICON = -14
-                GCL_HICONSM = -34
-                WM_SETICON = 0x0080
-                ICON_SMALL = 0
-                ICON_BIG = 1
-                IMAGE_ICON = 1
-                LR_LOADFROMFILE = 0x00000010
-                SM_CXICON = 11
-                SM_CYICON = 12
-                SM_CXSMICON = 49
-                SM_CYSMICON = 50
-
-                user32.LoadImageW.restype = wintypes.HANDLE
-                user32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT]
-                user32.SendMessageW.restype = wintypes.LPARAM
-                user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-
-                cx = user32.GetSystemMetrics(SM_CXICON)
-                cy = user32.GetSystemMetrics(SM_CYICON)
-                cxsm = user32.GetSystemMetrics(SM_CXSMICON)
-                cysm = user32.GetSystemMetrics(SM_CYSMICON)
-                ico = str(icon_ico)
-                hicon_big = user32.LoadImageW(None, ico, IMAGE_ICON, cx, cy, LR_LOADFROMFILE)
-                hicon_small = user32.LoadImageW(None, ico, IMAGE_ICON, cxsm, cysm, LR_LOADFROMFILE)
-
-                def _set_class_icon(index, hicon):
-                    for fn_name, res_t, arg_t in (
-                        ("SetClassLongPtrW", wintypes.ULONG, wintypes.ULONG),
-                        ("SetClassLongW", wintypes.DWORD, wintypes.DWORD),
-                    ):
-                        try:
-                            fn = getattr(ctypes.windll.user32, fn_name)
-                            fn.restype = res_t
-                            fn.argtypes = [wintypes.HWND, ctypes.c_int, arg_t]
-                            fn(hwnd, index, hicon)
-                            return
-                        except Exception:
-                            continue
-
-                for target in (wintypes.HWND(self.winfo_id()), hwnd):
-                    if not target:
-                        continue
-                    if hicon_big:
-                        self._hicon_big = hicon_big
-                        user32.SendMessageW(target, WM_SETICON, ICON_BIG, hicon_big)
-                    if hicon_small:
-                        self._hicon_small = hicon_small
-                        user32.SendMessageW(target, WM_SETICON, ICON_SMALL, hicon_small)
-                if hicon_big:
-                    _set_class_icon(GCL_HICON, hicon_big)
-                if hicon_small:
-                    _set_class_icon(GCL_HICONSM, hicon_small)
-            except Exception:
-                pass
-    def p(self):
-        return THEMES[self.theme_name]
-
-    def _card(self, parent, title, subtitle):
-        outer = tk.Frame(parent, bd=0, highlightthickness=1)
-        header = tk.Frame(outer, name="header")
-        header.pack(fill="x", padx=16, pady=(14, 8))
-        title_label = tk.Label(header, text=title, font=("Segoe UI", 12, "bold"), name="title")
-        title_label.pack(anchor="w")
-        sub_label = tk.Label(header, text=subtitle, font=("Segoe UI", 9), name="subtitle", justify="left", wraplength=760)
-        sub_label.pack(anchor="w", pady=(2, 0))
-        outer._header = header
-        outer._title_label = title_label
-        outer._subtitle_label = sub_label
-        self.card_frames.append(outer)
-        self.frames.append(outer)
-        self.frames.append(header)
-        self.muted_labels.append(sub_label)
-        return outer
-
-    def _primary_btn(self, parent, text, command, color_key, transient=False):
-        btn = tk.Button(parent, text=text, command=command, font=("Segoe UI", 11, "bold"), relief="flat", bd=0, padx=14, pady=14, cursor="hand2")
-        btn._color_key = color_key
-        btn._kind = "primary"
-        if not transient:
-            self.primary_buttons.setdefault(f"_p{len(self.primary_buttons)}", btn)
-        return btn
-
-    def _secondary_btn(self, parent, text, command, transient=False):
-        btn = tk.Button(parent, text=text, command=command, font=("Segoe UI", 9), relief="flat", bd=0, padx=12, pady=8, cursor="hand2")
-        btn._kind = "secondary"
-        if not transient:
-            self.secondary_buttons.append(btn)
-        return btn
-
-    def _build(self):
-        self.style = ttk.Style(self)
+    def _force_windows_icon(self, icon_ico: Path):
+        if os.name != "nt" or not icon_ico.exists(): return
         try:
-            self.style.theme_use("clam")
+            import ctypes
+            from ctypes import wintypes
+            user32 = ctypes.windll.user32
+            self.update_idletasks()
+            hwnd = wintypes.HWND(self.winfo_id())
+            try:
+                user32.GetAncestor.restype = wintypes.HWND
+                user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+                root = user32.GetAncestor(hwnd, 2)
+                if root: hwnd = wintypes.HWND(root)
+            except Exception: pass
+            GCL_HICON, GCL_HICONSM = -14, -34
+            WM_SETICON, ICON_SMALL, ICON_BIG, IMAGE_ICON, LR_LOADFROMFILE = 0x0080, 0, 1, 1, 0x00000010
+            user32.LoadImageW.restype = wintypes.HANDLE
+            user32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+            user32.SendMessageW.restype = wintypes.LPARAM
+            user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+            cx, cy = user32.GetSystemMetrics(11), user32.GetSystemMetrics(12)
+            cxsm, cysm = user32.GetSystemMetrics(49), user32.GetSystemMetrics(50)
+            ico = str(icon_ico)
+            hicon_big = user32.LoadImageW(None, ico, IMAGE_ICON, cx, cy, LR_LOADFROMFILE)
+            hicon_small = user32.LoadImageW(None, ico, IMAGE_ICON, cxsm, cysm, LR_LOADFROMFILE)
+            def _set_class(idx, h):
+                try:
+                    fn = user32.SetClassLongPtrW; fn.restype = wintypes.ULONG_PTR; fn.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.ULONG_PTR]; return fn(hwnd, idx, h)
+                except AttributeError:
+                    fn = user32.SetClassLongW; fn.restype = wintypes.DWORD; fn.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.DWORD]; return fn(hwnd, idx, h)
+            if hicon_big: user32.SendMessageW(hwnd, WM_SETICON, ICON_BIG, hicon_big); _set_class(GCL_HICON, hicon_big)
+            if hicon_small: user32.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, hicon_small); _set_class(GCL_HICONSM, hicon_small)
+        except Exception: pass
+
+    def t(self): return THEMES[self.theme_name]
+
+    def _build_ui(self):
+        self.style = ttk.Style(self)
+        try: self.style.theme_use("clam")
+        except Exception: pass
+        self.root_frame = tk.Frame(self); self.root_frame.pack(fill="both", expand=True)
+        self.sidebar = tk.Frame(self.root_frame, width=260); self.sidebar.pack(side="left", fill="y"); self.sidebar.pack_propagate(False)
+        self.content = tk.Frame(self.root_frame); self.content.pack(side="left", fill="both", expand=True)
+        brand = tk.Frame(self.sidebar); brand.pack(fill="x", padx=20, pady=(20, 10))
+        self.brand_title = tk.Label(brand, text="ROMAN", font=("Segoe UI", 18, "bold"), anchor="w"); self.brand_title.pack(fill="x")
+        self.brand_sub = tk.Label(brand, text="CLIP PIPELINE UTILITY", font=("Segoe UI", 8, "bold"), anchor="w"); self.brand_sub.pack(fill="x", pady=(2,0)); self.muted.append(self.brand_sub)
+        self.nav_wrap = tk.Frame(self.sidebar); self.nav_wrap.pack(fill="x", padx=10, pady=(10,10))
+        for label, key in NAV:
+            b = tk.Button(self.nav_wrap, text=f"  {label}", anchor="w", font=("Segoe UI", 10), relief="flat", bd=0, padx=12, pady=10, cursor="hand2", command=lambda k=key: self.show_page(k))
+            b.pack(fill="x", pady=2); self.nav_buttons[key]=b
+        tk.Frame(self.sidebar).pack(fill="both", expand=True)
+        self.mode_card = tk.Frame(self.sidebar, highlightthickness=1, bd=0); self.mode_card.pack(fill="x", padx=16, pady=(0,8)); self.cards.append(self.mode_card)
+        self.mode_lbl = tk.Label(self.mode_card, text="MODE", font=("Segoe UI", 8, "bold")); self.mode_lbl.pack(anchor="w", padx=12, pady=(10,6)); self.muted.append(self.mode_lbl)
+        mr = tk.Frame(self.mode_card); mr.pack(fill="x", padx=12, pady=(0,10)); self.mode_row = mr
+        self.dark_btn = tk.Button(mr, text="Dark", relief="flat", bd=0, padx=10, pady=6, cursor="hand2", command=lambda:self.set_theme("dark")); self.dark_btn.pack(side="left", fill="x", expand=True, padx=(0,4))
+        self.light_btn = tk.Button(mr, text="Light", relief="flat", bd=0, padx=10, pady=6, cursor="hand2", command=lambda:self.set_theme("light")); self.light_btn.pack(side="left", fill="x", expand=True, padx=(4,0))
+        self.ver_card = tk.Frame(self.sidebar, highlightthickness=1, bd=0); self.ver_card.pack(fill="x", padx=16, pady=(0,16)); self.cards.append(self.ver_card)
+        self.ver_title = tk.Label(self.ver_card, text="Version 2.4.0 (Stable)", font=("Segoe UI", 9, "bold")); self.ver_title.pack(anchor="w", padx=12, pady=(10,2))
+        self.ver_sub = tk.Label(self.ver_card, text="Environment: Local Pipeline", font=("Segoe UI", 8)); self.ver_sub.pack(anchor="w", padx=12, pady=(0,10)); self.muted.append(self.ver_sub)
+        self.topbar = tk.Frame(self.content, highlightthickness=1, bd=0); self.topbar.pack(fill="x")
+        self.breadcrumb = tk.Label(self.topbar, text="Roman / Dashboard", font=("Segoe UI", 9), anchor="w"); self.breadcrumb.pack(side="left", padx=24, pady=14); self.muted.append(self.breadcrumb)
+        self.top_status = tk.Label(self.topbar, text="SYSTEM READY", font=("Segoe UI", 9, "bold"), anchor="e"); self.top_status.pack(side="right", padx=24, pady=14)
+        self.page_container = tk.Frame(self.content); self.page_container.pack(fill="both", expand=True)
+        self._build_pages()
+
+    def _card(self, parent, title=None, subtitle=None):
+        frame = tk.Frame(parent, highlightthickness=1, bd=0)
+        self.cards.append(frame)
+        if title:
+            hdr = tk.Frame(frame); hdr.pack(fill="x", padx=16, pady=(14,8))
+            t = tk.Label(hdr, text=title, font=("Segoe UI", 12, "bold"), anchor="w"); t.pack(fill="x")
+            frame._title = t; frame._hdr = hdr
+            if subtitle:
+                s = tk.Label(hdr, text=subtitle, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=980); s.pack(fill="x", pady=(4,0))
+                frame._subtitle = s; self.muted.append(s)
+        return frame
+
+    def _primary(self, parent, text, cmd):
+        b = tk.Button(parent, text=text, command=cmd, font=("Segoe UI", 10, "bold"), relief="flat", bd=0, padx=14, pady=10, cursor="hand2")
+        self.primaries.append(b); return b
+    def _ghost(self, parent, text, cmd):
+        b = tk.Button(parent, text=text, command=cmd, font=("Segoe UI", 9), relief="flat", bd=0, padx=12, pady=8, cursor="hand2", highlightthickness=1)
+        self.ghosts.append(b); return b
+    def _label(self, parent, text, size=9, bold=False, muted=False, wrap=900):
+        f = ("Segoe UI", size, "bold") if bold else ("Segoe UI", size)
+        l = tk.Label(parent, text=text, font=f, anchor="w", justify="left", wraplength=wrap)
+        if muted: self.muted.append(l)
+        return l
+
+
+    def _build_pages(self):
+        for _, key in NAV:
+            f = tk.Frame(self.page_container)
+            self.page_frames[key] = f
+        self._build_dashboard()
+        self._build_fetch()
+        self._build_process()
+        self._build_hook()
+        self._build_upload()
+        self._build_logs()
+        self._build_settings()
+
+    def show_page(self, key):
+        for k, f in self.page_frames.items():
+            f.pack_forget()
+        self.page_frames[key].pack(fill="both", expand=True)
+        self.current_page = key
+        label = next((l for l, k in NAV if k == key), key)
+        self.breadcrumb.config(text=f"Roman / {label}")
+        self._style_nav()
+        if key == "logs": self.refresh_logs()
+        if key in ("dashboard", "process", "hook", "upload"): self.refresh_all()
+
+    def _build_dashboard(self):
+        p = self.page_frames["dashboard"]
+        wrap = tk.Frame(p); wrap.pack(fill="both", expand=True, padx=24, pady=20)
+        hdr = tk.Frame(wrap); hdr.pack(fill="x", pady=(0,14))
+        self._label(hdr, "Pipeline Dashboard", 24, True, wrap=900).pack(anchor="w")
+        self._label(hdr, "Local clip automation: fetch \u2192 process \u2192 hook \u2192 (upload optional)", 10, muted=True, wrap=1000).pack(anchor="w", pady=(4,0))
+        cards = tk.Frame(wrap); cards.pack(fill="x", pady=(0,14))
+        for i in range(4): cards.grid_columnconfigure(i, weight=1)
+        self.stat_vars = {}
+        defs = [("Raw Clips", "raw", "Fetched videos in raw folder", "raw"),
+                ("Ready Clips", "ready", "Processed & waiting for hook", "ready"),
+                ("Final Clips", "final", "Hooked & ready for review", "final"),
+                ("Uploaded", "uploaded", "Synced to YouTube", "uploaded")]
+        for i,(title,key,sub,color_key) in enumerate(defs):
+            c = self._card(cards); c.grid(row=0, column=i, sticky="nsew", padx=(0 if i==0 else 6, 0 if i==3 else 6))
+            inner = tk.Frame(c); inner.pack(fill="x", padx=16, pady=16); c._inner = inner
+            lbl = tk.Label(inner, text=title.upper(), font=("Segoe UI", 8, "bold"), anchor="w"); lbl.pack(fill="x"); self.muted.append(lbl)
+            v = tk.StringVar(value="0"); self.stat_vars[key]=v
+            val = tk.Label(inner, textvariable=v, font=("Segoe UI", 30, "bold"), anchor="w"); val.pack(fill="x", pady=(8,4)); c._val = val; c._val_kind = color_key
+            subl = tk.Label(inner, text=sub, font=("Segoe UI", 8), anchor="w"); subl.pack(fill="x"); self.muted.append(subl); c._inner = inner
+
+        bottom = tk.Frame(wrap); bottom.pack(fill="both", expand=True)
+        bottom.grid_columnconfigure(0, weight=3); bottom.grid_columnconfigure(1, weight=2)
+        # recent activity
+        act = self._card(bottom, "Recent Activity"); act.grid(row=0, column=0, sticky="nsew", padx=(0,8))
+        self.dash_activity = tk.Text(act, height=12, font=("Consolas", 9), relief="flat", bd=0, wrap="none")
+        self.dash_activity.pack(fill="both", expand=True, padx=12, pady=(0,10))
+        self._make_text_readonly(self.dash_activity); self.texts.append(self.dash_activity)
+        # quick actions
+        qa = self._card(bottom, "Quick Actions"); qa.grid(row=0, column=1, sticky="nsew", padx=(8,0))
+        qinner = tk.Frame(qa); qinner.pack(fill="both", expand=True, padx=16, pady=(0,10)); qa._inner=qinner
+        self.quick_fetch_btn = self._primary(qinner, "Fetch New Clips", self.run_fetch)
+        self.quick_fetch_btn.pack(fill="x", pady=(0,8))
+        self.quick_process_btn = self._ghost(qinner, "Process Pending Raw", self.run_process_pending)
+        self.quick_process_btn.pack(fill="x", pady=(0,8))
+        self.quick_open_ready = self._ghost(qinner, "Open Ready Folder", lambda: self.open_path(READY_DIR))
+        self.quick_open_ready.pack(fill="x", pady=(0,14))
+        self.sys_status_lbl = tk.Label(qinner, text="SYSTEM STATUS: IDLE", font=("Segoe UI", 8), anchor="w", justify="left", wraplength=360)
+        self.sys_status_lbl.pack(fill="x", side="bottom"); self.muted.append(self.sys_status_lbl); self._sys_status_lbl = self.sys_status_lbl
+
+    def _build_fetch(self):
+        p = self.page_frames["fetch"]; wrap = tk.Frame(p); wrap.pack(fill="both", expand=True, padx=24, pady=20)
+        top = tk.Frame(wrap); top.pack(fill="x", pady=(0,10))
+        self._label(top, "Fetch", 22, True).pack(side="left")
+        self._ghost(top, "Open raw folder", lambda: self.open_path(RAW_DIR)).pack(side="right")
+        main = tk.Frame(wrap); main.pack(fill="both", expand=True)
+        main.grid_columnconfigure(0, weight=3); main.grid_columnconfigure(1, weight=2); main.grid_rowconfigure(0, weight=1)
+        left = self._card(main, "Manual Fetch", "Paste one or more links (VOD/clip). One per line.")
+        left.grid(row=0, column=0, sticky="nsew", padx=(0,8))
+        linner = tk.Frame(left); linner.pack(fill="both", expand=True, padx=16, pady=(0,16)); left._inner = linner
+        self._label(linner, "VIDEO URL / LINKS (ONE PER LINE)", 8, True, muted=True).pack(anchor="w", pady=(0,6))
+        self.fetch_text = tk.Text(linner, height=8, font=("Consolas", 10), relief="flat", bd=1, wrap="none")
+        self.fetch_text.pack(fill="x", pady=(0,10)); self.texts.append(self.fetch_text)
+        hint = self._label(linner, "Mendukung Twitch/YouTube VOD. Untuk VOD, pipeline bisa cari momen highlight otomatis.", 8, muted=True, wrap=700)
+        hint.pack(anchor="w", pady=(0,10))
+        br = tk.Frame(linner); br.pack(fill="x"); linner._br = br
+        self.fetch_links_btn = self._primary(br, "Fetch Links", self.run_fetch_links); self.fetch_links_btn.pack(side="left")
+        self._ghost(br, "Simpan ke manual_urls.txt", self.save_manual_urls).pack(side="left", padx=(8,0))
+        self._ghost(br, "Muat manual_urls.txt", self.load_manual_urls).pack(side="left", padx=(8,0))
+
+        right = tk.Frame(main); right.grid(row=0, column=1, sticky="nsew", padx=(8,0))
+        right.grid_rowconfigure(1, weight=1); right.grid_columnconfigure(0, weight=1)
+        act = self._card(right, "Actions"); act.grid(row=0, column=0, sticky="ew", pady=(0,8))
+        ainner = tk.Frame(act); ainner.pack(fill="x", padx=16, pady=(0,16)); act._inner=ainner
+        self._ghost(ainner, "Scan channel (fetch otomatis)", self.run_fetch).pack(fill="x", pady=(0,8))
+        self._ghost(ainner, "Cari momen dari link (VOD)", self.run_find_moments_only).pack(fill="x", pady=(0,8))
+        self._ghost(ainner, "Open raw folder", lambda: self.open_path(RAW_DIR)).pack(fill="x")
+        note = self._card(right, "Quick Note", "Twitch clip scraping bisa 403. Gunakan manual_urls.txt / paste link. VOD besar dipotong per momen (tanpa download full).")
+        note.grid(row=1, column=0, sticky="nsew")
+
+        # bottom log
+        logc = self._card(wrap, "Fetch Log"); logc.pack(fill="both", expand=True, pady=(12,0))
+        self.fetch_log = tk.Text(logc, height=10, font=("Consolas", 9), relief="flat", bd=0, wrap="none")
+        self.fetch_log.pack(fill="both", expand=True, padx=12, pady=(0,10)); self._make_text_readonly(self.fetch_log); self.texts.append(self.fetch_log)
+
+
+    def _build_process(self):
+        p = self.page_frames["process"]; wrap = tk.Frame(p); wrap.pack(fill="both", expand=True, padx=24, pady=20)
+        top = tk.Frame(wrap); top.pack(fill="x", pady=(0,10))
+        self._label(top, "Process", 22, True).pack(side="left")
+        btns = tk.Frame(top); btns.pack(side="right")
+        self._ghost(btns, "Open raw", lambda: self.open_path(RAW_DIR)).pack(side="left", padx=(0,8))
+        self._ghost(btns, "Open ready", lambda: self.open_path(READY_DIR)).pack(side="left")
+        cards = tk.Frame(wrap); cards.pack(fill="x", pady=(0,12))
+        cards.grid_columnconfigure(0, weight=1); cards.grid_columnconfigure(1, weight=1)
+        c1 = self._card(cards, "Processing Status", "Raw/ready queue overview."); c1.grid(row=0,column=0,sticky="nsew", padx=(0,8))
+        i1 = tk.Frame(c1); i1.pack(fill="x", padx=16, pady=(0,16)); c1._inner=i1
+        self.proc_pending_var = tk.StringVar(value="Pending: 0")
+        self.proc_ready_var = tk.StringVar(value="Ready: 0")
+        tk.Label(i1, textvariable=self.proc_pending_var, font=("Segoe UI", 11, "bold"), anchor="w").pack(fill="x")
+        tk.Label(i1, textvariable=self.proc_ready_var, font=("Segoe UI", 11), anchor="w").pack(fill="x", pady=(4,0))
+        self.proc_status_lbl = self._label(i1, "Ready = file ada di videos/ready/ dan ukuran > 0.", 8, muted=True); self.proc_status_lbl.pack(fill="x", pady=(8,0))
+        c2 = self._card(cards, "Actions", "Proses clip raw menjadi video vertical siap hook."); c2.grid(row=0,column=1,sticky="nsew", padx=(8,0))
+        i2 = tk.Frame(c2); i2.pack(fill="x", padx=16, pady=(0,16)); c2._inner=i2
+        self._primary(i2, "Process All Pending", self.run_process_pending).pack(fill="x", pady=(0,8))
+        row = tk.Frame(i2); row.pack(fill="x"); i2._row=row
+        self.raw_target_var = tk.StringVar(value="Semua raw pending")
+        self.raw_target_combo = ttk.Combobox(row, textvariable=self.raw_target_var, state="readonly", width=40)
+        self.raw_target_combo.pack(side="left", fill="x", expand=True)
+        self._ghost(row, "Process Selected", self.run_process_selected).pack(side="left", padx=(8,0))
+        self._ghost(i2, "Refresh", self.refresh_all).pack(anchor="w", pady=(8,0))
+
+        table = self._card(wrap, "Raw Clips (queue)"); table.pack(fill="both", expand=True)
+        self.raw_list = tk.Text(table, height=14, font=("Consolas", 9), relief="flat", bd=0, wrap="none")
+        self.raw_list.pack(fill="both", expand=True, padx=12, pady=(0,12)); self._make_text_readonly(self.raw_list); self.texts.append(self.raw_list)
+
+    def _build_hook(self):
+        p = self.page_frames["hook"]; wrap = tk.Frame(p); wrap.pack(fill="both", expand=True, padx=24, pady=20)
+        top = tk.Frame(wrap); top.pack(fill="x", pady=(0,10))
+        self._label(top, "Hook", 22, True).pack(side="left")
+        self._ghost(top, "Open final folder", lambda: self.open_path(FINAL_DIR)).pack(side="right")
+        main = tk.Frame(wrap); main.pack(fill="both", expand=True)
+        main.grid_columnconfigure(0, weight=3); main.grid_columnconfigure(1, weight=2)
+        left = self._card(main, "Hook Editor", "Pilih video ready, tulis hook text, lalu render ke videos/final/.")
+        left.grid(row=0, column=0, sticky="nsew", padx=(0,8))
+        li = tk.Frame(left); li.pack(fill="both", expand=True, padx=16, pady=(0,16)); left._inner=li
+        self._label(li, "TARGET READY VIDEO", 8, True, muted=True).pack(anchor="w", pady=(0,6))
+        row = tk.Frame(li); row.pack(fill="x", pady=(0,10)); li._row=row
+        self.hook_target_var = tk.StringVar(value="(belum ada video ready)")
+        self.hook_target_combo = ttk.Combobox(row, textvariable=self.hook_target_var, state="readonly")
+        self.hook_target_combo.pack(side="left", fill="x", expand=True)
+        self._ghost(row, "Refresh", self.refresh_hook_targets).pack(side="left", padx=(8,0))
+        self._label(li, "HOOK TEXT", 8, True, muted=True).pack(anchor="w", pady=(4,6))
+        self.hook_text = tk.Text(li, height=5, font=("Segoe UI", 11), relief="flat", bd=1, wrap="word")
+        self.hook_text.pack(fill="x", pady=(0,8)); self.texts.append(self.hook_text)
+        self._label(li, "Tip: hook singkat, kontras, aman di area atas (margin aman).", 8, muted=True).pack(anchor="w", pady=(0,10))
+        ar = tk.Frame(li); ar.pack(fill="x"); li._ar=ar
+        self._primary(ar, "Apply Hook / Render", self.run_hook).pack(side="left")
+        self._ghost(ar, "Buka folder final", lambda: self.open_path(FINAL_DIR)).pack(side="left", padx=(8,0))
+
+        right = self._card(main, "Ready Videos"); right.grid(row=0, column=1, sticky="nsew", padx=(8,0))
+        self.ready_list = tk.Text(right, height=18, font=("Consolas", 9), relief="flat", bd=0, wrap="none")
+        self.ready_list.pack(fill="both", expand=True, padx=12, pady=(0,12)); self._make_text_readonly(self.ready_list); self.texts.append(self.ready_list)
+
+    def _build_upload(self):
+        p = self.page_frames["upload"]; wrap = tk.Frame(p); wrap.pack(fill="both", expand=True, padx=24, pady=20)
+        self._label(wrap, "Upload (Optional)", 22, True).pack(anchor="w")
+        self._label(wrap, "Upload aman: default OFF mindset. Cooldown 3 jam diterapkan oleh upload.py (bisa override manual).", 9, muted=True, wrap=1000).pack(anchor="w", pady=(4,14))
+        main = tk.Frame(wrap); main.pack(fill="both", expand=True)
+        main.grid_columnconfigure(0, weight=3); main.grid_columnconfigure(1, weight=2)
+        left = self._card(main, "Upload Control", "Pilih video final/ready dan upload ke YouTube.")
+        left.grid(row=0, column=0, sticky="nsew", padx=(0,8))
+        li = tk.Frame(left); li.pack(fill="both", expand=True, padx=16, pady=(0,16)); left._inner=li
+        self._label(li, "TARGET VIDEO (final preferred)", 8, True, muted=True).pack(anchor="w", pady=(0,6))
+        row = tk.Frame(li); row.pack(fill="x", pady=(0,10)); li._row=row
+        self.upload_target_var = tk.StringVar(value="(auto: next pending ready)")
+        self.upload_target_combo = ttk.Combobox(row, textvariable=self.upload_target_var, state="readonly")
+        self.upload_target_combo.pack(side="left", fill="x", expand=True)
+        self._ghost(row, "Refresh", self.refresh_upload_targets).pack(side="left", padx=(8,0))
+        self.no_cooldown_var = tk.BooleanVar(value=False)
+        self.no_cooldown_cb = tk.Checkbutton(li, text="Override cooldown (--no-cooldown)", variable=self.no_cooldown_var, anchor="w")
+        self.no_cooldown_cb.pack(fill="x", pady=(0,10))
+        ar = tk.Frame(li); ar.pack(fill="x"); li._ar=ar
+        self._primary(ar, "Upload Selected/Next", self.run_upload).pack(side="left")
+        self._ghost(ar, "Open final folder", lambda: self.open_path(FINAL_DIR)).pack(side="left", padx=(8,0))
+        self.upload_note = self._label(li, "Butuh config YouTube OAuth di config/config.json + client_secrets/token (jangan commit rahasia).", 8, muted=True, wrap=700)
+        self.upload_note.pack(anchor="w", pady=(12,0))
+
+        right = self._card(main, "Upload Notes / Status"); right.grid(row=0, column=1, sticky="nsew", padx=(8,0))
+        ri = tk.Frame(right); ri.pack(fill="both", expand=True, padx=16, pady=(0,16)); right._inner=ri
+        self.upload_status = tk.Text(ri, height=16, font=("Consolas", 9), relief="flat", bd=0, wrap="word")
+        self.upload_status.pack(fill="both", expand=True); self._make_text_readonly(self.upload_status); self.texts.append(self.upload_status)
+
+
+    def _build_logs(self):
+        p = self.page_frames["logs"]; wrap = tk.Frame(p); wrap.pack(fill="both", expand=True, padx=24, pady=20)
+        top = tk.Frame(wrap); top.pack(fill="x", pady=(0,10))
+        self._label(top, "Logs & Status", 22, True).pack(side="left")
+        self._ghost(top, "Refresh", self.refresh_logs).pack(side="right")
+        main = tk.Frame(wrap); main.pack(fill="both", expand=True)
+        main.grid_columnconfigure(0, weight=3); main.grid_columnconfigure(1, weight=2)
+        left = self._card(main, "Live Log (tail)"); left.grid(row=0, column=0, sticky="nsew", padx=(0,8))
+        self.log_text = tk.Text(left, height=24, font=("Consolas", 9), relief="flat", bd=0, wrap="none")
+        self.log_text.pack(fill="both", expand=True, padx=12, pady=(0,10)); self._make_text_readonly(self.log_text); self.texts.append(self.log_text)
+        right = tk.Frame(main); right.grid(row=0, column=1, sticky="nsew", padx=(8,0))
+        st = self._card(right, "Status"); st.pack(fill="x", pady=(0,8))
+        si = tk.Frame(st); si.pack(fill="x", padx=16, pady=(0,16)); st._inner=si
+        self.status_line = tk.Label(si, text="SYSTEM READY", font=("Segoe UI", 11, "bold"), anchor="w"); self.status_line.pack(fill="x")
+        self.status_detail = tk.Label(si, text="-", font=("Segoe UI", 9), anchor="w", justify="left", wraplength=420)
+        self.status_detail.pack(fill="x", pady=(6,0)); self.muted.append(self.status_detail)
+        paths = self._card(right, "Quick Paths"); paths.pack(fill="both", expand=True)
+        pi = tk.Frame(paths); pi.pack(fill="x", padx=16, pady=(0,16)); paths._inner=pi
+        for label, path in [("Open raw", RAW_DIR), ("Open ready", READY_DIR), ("Open final", FINAL_DIR), ("Open logs", BASE_DIR / "logs"), ("Open state.json", STATE_FILE)]:
+            cmd = (lambda p=path: self.open_path(p))
+            self._ghost(pi, label, cmd).pack(fill="x", pady=3)
+
+    def _build_settings(self):
+        p = self.page_frames["settings"]; wrap = tk.Frame(p); wrap.pack(fill="both", expand=True, padx=24, pady=20)
+        self._label(wrap, "Settings / Paths", 22, True).pack(anchor="w")
+        self._label(wrap, "Konfigurasi lokal & path penting. (Tanpa ubah logika pipeline.)", 9, muted=True).pack(anchor="w", pady=(4,14))
+        main = tk.Frame(wrap); main.pack(fill="both", expand=True)
+        main.grid_columnconfigure(0, weight=1); main.grid_columnconfigure(1, weight=1)
+        left = self._card(main, "Paths"); left.grid(row=0,column=0,sticky="nsew", padx=(0,8))
+        li = tk.Frame(left); li.pack(fill="both", expand=True, padx=16, pady=(0,16)); left._inner=li
+        for k,v in [("BASE_DIR", str(BASE_DIR)), ("videos/raw", str(RAW_DIR)), ("videos/ready", str(READY_DIR)), ("videos/final", str(FINAL_DIR)),
+                    ("logs/pipeline.log", str(PIPELINE_LOG)), ("data/state.json", str(STATE_FILE)), ("Whisper cache", str(WHISPER_CACHE))]:
+            row = tk.Frame(li); row.pack(fill="x", pady=4); li_row=row
+            tk.Label(row, text=k, font=("Segoe UI", 8, "bold"), width=18, anchor="w").pack(side="left")
+            e = tk.Entry(row, font=("Consolas", 9), relief="flat", bd=1)
+            e.insert(0, v); e.configure(state="readonly")
+            e.pack(side="left", fill="x", expand=True, ipady=4); self.entries.append(e)
+        right = self._card(main, "Environment / Actions"); right.grid(row=0,column=1,sticky="nsew", padx=(8,0))
+        ri = tk.Frame(right); ri.pack(fill="both", expand=True, padx=16, pady=(0,16)); right._inner=ri
+        self.env_label = tk.Label(ri, text=self._env_text(), font=("Consolas", 9), justify="left", anchor="nw")
+        self.env_label.pack(fill="x", pady=(0,12)); self.muted.append(self.env_label)
+        self._ghost(ri, "Open config folder", lambda: self.open_path(CONFIG_FILE.parent)).pack(fill="x", pady=3)
+        self._ghost(ri, "Open pipeline.log", lambda: self.open_path(PIPELINE_LOG)).pack(fill="x", pady=3)
+        self._ghost(ri, "Open app log", lambda: self.open_path(APP_LOG_FILE)).pack(fill="x", pady=3)
+        self._ghost(ri, "Refresh status", self.refresh_all).pack(fill="x", pady=3)
+
+
+    # ---------- helpers ----------
+    def _make_text_readonly(self, widget):
+        widget.bind("<Key>", lambda e: "break" if not (e.state & 4 and e.keysym.lower() in ("c","a")) else None)
+
+    def _set_text(self, widget, text):
+        widget.configure(state="normal")
+        widget.delete("1.0", "end")
+        widget.insert("1.0", text)
+        widget.configure(state="normal")
+        # keep selectable but not editable
+        widget.bind("<Key>", lambda e: "break" if not (e.state & 4 and e.keysym.lower() in ("c","a")) else None)
+
+    def _env_text(self):
+        py = str(PY) if PY.exists() else f"{PY} (missing)"
+        return f"Python: {py}\nBASE_DIR: {BASE_DIR}\nWhisper cache: {WHISPER_CACHE}\nTheme: {self.theme_name}"
+
+    # ---------- theme ----------
+    def _load_theme_pref(self):
+        try:
+            if CONFIG_FILE.exists():
+                data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+                t = str(data.get("ui_theme", "dark")).lower()
+                return t if t in THEMES else "dark"
+        except Exception:
+            pass
+        return "dark"
+
+    def _save_theme_pref(self):
+        data = {}
+        try:
+            if CONFIG_FILE.exists():
+                data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        data["ui_theme"] = self.theme_name
+        try:
+            CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+            CONFIG_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         except Exception:
             pass
 
-        self.header = tk.Frame(self, padx=24, pady=18)
-        self.header.pack(fill="x")
-        left = tk.Frame(self.header, name="left")
-        left.pack(side="left", fill="x", expand=True)
-        self.frames.extend([self.header, left])
-        self.title_label = tk.Label(left, text="Roman Clip Pipeline", font=("Segoe UI", 20, "bold"))
-        self.title_label.pack(anchor="w")
-        self.subtitle_label = tk.Label(left, text="Ambil clip, proses subtitle, tambah hook, lalu upload dengan aman.", font=("Segoe UI", 10))
-        self.subtitle_label.pack(anchor="w", pady=(4, 0))
-        self.muted_labels.append(self.subtitle_label)
+    def set_theme(self, name):
+        self.theme_name = name if name in THEMES else "dark"
+        self._save_theme_pref()
+        self.apply_theme()
+        self.refresh_all()
 
-        right = tk.Frame(self.header, name="right")
-        right.pack(side="right", anchor="n")
-        self.frames.append(right)
-        self.theme_label = tk.Label(right, text="", font=("Segoe UI", 9, "bold"))
-        self.theme_label.pack(anchor="e")
-        self.lamp = tk.Canvas(right, width=46, height=46, highlightthickness=0, bd=0, cursor="hand2")
-        self.lamp.pack(anchor="e", pady=(4, 0))
-        self.lamp.bind("<Button-1>", lambda _e: self.toggle_theme())
-        self.lamp_hint = tk.Label(right, text="Klik lampu", font=("Segoe UI", 8))
-        self.lamp_hint.pack(anchor="e")
-        self.muted_labels.extend([self.theme_label, self.lamp_hint])
-
-        self.body = tk.Frame(self, padx=24, pady=0)
-        self.body.pack(fill="both", expand=True)
-        self.frames.append(self.body)
-        self.body.grid_columnconfigure(0, weight=3)
-        self.body.grid_columnconfigure(1, weight=2)
-
-        steps = self._card(self.body, "Langkah cepat", "1) Pilih sumber & Run Program  2) Pilih video lalu Hook  3) Upload (default review-only).")
-        steps.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 12))
-
-        stats = tk.Frame(self.body, name="stats")
-        stats.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 12))
-        stats.grid_columnconfigure((0, 1, 2, 3), weight=1)
-        self.frames.append(stats)
-        self.card_vars = {}
-        for i, (key, label) in enumerate([("raw", "Clip mentah"), ("ready", "Siap (ready)"), ("pending", "Perlu diproses"), ("uploaded", "Sudah upload")]):
-            card = tk.Frame(stats, padx=14, pady=12, highlightthickness=1)
-            card.grid(row=0, column=i, sticky="ew", padx=(0, 10 if i < 3 else 0))
-            ml = tk.Label(card, text=label, font=("Segoe UI", 9), name="muted")
-            ml.pack(anchor="w")
-            var = tk.StringVar(value="0")
-            tk.Label(card, textvariable=var, font=("Segoe UI", 20, "bold"), name="value").pack(anchor="w", pady=(4, 0))
-            self.card_frames.append(card)
-            self.card_vars[key] = var
-            for child in card.winfo_children():
-                self.frames.append(child)
-            self.muted_labels.append(ml)
-
-        action_card = self._card(self.body, "Aksi Utama", "Tiga tombol utama saja. Pengaturan detail ada di Advanced.")
-        action_card.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(0, 12))
-        action_inner = tk.Frame(action_card, name="inner")
-        action_inner.pack(fill="x", padx=16, pady=(0, 16))
-        action_inner.grid_columnconfigure((0, 1, 2), weight=1)
-        self.frames.append(action_inner)
-        self.btn_run = self._primary_btn(action_inner, "Run Program\nBuat clip otomatis", self.run_program, "accent")
-        self.btn_run.grid(row=0, column=0, sticky="ew", padx=(0, 8))
-        self.btn_hook = self._primary_btn(action_inner, "Hook\nTambah hook ke clip siap", self.run_hook, "accent2")
-        self.btn_hook.grid(row=0, column=1, sticky="ew", padx=8)
-        self.btn_upload = self._primary_btn(action_inner, "Upload\nReview / upload clip siap", self.run_upload, "accent3")
-        self.btn_upload.grid(row=0, column=2, sticky="ew", padx=(8, 0))
-        self.primary_buttons = {"run": self.btn_run, "hook": self.btn_hook, "upload": self.btn_upload}
-
-        src_card = self._card(self.body, "Sumber Run Program", "Pilih sumber clip untuk diproses.")
-        src_card.grid(row=3, column=0, sticky="nsew", padx=(0, 12), pady=(0, 12))
-        src_inner = tk.Frame(src_card, name="inner")
-        src_inner.pack(fill="x", padx=16, pady=(0, 16))
-        self.frames.append(src_inner)
-        self.run_source_var = tk.StringVar(value="Otomatis (fetch + proses)")
-        self.run_source_combo = ttk.Combobox(src_inner, textvariable=self.run_source_var, state="readonly",
-            values=["Otomatis (fetch + proses)", "Link VOD/Twitch (find moments + proses)", "Folder raw yang sudah ada (proses saja)"], width=42)
-        self.run_source_combo.pack(fill="x")
-        self.run_source_combo.bind("<<ComboboxSelected>>", lambda _e: self._update_run_source_ui())
-        src_row = tk.Frame(src_inner, name="inner2")
-        src_row.pack(fill="x", pady=(10, 0))
-        self.frames.append(src_row)
-        self.vod_url_var = tk.StringVar()
-        self.vod_entry = ttk.Entry(src_row, textvariable=self.vod_url_var)
-        self.vod_entry.pack(side="left", fill="x", expand=True)
-        self.vod_entry.insert(0, "https://www.twitch.tv/videos/...")
-        self.raw_target_var = tk.StringVar(value="Semua raw pending")
-        self.raw_target_combo = ttk.Combobox(src_row, textvariable=self.raw_target_var, state="readonly")
-        self.raw_target_combo.pack(side="left", fill="x", expand=True)
-        self.refresh_src_btn = self._secondary_btn(src_row, "Refresh", self.refresh_status)
-        self.refresh_src_btn.pack(side="left", padx=(8, 0))
-        self.run_hint_var = tk.StringVar(value="")
-        self.run_hint_label = tk.Label(src_inner, textvariable=self.run_hint_var, font=("Segoe UI", 9), justify="left", anchor="w", wraplength=420)
-        self.run_hint_label.pack(fill="x", pady=(10, 0))
-        self.muted_labels.append(self.run_hint_label)
-
-        hook_card = self._card(self.body, "Target Hook / Upload", "Hook memakai video ready yang dipilih di sini.")
-        hook_card.grid(row=3, column=1, sticky="nsew", pady=(0, 12))
-        hook_inner = tk.Frame(hook_card, name="inner")
-        hook_inner.pack(fill="x", padx=16, pady=(0, 16))
-        self.frames.append(hook_inner)
-        self.hook_target_var = tk.StringVar(value="(belum ada video ready)")
-        self.hook_target_combo = ttk.Combobox(hook_inner, textvariable=self.hook_target_var, state="readonly")
-        self.hook_target_combo.pack(fill="x")
-        hook_row = tk.Frame(hook_inner, name="inner2")
-        hook_row.pack(fill="x", pady=(10, 0))
-        self.frames.append(hook_row)
-        self.refresh_hook_btn = self._secondary_btn(hook_row, "Refresh daftar", self.refresh_hook_targets)
-        self.refresh_hook_btn.pack(side="left")
-        self.open_final_btn = self._secondary_btn(hook_row, "Buka folder final", lambda: self.open_path(FINAL_DIR))
-        self.open_final_btn.pack(side="left", padx=(8, 0))
-        self.hook_hint_var = tk.StringVar(value="Tip: pilih clip ready yang ingin diberi hook teks.")
-        self.hook_hint_label = tk.Label(hook_inner, textvariable=self.hook_hint_var, font=("Segoe UI", 9), justify="left", anchor="w", wraplength=320)
-        self.hook_hint_label.pack(fill="x", pady=(10, 0))
-        self.muted_labels.append(self.hook_hint_label)
-
-        status_card = self._card(self.body, "Status", "Ringkasan kondisi pipeline dan aksi terakhir.")
-        status_card.grid(row=4, column=0, columnspan=2, sticky="nsew")
-        status_inner = tk.Frame(status_card, name="inner")
-        status_inner.pack(fill="both", expand=True, padx=16, pady=(0, 16))
-        self.frames.append(status_inner)
-        self.status_badge = tk.Label(status_inner, text="Siap", font=("Segoe UI", 10, "bold"), anchor="w", padx=10, pady=8)
-        self.status_badge.pack(fill="x")
-        self.status_var = tk.StringVar(value="Siap")
-        self.message_var = tk.StringVar(value="Siap. Klik Run Program untuk mulai.")
-        self.message_label = tk.Label(status_inner, textvariable=self.message_var, font=("Segoe UI", 10), anchor="w", justify="left", wraplength=820)
-        self.message_label.pack(fill="x", pady=(10, 0))
-        self.muted_labels.append(self.message_label)
-
-        self.footer = tk.Frame(self, padx=24, pady=14)
-        self.footer.pack(fill="x", side="bottom")
-        self.frames.append(self.footer)
-        self.advanced_btn = self._secondary_btn(self.footer, "Advanced", self.open_settings)
-        self.advanced_btn.pack(side="left")
-        self.open_ready_btn = self._secondary_btn(self.footer, "Buka folder ready", lambda: self.open_path(READY_DIR))
-        self.open_ready_btn.pack(side="left", padx=(8, 0))
-        self.stop_btn = tk.Button(self.footer, text="Stop", command=self.stop_proc, state="disabled", font=("Segoe UI", 9), relief="flat", padx=12, pady=8, cursor="hand2")
-        self.stop_btn.pack(side="left", padx=(8, 0))
-        self.footer_hint = tk.Label(self.footer, text="Tip: gunakan lampu di kanan atas untuk ganti tema.", font=("Segoe UI", 9))
-        self.footer_hint.pack(side="right")
-        self.muted_labels.append(self.footer_hint)
-
-
-    def apply_theme(self, theme_name):
-        self.theme_name = theme_name if theme_name in THEMES else "light"
-        p = self.p()
-
-        for frame in self.frames:
+    def apply_theme(self):
+        p = self.t()
+        self.configure(bg=p["bg"])
+        self.root_frame.configure(bg=p["bg"])
+        self.sidebar.configure(bg=p["bg"])
+        self.content.configure(bg=p["bg"])
+        self.page_container.configure(bg=p["bg"])
+        for f in self.page_frames.values():
+            f.configure(bg=p["bg"])
+        # brand/top
+        for w in (self.brand_title,): w.configure(bg=p["bg"], fg=p["text"])
+        self.brand_sub.configure(bg=p["bg"], fg=p["muted"])
+        self.nav_wrap.configure(bg=p["bg"])
+        self.topbar.configure(bg=p["bg"], highlightbackground=p["border"], highlightcolor=p["border"])
+        self.breadcrumb.configure(bg=p["bg"], fg=p["muted"])
+        self.top_status.configure(bg=p["bg"], fg=p["success"])
+        # mode/ver
+        for card in (self.mode_card, self.ver_card):
+            card.configure(bg=p["bg"], highlightbackground=p["border"], highlightcolor=p["border"])
+        self.mode_lbl.configure(bg=p["bg"], fg=p["muted"])
+        self.mode_row.configure(bg=p["bg"])
+        for name, btn in (("dark", self.dark_btn), ("light", self.light_btn)):
+            active = self.theme_name == name
+            btn.configure(bg=p["surface2"] if active else p["bg"], fg=p["text"],
+                          activebackground=p["surface2"], activeforeground=p["text"])
+        self.ver_title.configure(bg=p["bg"], fg=p["text"])
+        self.ver_sub.configure(bg=p["bg"], fg=p["muted"])
+        # cards/labels/buttons
+        for c in self.cards:
+            c.configure(bg=p["surface"], highlightbackground=p["border"], highlightcolor=p["border"])
+            for k in ("_hdr","_inner","_br","_row","_ar"):
+                if hasattr(c, k):
+                    getattr(c,k).configure(bg=p["surface"])
+            if hasattr(c, "_title"): c._title.configure(bg=p["surface"], fg=p["text"])
+            if hasattr(c, "_subtitle") and c._subtitle: c._subtitle.configure(bg=p["surface"], fg=p["muted"])
+            if hasattr(c, "_val"):
+                color = {"raw":p["text"],"ready":p["secondary"],"final":p["primary"],"uploaded":p["muted"]}.get(getattr(c,"_val_kind"), p["text"])
+                c._val.configure(bg=p["surface"], fg=color)
+        # all frames inside pages default
+        for lab in self.muted:
+            try: lab.configure(bg=lab.master.cget("bg"), fg=p["muted"])
+            except Exception: pass
+        # make titles on cards/special keep correct
+        self.status_line.configure(bg=p["surface"], fg=p["success"])
+        self.status_detail.configure(bg=p["surface"], fg=p["muted"])
+        self.env_label.configure(bg=p["surface"], fg=p["muted"])
+        self.sys_status_lbl.configure(fg=p["muted"])
+        # primary/ghost
+        for b in self.primaries:
+            b.configure(bg=p["primary"], fg=p["on_primary"], activebackground=p["primary"], activeforeground=p["on_primary"])
+        for b in self.ghosts:
+            b.configure(bg=p["surface"], fg=p["text"], activebackground=p["surface2"], activeforeground=p["text"],
+                        highlightbackground=p["border_strong"], highlightcolor=p["border_strong"])
+        # entries/text
+        for e in self.entries:
+            e.configure(bg=p["surface2"], fg=p["text"], readonlybackground=p["surface2"], insertbackground=p["text"])
+        for t in self.texts:
             try:
-                frame.configure(bg=p["bg"])
-            except Exception:
-                pass
-        for card in self.card_frames:
-            card.configure(bg=p["surface"], highlightbackground=p["border"], highlightcolor=p["border"])
-            for child in card.winfo_children():
-                try:
-                    if isinstance(child, tk.Frame):
-                        child.configure(bg=p["surface"])
-                except Exception:
-                    pass
-
-        self.title_label.configure(bg=p["bg"], fg=p["text"])
-        self.subtitle_label.configure(bg=p["bg"], fg=p["muted"])
-        self.theme_label.configure(bg=p["bg"], fg=p["muted"], text="Mode Terang" if self.theme_name == "light" else "Mode Gelap")
-        self.lamp_hint.configure(bg=p["bg"], fg=p["muted"])
-        self.footer_hint.configure(bg=p["bg"], fg=p["muted"])
-
-        for label in self.muted_labels:
-            try:
-                parent_bg = label.master.cget("bg")
-            except Exception:
-                parent_bg = p["surface"]
-            try:
-                label.configure(bg=parent_bg, fg=p["muted"])
-            except Exception:
-                pass
-        self.message_label.configure(bg=p["surface"], fg=p["text"])
-
-        for btn in self.primary_buttons.values():
-            color = p[btn._color_key]
-            btn.configure(bg=color, fg=p["btn_fg"], activebackground=color, activeforeground=p["btn_fg"])
-        for btn in self.secondary_buttons:
-            btn.configure(bg=p["muted_btn_bg"], fg=p["muted_btn_fg"], activebackground=p["border"], activeforeground=p["muted_btn_fg"])
-        self.stop_btn.configure(bg=p["danger_bg"], fg=p["danger_fg"], activebackground=p["danger_bg"], activeforeground=p["danger_fg"])
-
-        self.style.configure("App.TCombobox", fieldbackground=p["entry_bg"], background=p["entry_bg"], foreground=p["entry_fg"], bordercolor=p["border"], lightcolor=p["border"], darkcolor=p["border"], arrowcolor=p["muted"], padding=6)
-        self.style.map("App.TCombobox", fieldbackground=[("readonly", p["entry_bg"])], foreground=[("readonly", p["entry_fg"])], selectbackground=[("readonly", p["entry_bg"])], selectforeground=[("readonly", p["entry_fg"])])
-        self.style.configure("App.TEntry", fieldbackground=p["entry_bg"], foreground=p["entry_fg"], bordercolor=p["border"], lightcolor=p["border"], darkcolor=p["border"], insertcolor=p["entry_fg"], padding=6)
-        self.style.map("App.TEntry", fieldbackground=[("disabled", p["surface2"])], foreground=[("disabled", p["muted"])])
-        for combo in [self.run_source_combo, self.raw_target_combo, self.hook_target_combo]:
-            combo.configure(style="App.TCombobox")
-        self.vod_entry.configure(style="App.TEntry")
-        self.option_add("*TCombobox*Listbox.background", p["entry_bg"])
-        self.option_add("*TCombobox*Listbox.foreground", p["entry_fg"])
-        self.option_add("*TCombobox*Listbox.selectBackground", p["sel_bg"])
-        self.option_add("*TCombobox*Listbox.selectForeground", p["sel_fg"])
-
-        self._draw_lamp()
-        self.refresh_status_style()
-
-    def _draw_lamp(self):
-        p = self.p()
-        c = self.lamp
-        c.configure(bg=p["bg"])
-        c.delete("all")
-        if self.theme_name == "light":
-            c.create_oval(6, 2, 40, 36, fill=p["lamp_glow"], outline="")
-            for x1, y1, x2, y2 in [(23, 0, 23, 4), (5, 11, 9, 11), (37, 11, 41, 11), (8, 4, 11, 7), (35, 4, 38, 7)]:
-                c.create_line(x1, y1, x2, y2, fill=p["lamp_ray"], width=2)
-            c.create_oval(13, 9, 33, 29, fill=p["lamp_bulb"], outline=p["lamp_outline"], width=2)
-            c.create_rectangle(17, 28, 29, 36, fill=p["lamp_base"], outline=p["lamp_cap"], width=1)
-            c.create_rectangle(16, 36, 30, 40, fill=p["lamp_cap"], outline=p["lamp_cap"], width=1)
-        else:
-            c.create_oval(13, 9, 33, 29, fill=p["lamp_bulb"], outline=p["lamp_outline"], width=2)
-            c.create_line(18, 15, 28, 25, fill="#374151", width=1)
-            c.create_rectangle(17, 28, 29, 36, fill=p["lamp_base"], outline=p["lamp_cap"], width=1)
-            c.create_rectangle(16, 36, 30, 40, fill=p["lamp_cap"], outline=p["lamp_cap"], width=1)
-
-    def toggle_theme(self):
-        theme = "dark" if self.theme_name == "light" else "light"
-        self.apply_theme(theme)
+                t.configure(bg=p["log_bg"] if t in (getattr(self,"log_text",None), getattr(self,"fetch_log",None), getattr(self,"dash_activity",None)) else p["surface"],
+                            fg=p["text"], insertbackground=p["text"], selectbackground=p["sel_bg"], selectforeground=p["sel_fg"],
+                            highlightbackground=p["border"], highlightcolor=p["border_strong"])
+            except Exception: pass
+        # checkbox
         try:
-            write_config_merge({"gui_theme": theme})
-        except Exception as exc:
-            self.message_var.set(f"Tema ganti tapi gagal disimpan: {exc}")
-            return
-        self.message_var.set("Mode gelap aktif." if theme == "dark" else "Mode terang aktif.")
+            self.no_cooldown_cb.configure(bg=p["surface"], fg=p["text"], selectcolor=p["surface2"], activebackground=p["surface"], activeforeground=p["text"])
+        except Exception: pass
+        # ttk combobox style
+        self.style.configure("R.TCombobox", fieldbackground=p["entry_bg"], background=p["surface2"], foreground=p["text"])
+        for cb in ("raw_target_combo","hook_target_combo","upload_target_combo"):
+            if hasattr(self, cb):
+                try: getattr(self, cb).configure(style="R.TCombobox")
+                except Exception: pass
+        # nav + status color
+        self._style_nav()
+        self._sync_status_color()
+        self._recolor_tree(self, p)
 
-    def style_toplevel(self, win):
-        p = self.p()
-        win.configure(bg=p["bg"])
-        def walk(widget):
-            for child in widget.winfo_children():
-                try:
-                    if isinstance(child, (tk.Frame, tk.LabelFrame)):
-                        child.configure(bg=p["bg"])
-                    elif isinstance(child, tk.Label):
-                        child.configure(bg=p["bg"], fg=p["text"])
-                    elif isinstance(child, tk.Button):
-                        kind = getattr(child, "_kind", "secondary")
-                        if kind == "primary":
-                            color = p[getattr(child, "_color_key", "accent")]
-                            child.configure(bg=color, fg=p["btn_fg"], activebackground=color, activeforeground=p["btn_fg"])
-                        else:
-                            child.configure(bg=p["muted_btn_bg"], fg=p["muted_btn_fg"], activebackground=p["border"], activeforeground=p["muted_btn_fg"])
-                    elif isinstance(child, tk.Text):
-                        child.configure(bg=p["log_bg"], fg=p["log_fg"], insertbackground=p["text"])
-                except Exception:
-                    pass
-                walk(child)
-        walk(win)
+    def _recolor_tree(self, root, p):
+        card_ids = {str(c) for c in self.cards}
+        # stack entries: (widget, inside_card)
+        stack = [(root, False)]
+        while stack:
+            w, inside_card = stack.pop()
+            try:
+                cls = type(w).__name__
+                if str(w) in card_ids:
+                    bg = p["surface"]
+                    inside_card = True
+                elif inside_card:
+                    bg = p["surface"]
+                else:
+                    bg = p["bg"]
+                if cls == "Button":
+                    if w in self.primaries:
+                        w.configure(bg=p["primary"], fg=p["on_primary"], activebackground=p["primary"], activeforeground=p["on_primary"], highlightbackground=p["primary"])
+                    elif w in self.ghosts:
+                        w.configure(bg=p["surface"], fg=p["text"], activebackground=p["surface2"], activeforeground=p["text"], highlightbackground=p["border_strong"], highlightcolor=p["border_strong"])
+                    else:
+                        w.configure(bg=bg, fg=p["text"], activebackground=p["surface2"], activeforeground=p["text"], highlightbackground=p["border"])
+                elif cls == "Label":
+                    fg = p["muted"] if w in self.muted else p["text"]
+                    w.configure(bg=bg, fg=fg)
+                elif cls in ("Frame", "LabelFrame"):
+                    w.configure(bg=bg, highlightbackground=p["border"], highlightcolor=p["border"])
+                elif cls in ("Text", "Entry"):
+                    w.configure(bg=p["log_bg"], fg=p["text"], insertbackground=p["text"], selectbackground=p["sel_bg"], selectforeground=p["sel_fg"], highlightbackground=p["border"], highlightcolor=p["border_strong"])
+                elif cls == "Checkbutton":
+                    w.configure(bg=bg, fg=p["text"], selectcolor=p["surface2"], activebackground=bg, activeforeground=p["text"])
+            except Exception:
+                pass
+            stack.extend((c, inside_card) for c in w.winfo_children())
 
-    def refresh_status_style(self):
-        p = self.p()
-        text = (self.status_var.get() or "").lower()
-        if "gagal" in text or "error" in text:
-            bg, fg = p["status_err_bg"], p["status_err_fg"]
-        elif "selesai" in text or "siap" in text or "berhasil" in text:
-            bg, fg = p["status_ok_bg"], p["status_ok_fg"]
-        else:
-            bg, fg = p["status_info_bg"], p["status_info_fg"]
-        self.status_badge.configure(bg=bg, fg=fg)
+    def _style_nav(self):
+        p = self.t()
+        for key, b in self.nav_buttons.items():
+            active = key == self.current_page
+            b.configure(bg=p["surface"] if active else p["bg"],
+                        fg=p["secondary"] if active else p["muted"],
+                        activebackground=p["surface2"], activeforeground=p["text"],
+                        font=("Segoe UI", 10, "bold") if active else ("Segoe UI", 10))
 
-    def set_status(self, text):
-        self.status_var.set(text)
-        self.status_badge.configure(text=text)
-        self.refresh_status_style()
+    def _sync_status_color(self):
+        p = self.t()
+        color = p["secondary"] if self.busy else p["success"]
+        if getattr(self, "status_line", None):
+            self.status_line.configure(fg=color, bg=p["surface"])
+        if getattr(self, "top_status", None):
+            self.top_status.configure(fg=color, bg=p["bg"], text=("RUNNING..." if self.busy else "SYSTEM READY"))
 
-    def open_path(self, path):
-        path = Path(path)
-        path.mkdir(parents=True, exist_ok=True)
+
+    # ---------- actions ----------
+    def open_path(self, path: Path):
+        target = Path(path)
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if target.suffix:
+                self._set_status("Path belum ada", f"Tidak ditemukan: {target}", error=True)
+                return
+            target.mkdir(parents=True, exist_ok=True)
         try:
             if os.name == "nt":
-                os.startfile(str(path))
+                os.startfile(str(target))  # type: ignore[attr-defined]
             elif sys.platform == "darwin":
-                subprocess.Popen(["open", str(path)])
+                subprocess.Popen(["open", str(target)])
             else:
-                subprocess.Popen(["xdg-open", str(path)])
-        except Exception as exc:
-            messagebox.showerror("Buka folder", str(exc))
+                subprocess.Popen(["xdg-open", str(target)])
+        except Exception as e:
+            messagebox.showerror("Gagal membuka path", str(e))
 
-    def refresh_hook_targets(self):
-        clips = []
-        if READY_DIR.exists():
-            clips = sorted([p for p in READY_DIR.glob("*.mp4") if p.is_file() and p.stat().st_size > 0], key=lambda p: p.stat().st_mtime, reverse=True)
-        names = [p.name for p in clips]
-        self.hook_target_combo["values"] = names
-        current = self.hook_target_var.get()
-        if current in names:
-            self.hook_target_var.set(current)
-        elif names:
-            self.hook_target_var.set(names[0])
-        else:
-            self.hook_target_var.set("(belum ada video ready)")
-        return clips
-
-    def _update_run_source_ui(self):
-        source = self.run_source_var.get()
-        if source == "Link VOD/Twitch (find moments + proses)":
-            self.vod_entry.pack(side="left", fill="x", expand=True)
-            self.raw_target_combo.pack_forget()
-            self.run_hint_var.set("Masukkan link VOD/Twitch. Program akan cari momen menarik lalu proses.")
-        elif source == "Folder raw yang sudah ada (proses saja)":
-            self.vod_entry.pack_forget()
-            self.raw_target_combo.pack(side="left", fill="x", expand=True)
-            self._refresh_raw_targets()
-            self.run_hint_var.set("Proses clip dari folder videos/raw/. Pilih semua pending atau satu file.")
-        else:
-            self.vod_entry.pack_forget()
-            self.raw_target_combo.pack_forget()
-            self.run_hint_var.set("Ambil clip dari sumber otomatis (manual URL/Twitch) lalu proses ke videos/ready/.")
+    def refresh_all(self):
+        c = _counts()
+        self._counts = c
+        if hasattr(self, "stat_vars"):
+            for k,v in self.stat_vars.items(): v.set(str(c.get(k,0)))
+        if hasattr(self, "proc_pending_var"):
+            self.proc_pending_var.set(f"Pending (raw belum ready): {c['pending']}")
+            self.proc_ready_var.set(f"Ready: {c['ready']}")
+        self._refresh_raw_targets()
+        self.refresh_hook_targets()
+        self.refresh_upload_targets()
+        self._refresh_raw_list()
+        self._refresh_ready_list()
+        self._refresh_dash_activity()
+        self._refresh_upload_status(c)
+        detail = f"Raw {c['raw']} | Ready {c['ready']} | Final {c['final']} | Uploaded {c['uploaded']}"
+        if c.get("state_error"): detail += f" | state.json error: {c['state_error']}"
+        self._set_status("SYSTEM READY" if not self.busy else "RUNNING...", detail)
+        if hasattr(self, "env_label"):
+            self.env_label.configure(text=self._env_text())
+        self._sync_status_color()
 
     def _refresh_raw_targets(self):
-        raw = []
-        if RAW_DIR.exists():
-            raw = sorted([p for p in RAW_DIR.glob("*.mp4") if p.is_file()], key=lambda p: p.stat().st_mtime, reverse=True)
-        values = ["Semua raw pending"] + [p.name for p in raw]
-        self.raw_target_combo["values"] = values
-        if self.raw_target_var.get() not in values:
-            self.raw_target_var.set(values[0])
+        raw = sorted([p for p in RAW_DIR.glob("*.mp4") if p.is_file()], key=lambda x: x.stat().st_mtime, reverse=True) if RAW_DIR.exists() else []
+        ready_names = {p.name for p in READY_DIR.glob("*.mp4")} if READY_DIR.exists() else set()
+        vals = ["Semua raw pending"] + [p.name for p in raw]
+        if hasattr(self, "raw_target_combo"):
+            self.raw_target_combo["values"] = vals
+            if self.raw_target_var.get() not in vals:
+                # prefer first pending
+                pending = [p.name for p in raw if p.name not in ready_names]
+                self.raw_target_var.set(pending[0] if pending else vals[0])
 
-    def refresh_status(self):
-        counts = clip_counts()
-        for key, var in self.card_vars.items():
-            var.set(str(counts.get(key, 0)))
-        self.refresh_hook_targets()
-        self._refresh_raw_targets()
-        msg = f"Clip mentah {counts['raw']}, siap {counts['ready']}, perlu diproses {counts['pending']}, sudah upload {counts['uploaded']}."
-        if counts.get("state_error"):
-            msg += f" State: {counts['state_error']}"
-        self.message_var.set(msg)
-        self.set_status("Siap")
+    def refresh_hook_targets(self):
+        ready = sorted([p for p in READY_DIR.glob("*.mp4") if p.is_file()], key=lambda x: x.stat().st_mtime, reverse=True) if READY_DIR.exists() else []
+        vals = [p.name for p in ready] or ["(belum ada video ready)"]
+        if hasattr(self, "hook_target_combo"):
+            self.hook_target_combo["values"] = vals
+            if self.hook_target_var.get() not in vals:
+                self.hook_target_var.set(vals[0])
+
+    def refresh_upload_targets(self):
+        final = sorted([p for p in FINAL_DIR.glob("*.mp4") if p.is_file()], key=lambda x: x.stat().st_mtime, reverse=True) if FINAL_DIR.exists() else []
+        ready = sorted([p for p in READY_DIR.glob("*.mp4") if p.is_file()], key=lambda x: x.stat().st_mtime, reverse=True) if READY_DIR.exists() else []
+        vals = ["(auto: next pending ready)"] + [f"final/{p.name}" for p in final] + [f"ready/{p.name}" for p in ready]
+        if hasattr(self, "upload_target_combo"):
+            self.upload_target_combo["values"] = vals
+            if self.upload_target_var.get() not in vals:
+                self.upload_target_var.set(vals[0])
+
+    def _refresh_raw_list(self):
+        if not hasattr(self, "raw_list"): return
+        rows = []
+        raw = sorted([p for p in RAW_DIR.glob("*.mp4") if p.is_file()], key=lambda x: x.stat().st_mtime, reverse=True) if RAW_DIR.exists() else []
+        ready_names = {p.name for p in READY_DIR.glob("*.mp4")} if READY_DIR.exists() else set()
+        for p in raw:
+            st = "READY" if p.name in ready_names else "PENDING"
+            rows.append(f"{st:<8}  {_fmt_mtime(p):<16}  {_file_size(p):>8}  {p.name}")
+        self._set_text(self.raw_list, "\n".join(rows) if rows else "(tidak ada file di videos/raw/)")
+
+    def _refresh_ready_list(self):
+        if not hasattr(self, "ready_list"): return
+        rows = []
+        ready = sorted([p for p in READY_DIR.glob("*.mp4") if p.is_file()], key=lambda x: x.stat().st_mtime, reverse=True) if READY_DIR.exists() else []
+        final_names = {p.name for p in FINAL_DIR.glob("*.mp4")} if FINAL_DIR.exists() else set()
+        for p in ready:
+            st = "HOOKED" if p.name in final_names else "READY"
+            rows.append(f"{st:<8}  {_fmt_mtime(p):<16}  {_file_size(p):>8}  {p.name}")
+        self._set_text(self.ready_list, "\n".join(rows) if rows else "(tidak ada file di videos/ready/)")
+
+    def _refresh_dash_activity(self):
+        if not hasattr(self, "dash_activity"): return
+        # show recent activity from log tail, filtered
+        lines = _read_last_lines(PIPELINE_LOG, 120).splitlines()
+        interesting = [ln for ln in lines if any(x in ln for x in ("[INFO]", "[ERROR]", "[WARN]", "Uploaded", "Render", "Fetch", "Hook"))]
+        tail = interesting[-12:] if interesting else lines[-8:]
+        self._set_text(self.dash_activity, "\n".join(tail) if tail else "(belum ada aktivitas)")
+
+    def _refresh_upload_status(self, c):
+        if not hasattr(self, "upload_status"): return
+        lines = []
+        lines.append(f"Raw: {c['raw']}   Ready: {c['ready']}   Final: {c['final']}   Uploaded: {c['uploaded']}")
+        lines.append("")
+        lines.append("Cooldown: 3 jam (dikelola upload.py lewat state.json:last_upload_at).")
+        lines.append("Gunakan --no-cooldown hanya untuk upload manual.")
+        lines.append("")
+        lines.append("Target default: next pending ready (belum uploaded).")
+        lines.append("Atau pilih file final/ready dari dropdown.")
+        lines.append("")
+        # last upload info
+        try:
+            state = load_state()
+            last = state.get("last_upload_at")
+            if last: lines.append(f"last_upload_at: {last}")
+        except Exception:
+            pass
+        self._set_text(self.upload_status, "\n".join(lines))
+
+    def _set_status(self, line, detail="", error=False):
+        if hasattr(self, "status_line"):
+            self.status_line.configure(text=line)
+        if hasattr(self, "status_detail"):
+            self.status_detail.configure(text=detail or "-")
+        if hasattr(self, "sys_status_lbl"):
+            self.sys_status_lbl.configure(text=f"SYSTEM STATUS: {'ERROR' if error else ('RUNNING' if self.busy else 'IDLE')}  |  {detail or line}")
+        self._sync_status_color()
+
+    def set_busy(self, busy, msg=""):
+        self.busy = busy
+        # enable/disable key buttons
+        for b in self.primaries:
+            try: b.configure(state=("disabled" if busy else "normal"))
+            except Exception: pass
+        for b in self.ghosts:
+            try: b.configure(state=("disabled" if busy else "normal"))
+            except Exception: pass
+        if busy:
+            self._set_status("RUNNING...", msg or "Pipeline sedang berjalan...")
+        else:
+            self.refresh_all()
+        self._sync_status_color()
 
 
-    def _drain_log(self):
+    # ---------- log tail ----------
+    def refresh_logs(self):
+        if hasattr(self, "log_text"):
+            self._set_text(self.log_text, _read_last_lines(PIPELINE_LOG, 300))
+            self.log_text.see("end")
+
+    def _schedule_log_tail(self):
+        self.refresh_logs()
+        self.after(2000, self._schedule_log_tail)
+
+    def _poll_log_queue(self):
         try:
             while True:
                 kind, payload = self.log_q.get_nowait()
                 if kind == "line":
-                    self._append_log(payload)
-                elif kind == "status":
-                    self.set_status(payload)
-                elif kind == "message":
-                    self.message_var.set(payload)
+                    if hasattr(self, "fetch_log"):
+                        self.fetch_log.configure(state="normal")
+                        self.fetch_log.insert("end", payload + "\n")
+                        self.fetch_log.see("end")
+                elif kind == "done":
+                    code, cmd_name = payload
+                    ok = (code == 0)
+                    msg = f"{cmd_name} selesai." if ok else f"{cmd_name} gagal (exit {code})."
+                    self.set_busy(False, msg)
+                    self._set_status("SYSTEM READY" if ok else "ERROR", msg, error=not ok)
+                    if not ok:
+                        messagebox.showerror("Roman", msg)
         except queue.Empty:
             pass
-        try:
-            self.after(150, self._drain_log)
-        except Exception:
-            pass
+        self.after(120, self._poll_log_queue)
 
-    def _append_log(self, text):
-        text = (text or "").rstrip("\n")
-        if not text:
+    def _run_cmd(self, args, name):
+        if self.busy:
+            messagebox.showinfo("Roman", "Masih ada proses yang berjalan.")
             return
-        app_log = str(text) + "\n"
-        try:
-            APP_LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
-            with APP_LOG_FILE.open("a", encoding="utf-8") as handle:
-                handle.write(app_log)
-        except Exception:
-            pass
-        log_win = getattr(self, "_log_win", None)
-        if log_win is not None and log_win.winfo_exists():
-            widget = getattr(self, "_log_text", None)
-            if widget is not None:
-                widget.insert("end", text + "\n")
-                widget.see("end")
-
-    def start_process(self, cmd, title):
-        self.start_processes([cmd], title)
-
-    def start_processes(self, cmds, title):
-        if self.busy or (self.proc is not None and self.proc.poll() is None):
-            messagebox.showwarning("Proses berjalan", "Proses masih berjalan. Tunggu atau tekan Stop.")
+        if not PY.exists():
+            messagebox.showerror("Python tidak ditemukan", f"Tidak ada venv Python:\n{PY}\n\nBuat venv dulu.")
             return
-        cmds = [list(c) for c in (cmds or []) if c]
-        if not cmds:
-            messagebox.showwarning(title, "Tidak ada perintah untuk dijalankan.")
-            return
-        self.set_status(f"{title} berjalan...")
-        self.message_var.set("Menjalankan proses di background (tanpa CMD).")
-        self.busy = True
-        self._set_buttons_state("disabled")
-        env = os.environ.copy()
-        env.setdefault("PYTHONUTF8", "1")
-        env.setdefault("PYTHONIOENCODING", "utf-8")
-        threading.Thread(target=self._run_command_sequence, args=(cmds, title, env), daemon=True).start()
+        cmd = [str(PY), "-u"] + [str(a) for a in args]
+        self.set_busy(True, f"Menjalankan: {name}")
+        self._append_fetch_log(f">>> {name}: {' '.join(cmd[2:])}")
 
-    def _run_command_sequence(self, cmds, title, env):
-        total = len(cmds)
-        for idx, cmd in enumerate(cmds, start=1):
-            if not self.busy:
-                break
-            label = title if total == 1 else f"{title} ({idx}/{total})"
-            self.log_q.put(("status", f"{label} berjalan..."))
-            self.log_q.put(("line", f"$ {' '.join(cmd)}"))
+        def worker():
             try:
-                proc = subprocess.Popen(
-                    cmd,
-                    cwd=str(BASE_DIR),
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    env=env,
-                    stdin=subprocess.DEVNULL,
-                    creationflags=CREATE_NO_WINDOW,
-                )
-            except Exception as exc:
-                self.proc = None
-                self.log_q.put(("line", f"[error] {exc}"))
-                self.log_q.put(("status", f"{title} gagal"))
-                self.log_q.put(("message", f"{title} gagal: {exc}"))
-                self.after(0, self._process_done)
-                return
-
-            self.proc = proc
-            try:
+                proc = subprocess.Popen(cmd, cwd=str(BASE_DIR), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                        text=True, encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW)
+                self.proc = proc
+                assert proc.stdout is not None
                 for line in proc.stdout:
-                    self.log_q.put(("line", line))
-            except Exception as exc:
-                self.log_q.put(("line", f"[reader] {exc}"))
-            code = proc.wait()
-            self.proc = None
-            if code != 0:
-                self.log_q.put(("status", f"{title} gagal"))
-                self.log_q.put(("message", f"{label} gagal (exit {code}). Cek log di logs/roman_app.log."))
-                self.after(0, self._process_done)
-                return
+                    self.log_q.put(("line", line.rstrip()))
+                code = proc.wait()
+            except Exception as e:
+                self.log_q.put(("line", f"[GUI ERROR] {e}"))
+                code = 1
+            finally:
+                self.proc = None
+            self.log_q.put(("done", (code, name)))
 
-        if self.busy:
-            self.log_q.put(("status", f"{title} selesai"))
-            self.log_q.put(("message", f"{title} selesai."))
-        self.after(0, self._process_done)
+        threading.Thread(target=worker, daemon=True).start()
 
-    def _read_process(self, proc, title):
+    def _append_fetch_log(self, line):
+        if hasattr(self, "fetch_log"):
+            self.fetch_log.configure(state="normal")
+            self.fetch_log.insert("end", line + "\n")
+            self.fetch_log.see("end")
+
+    def load_manual_urls(self):
+        if not MANUAL_URLS_FILE.exists():
+            messagebox.showinfo("manual_urls.txt", f"Belum ada file:\n{MANUAL_URLS_FILE}")
+            return
+        try: txt = MANUAL_URLS_FILE.read_text(encoding="utf-8")
+        except Exception as e: messagebox.showerror("Gagal baca", str(e)); return
+        self.fetch_text.delete("1.0", "end"); self.fetch_text.insert("1.0", txt)
+        self._set_status("SYSTEM READY", f"Loaded {MANUAL_URLS_FILE.name}")
+
+    def save_manual_urls(self):
+        txt = self.fetch_text.get("1.0", "end").strip()
+        if not txt: messagebox.showwarning("Kosong", "Isi link dulu sebelum disimpan."); return
         try:
-            for line in proc.stdout:
-                self.log_q.put(("line", line))
-        except Exception as exc:
-            self.log_q.put(("line", f"[reader] {exc}"))
-        code = proc.wait()
-        if code == 0:
-            self.log_q.put(("status", f"{title} selesai"))
-            self.log_q.put(("message", f"{title} selesai dengan exit code 0."))
-        else:
-            self.log_q.put(("status", f"{title} gagal"))
-            self.log_q.put(("message", f"{title} gagal (exit {code}). Cek log di logs/roman_app.log."))
-        self.after(0, self._process_done)
+            MANUAL_URLS_FILE.parent.mkdir(parents=True, exist_ok=True)
+            MANUAL_URLS_FILE.write_text(txt + "\n", encoding="utf-8")
+            self._set_status("SYSTEM READY", f"Disimpan ke {MANUAL_URLS_FILE}")
+        except Exception as e: messagebox.showerror("Gagal simpan", str(e))
 
-    def _process_done(self):
-        self.busy = False
-        self._set_buttons_state("normal")
-        self.refresh_status()
-        self._append_log("")
+    def _parse_links(self):
+        links = []
+        for line in self.fetch_text.get("1.0", "end").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"): links.append(line)
+        seen = set(); out = []
+        for l in links:
+            if l not in seen: seen.add(l); out.append(l)
+        return out
 
-    def _set_buttons_state(self, state):
-        for btn in self.primary_buttons.values():
-            btn.configure(state=state)
-        for btn in self.secondary_buttons:
-            btn.configure(state=state)
-        self.run_source_combo.configure(state="disabled" if state == "disabled" else "readonly")
-        self.raw_target_combo.configure(state="disabled" if state == "disabled" else "readonly")
-        self.hook_target_combo.configure(state="disabled" if state == "disabled" else "readonly")
-        self.stop_btn.configure(state="normal" if state == "disabled" else "disabled")
+    def run_fetch(self):
+        self._run_cmd([str(SCRIPTS_DIR / "fetch.py")], "Fetch")
 
-    def stop_proc(self):
-        proc = self.proc
-        if proc is None or proc.poll() is not None:
+    def run_fetch_links(self):
+        links = self._parse_links()
+        if not links:
+            messagebox.showwarning("Link kosong", "Tempel minimal 1 link VOD/clip di kotak Fetch.")
             return
-        if not messagebox.askyesno("Stop", "Hentikan proses yang sedang berjalan?"):
-            return
-        try:
-            proc.terminate()
-            self.log_q.put(("status", "Proses dihentikan"))
-            self.message_var.set("Proses dihentikan oleh user.")
-        except Exception as exc:
-            messagebox.showerror("Stop", str(exc))
-
-    def run_program(self):
-        if self.busy:
-            return
-        source = self.run_source_var.get()
-        if source == "Link VOD/Twitch (find moments + proses)":
-            url = self.vod_url_var.get().strip()
-            if not url or url.startswith("https://www.twitch.tv/videos/"):
-                messagebox.showwarning("Link VOD", "Masukkan link VOD/Twitch yang valid.")
-                return
-            cmd = [str(PY), str(SCRIPTS_DIR / "main.py"), "--vod-url", url]
-            self.start_process(cmd, "Run Program (VOD)")
-        elif source == "Folder raw yang sudah ada (proses saja)":
-            target = self.raw_target_var.get()
-            clips_to_process = []
-            if target != "Semua raw pending" and RAW_DIR.exists():
-                path = RAW_DIR / target
-                if path.exists():
-                    clips_to_process.append(path)
-            else:
-                pending = [p for p in RAW_DIR.glob("*.mp4") if p.is_file()] if RAW_DIR.exists() else []
-                ready = {p.stem.casefold() for p in READY_DIR.glob("*.mp4")} if READY_DIR.exists() else set()
-                missing = [p for p in pending if p.stem.casefold() not in ready]
-                clips_to_process = missing
-            if not clips_to_process:
-                messagebox.showinfo("Run Program", "Tidak ada clip yang perlu diproses.")
-                return
-            cmds = []
-            for path in clips_to_process:
-                cmds.append([str(PY), str(SCRIPTS_DIR / "process.py"), "--file", str(path)])
-            self.start_processes(cmds, "Run Program (Process)")
-        elif source == "Otomatis (fetch + proses)":
-            # fetch -> process pipeline
-            cmds = [
-                [str(PY), str(SCRIPTS_DIR / "fetch.py")],
-                [str(PY), str(SCRIPTS_DIR / "process.py")],
-            ]
-            self.start_processes(cmds, "Run Program (Auto)")
-
-    def run_hook(self):
-        if self.busy:
-            return
-        clips = self.refresh_hook_targets()
-        if not clips:
-            messagebox.showwarning("Hook", "Belum ada video di folder videos/ready/.")
-            return
-        target = self.hook_target_var.get()
-        path = next((p for p in clips if p.name == target), clips[0])
-        try:
-            hook_text = self._ask_hook_text(path)
-        except Exception as exc:
-            messagebox.showerror("Hook", f"Gagal membuka dialog hook: {exc}")
-            return
-        if not hook_text:
-            return
-        temp_path = Path(tempfile.gettempdir()) / f"roman_hook_input_{os.getpid()}_{int(time.time()*1000)}.txt"
-        try:
-            temp_path.write_text(hook_text, encoding="utf-8")
-            out_path = FINAL_DIR / (path.stem + "_hook.mp4")
-            cmd = [str(PY), str(SCRIPTS_DIR / "add_hook.py"), str(path), "--hook-file", str(temp_path), "-o", str(out_path)]
-            self.start_process(cmd, "Hook")
-            self.after(2000, lambda: self._cleanup_temp(temp_path))
-        except Exception as exc:
-            messagebox.showerror("Hook", str(exc))
-
-    def _cleanup_temp(self, path):
-        self._safe_unlink(path)
-
-    def _safe_unlink(self, path):
-        try:
-            p = Path(path)
-            if str(p) and p.exists():
-                p.unlink()
-        except Exception:
-            pass
-
-    def _ask_hook_text(self, target):
-        win = tk.Toplevel(self)
-        win.title("Tambah Hook")
-        win.geometry("680x340")
-        win.minsize(560, 300)
-        p = self.p()
-        win.configure(bg=p["bg"])
-        result = {"text": None}
-        temp_path = Path(tempfile.gettempdir()) / f"roman_hook_edit_{os.getpid()}_{int(time.time()*1000)}.txt"
-        win._hook_temp = str(temp_path)
-        initial = "BRO IS RAGEPROMPTING"
-
-        body = tk.Frame(win, bg=p["bg"])
-        body.pack(fill="both", expand=True)
-
-        title = tk.Label(body, text="Tambah Hook", font=("Segoe UI", 14, "bold"), bg=p["bg"], fg=p["text"])
-        title.pack(anchor="w", padx=18, pady=(16, 2))
-        target_lbl = tk.Label(body, text=f"Video: {target.name}", font=("Segoe UI", 9), bg=p["bg"], fg=p["muted"])
-        target_lbl.pack(anchor="w", padx=18)
-        prompt = tk.Label(body, text="Teks hook", font=("Segoe UI", 10, "bold"), bg=p["bg"], fg=p["text"])
-        prompt.pack(anchor="w", padx=18, pady=(14, 4))
-        entry = tk.Entry(body, font=("Segoe UI", 12), bg=p["entry_bg"], fg=p["entry_fg"], insertbackground=p["entry_fg"], relief="solid", bd=1)
-        entry.pack(fill="x", padx=18, ipady=7)
-        entry.insert(0, initial)
-        tip = tk.Label(
-            body,
-            text="Ketik teks biasa lalu klik 'Pakai Hook'.\nUntuk emoji: klik 'Edit di Notepad (Emoji aman)' -> paste emoji -> Save -> tutup Notepad -> klik 'Pakai Hook'.",
-            font=("Segoe UI", 9), justify="left", wraplength=620, bg=p["bg"], fg=p["muted"],
+        tmp = Path(tempfile.gettempdir()) / "roman_gui_urls.txt"
+        tmp.write_text("\n".join(links) + "\n", encoding="utf-8")
+        code = (
+            "import sys, pathlib\n"
+            "urls_path = pathlib.Path(sys.argv[1])\n"
+            f"sys.path.insert(0, r'{str(SCRIPTS_DIR)}')\n"
+            "import fetch\n"
+            "fetch.CONFIG['manual_urls_file'] = str(urls_path)\n"
+            "fetch.CONFIG['source'] = 'manual'\n"
+            "urls = [l.strip() for l in urls_path.read_text(encoding='utf-8').splitlines() if l.strip() and not l.strip().startswith('#')]\n"
+            "ok = 0\n"
+            "for url in urls:\n"
+            "    print(f'[GUI] Fetching: {url}')\n"
+            "    try:\n"
+            "        r = fetch.download_clip(url, source='manual')\n"
+            "        if r: ok += 1\n"
+            "    except Exception as e:\n"
+            "        print(f'[GUI] ERROR: {e}')\n"
+            "print(f'[GUI] Done. downloaded={ok}/{len(urls)}')\n"
+            "sys.exit(0 if ok > 0 else 1)\n"
         )
-        tip.pack(anchor="w", padx=18, pady=(10, 0))
+        self._run_cmd(["-c", code, str(tmp)], "Fetch Links")
 
-        btns = tk.Frame(body, bg=p["bg"])
-        btns.pack(fill="x", padx=18, pady=18)
+    def run_find_moments_only(self):
+        links = self._parse_links()
+        if not links: messagebox.showwarning("Link kosong", "Tempel link VOD/clip dulu."); return
+        url = links[0]
+        self._run_cmd([str(SCRIPTS_DIR / "find_moments.py"), url], f"Find Moments ({url[:60]})")
 
-        notepad_state = {"used": False, "mtime": None}
+    # ---------- process actions ----------
+    def run_process_pending(self):
+        self._run_cmd([str(SCRIPTS_DIR / "process.py")], "Process Pending")
 
-        def open_notepad():
-            try:
-                current = (entry.get() or "").strip() or initial
-                temp_path.write_text(current, encoding="utf-8")
-                notepad_state["used"] = True
-                notepad_state["mtime"] = temp_path.stat().st_mtime_ns
-                subprocess.Popen(["notepad.exe", str(temp_path)])
-                self.message_var.set("Edit hook di Notepad, lalu Save dan tutup Notepad, lalu klik Pakai Hook.")
-            except Exception as exc:
-                messagebox.showerror("Hook", f"Gagal buka Notepad: {exc}", parent=win)
+    def run_process_selected(self):
+        sel = self.raw_target_var.get()
+        if not sel or sel == "Semua raw pending":
+            self.run_process_pending(); return
+        self._run_cmd([str(SCRIPTS_DIR / "process.py"), "--file", str(RAW_DIR / sel)], f"Process {sel}")
 
-        def submit():
-            value = (entry.get() or "").strip()
-            if notepad_state["used"] and temp_path.exists():
-                try:
-                    mtime = temp_path.stat().st_mtime_ns
-                    file_value = temp_path.read_text(encoding="utf-8-sig").strip()
-                    if file_value and (notepad_state["mtime"] is None or mtime >= notepad_state["mtime"]):
-                        value = file_value
-                except Exception:
-                    pass
-            if not value:
-                messagebox.showwarning("Hook", "Teks hook tidak boleh kosong.", parent=win)
-                return
-            result["text"] = value
-            self._safe_unlink(temp_path)
-            try:
-                win.grab_release()
-            except Exception:
-                pass
-            win.destroy()
+    # ---------- hook action ----------
+    def run_hook(self):
+        target = self.hook_target_var.get()
+        if not target or target.startswith("(belum"):
+            messagebox.showwarning("Target kosong", "Tidak ada video ready untuk di-hook.")
+            return
+        text = self.hook_text.get("1.0", "end").strip()
+        if not text:
+            messagebox.showwarning("Hook kosong", "Isi hook text dulu.")
+            return
+        self._run_cmd([str(SCRIPTS_DIR / "add_hook.py"), str(READY_DIR / target), text], f"Hook {target}")
 
-        def cancel():
-            self._safe_unlink(temp_path)
-            try:
-                win.grab_release()
-            except Exception:
-                pass
-            win.destroy()
-
-        btn_edit = self._secondary_btn(btns, "Edit di Notepad (Emoji aman)", open_notepad, transient=True)
-        btn_edit.pack(side="left")
-        btn_ok = self._primary_btn(btns, "Pakai Hook", submit, "accent", transient=True)
-        btn_ok.pack(side="left", padx=(8, 0))
-        btn_cancel = self._secondary_btn(btns, "Batal", cancel, transient=True)
-        btn_cancel.pack(side="left", padx=(8, 0))
-        self.style_toplevel(win)
-        win.protocol("WM_DELETE_WINDOW", cancel)
-        win.bind("<Return>", lambda _e: submit())
-        win.bind("<Escape>", lambda _e: cancel())
-        win.update_idletasks()
-        try:
-            win.deiconify()
-            win.lift()
-            win.focus_force()
-            entry.focus_set()
-        except Exception:
-            pass
-        self.wait_window(win)
-        return result["text"]
-
+    # ---------- upload action ----------
     def run_upload(self):
-        if self.busy:
-            return
-        cfg = read_config()
-        review = bool(cfg.get("upload_review_only", True))
-        if not messagebox.askyesno("Upload", f"Lanjutkan {'review (tanpa upload)' if review else 'upload'} clip ready?"):
-            return
-        cmd = [str(PY), str(SCRIPTS_DIR / "upload.py")]
-        if review:
-            cmd.append("--dry-run")
-        self.start_process(cmd, "Upload")
+        target = self.upload_target_var.get()
+        args = [str(SCRIPTS_DIR / "upload.py")]
+        if target and not target.startswith("(auto"):
+            sub, name = target.split("/", 1)
+            base = FINAL_DIR if sub == "final" else READY_DIR
+            args += ["--file", str(base / name)]
+        else:
+            base = FINAL_DIR if FINAL_DIR.exists() and list(FINAL_DIR.glob("*.mp4")) else READY_DIR
+            pending = sorted([p for p in base.glob("*.mp4") if p.is_file()], key=lambda x: x.stat().st_mtime, reverse=True)
+            if pending: args += ["--file", str(pending[0])]
+        if self.no_cooldown_var.get():
+            args.append("--no-cooldown")
+        self._run_cmd(args, "Upload")
 
-    def open_settings(self):
-        win = tk.Toplevel(self)
-        win.title("Advanced")
-        win.geometry("720x520")
-        win.configure(bg=self.p()["bg"])
-        win.transient(self)
-        win.grab_set()
-        cfg = read_config()
-
-        header = tk.Label(win, text="Pengaturan Advanced", font=("Segoe UI", 14, "bold"))
-        header.pack(anchor="w", padx=16, pady=(14, 8))
-        note = tk.Label(win, text="Perubahan disimpan ke config/config.json. Jangan simpan kunci OAuth di sini.", font=("Segoe UI", 9), justify="left")
-        note.pack(anchor="w", padx=16)
-
-        fields = {}
-        form = tk.Frame(win)
-        form.pack(fill="x", padx=16, pady=12)
-        form.grid_columnconfigure(1, weight=1)
-        rows = [
-            ("upload_review_only", "Upload review-only (disarankan)", "check"),
-            ("privacy_status", "Privacy upload (private/unlisted/public)", "text"),
-            ("max_downloads", "Maksimal download", "text"),
-            ("max_clip_duration", "Durasi clip maksimal (detik)", "text"),
-            ("lookback_days", "Lookback hari", "text"),
-            ("trim_start_offset", "Trim start offset detik (+ terlambat / - lebih awal)", "text"),
-            ("trim_end_offset", "Trim end offset detik (+ lebih panjang / - lebih pendek)", "text"),
-            ("trim_start", "Trim start absolut detik (opsional, override)", "text"),
-            ("trim_duration", "Trim duration absolut detik (opsional, override)", "text"),
-            ("subtitle_margin_v", "Subtitle margin bawah (default 680)", "text"),
-        ]
-        for row, (key, label, kind) in enumerate(rows):
-            lbl = tk.Label(form, text=label, font=("Segoe UI", 9), anchor="w")
-            lbl.grid(row=row, column=0, sticky="w", pady=4)
-            if kind == "check":
-                var = tk.BooleanVar(value=bool(cfg.get(key, True)))
-                tk.Checkbutton(form, text="Aktif", variable=var).grid(row=row, column=1, sticky="w")
-            else:
-                var = tk.StringVar(value=str(cfg.get(key, "")))
-                tk.Entry(form, textvariable=var).grid(row=row, column=1, sticky="ew", pady=4)
-            fields[key] = var
-            self.frames.append(lbl)
-
-        urls_frame = tk.LabelFrame(win, text="Manual URLs (config/manual_urls.txt)")
-        urls_frame.pack(fill="both", expand=True, padx=16, pady=(4, 10))
-        text = tk.Text(urls_frame, height=10, wrap="none")
-        text.pack(fill="both", expand=True, padx=8, pady=8)
-        try:
-            existing = MANUAL_URLS_FILE.read_text(encoding="utf-8") if MANUAL_URLS_FILE.exists() else ""
-        except Exception:
-            existing = ""
-        text.insert("1.0", existing)
-        self._log_text_ref = text
-        self._log_win_ref = win
-
-        btns = tk.Frame(win)
-        btns.pack(fill="x", padx=16, pady=14)
-        def save():
-            try:
-                patch = {}
-                for key, var in fields.items():
-                    if key == "upload_review_only":
-                        patch[key] = bool(var.get())
-                    elif key in ("max_downloads", "max_clip_duration", "lookback_days", "subtitle_margin_v"):
-                        raw = var.get().strip()
-                        if raw != "":
-                            patch[key] = int(raw)
-                    elif key in ("trim_start_offset", "trim_end_offset", "trim_start", "trim_duration"):
-                        raw = var.get().strip()
-                        if raw == "":
-                            patch[key] = None
-                        else:
-                            patch[key] = float(raw)
-                    else:
-                        patch[key] = var.get().strip()
-                write_config_merge(patch)
-                MANUAL_URLS_FILE.parent.mkdir(parents=True, exist_ok=True)
-                MANUAL_URLS_FILE.write_text(text.get("1.0", "end").strip() + "\n", encoding="utf-8")
-                self.message_var.set("Pengaturan Advanced tersimpan.")
-                win.destroy()
-                self.refresh_status()
-            except Exception as exc:
-                messagebox.showerror("Advanced", str(exc), parent=win)
-        btn_save = self._primary_btn(btns, "Simpan", save, "accent")
-        btn_save.pack(side="left")
-        btn_cancel = self._secondary_btn(btns, "Batal", win.destroy)
-        btn_cancel.pack(side="left", padx=(8, 0))
-        self.style_toplevel(win)
-
-    def open_log(self):
-        win = tk.Toplevel(self)
-        win.title("Log Aplikasi")
-        win.geometry("860x520")
-        win.configure(bg=self.p()["bg"])
-        text = tk.Text(win, wrap="word")
-        text.pack(fill="both", expand=True, padx=12, pady=12)
-        try:
-            content = APP_LOG_FILE.read_text(encoding="utf-8", errors="replace") if APP_LOG_FILE.exists() else "Belum ada log."
-        except Exception as exc:
-            content = f"Gagal baca log: {exc}"
-        text.insert("1.0", content)
-        text.see("end")
-        self._log_win = win
-        self._log_text = text
-        self.style_toplevel(win)
+    # ---------- close ----------
+    def _on_close(self):
+        if self.busy and self.proc and self.proc.poll() is None:
+            if not messagebox.askyesno("Proses berjalan", "Pipeline masih berjalan. Tetap tutup?"):
+                return
+            try: self.proc.terminate()
+            except Exception: pass
+        self.destroy()
 
 
 def main():
-    app = App()
-    app.mainloop()
+    App().mainloop()
 
 
 if __name__ == "__main__":

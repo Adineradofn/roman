@@ -354,6 +354,7 @@ def load_options():
         "encoder": encoder,
         "font_size": max(8, pick_int("subtitle_font_size", DEFAULT_FONT_SIZE)),
         "margin_v": max(40, pick_int("subtitle_margin_v", CAPTION_MARGIN_V)),
+        "layout": pick_str("layout", "blurred_fill"),
         "trim_start": pick_float("trim_start", None),
         "trim_duration": pick_float("trim_duration", None),
         "trim_start_offset": pick_float("trim_start_offset", 0.0) or 0.0,
@@ -675,20 +676,15 @@ def transcribe(model, video_path, ass_path, options, media_duration, args=None):
     write_ass_file(render_bursts, ass_path, options["font_size"], options.get("margin_v", CAPTION_MARGIN_V))
     return trim_start, trim_duration
 
-def build_ffmpeg_command(ffmpeg, input_rel, ass_rel, output_rel, encoder, font_size, with_subs, trim_start=0.0, trim_duration=None):
+def build_ffmpeg_command(ffmpeg, input_rel, ass_rel, output_rel, encoder, font_size, with_subs, trim_start=0.0, trim_duration=None, config=None):
     """Assemble the ffmpeg arguments for the vertical render.
 
     Paths are relative to READY_DIR (the subprocess cwd) so Windows drive
     colons never appear inside the subtitles filter argument. Styling already
     lives in the generated .ass file, so no force_style is needed here.
     """
-    filters = [
-        f"scale={TARGET_WIDTH}:{TARGET_HEIGHT}:force_original_aspect_ratio=decrease:flags=bicubic",
-        f"pad={TARGET_WIDTH}:{TARGET_HEIGHT}:(ow-iw)/2:(oh-ih)/2:color=black",
-        "setsar=1",
-    ]
-    if with_subs:
-        filters.append(f"subtitles={ass_rel}")
+    options = config or {}
+    layout = options.get("layout", "blurred_fill")
 
     command = [
         ffmpeg,
@@ -700,9 +696,18 @@ def build_ffmpeg_command(ffmpeg, input_rel, ass_rel, output_rel, encoder, font_s
         command.extend(["-ss", f"{trim_start:.3f}"])
     if trim_duration is not None:
         command.extend(["-t", f"{max(0.1, float(trim_duration)):.3f}"])
+    command.extend(["-i", input_rel])
+
+    if layout == "center_crop":
+        filters = _build_vertical_filters(layout, options)
+        if with_subs:
+            filters.append(f"subtitles={ass_rel}")
+        command.extend(["-vf", ",".join(filters)])
+    else:
+        filter_complex = _build_vertical_filters(layout, options, with_subs=with_subs, ass_rel=ass_rel)
+        command.extend(["-filter_complex", filter_complex, "-map", "[v]", "-map", "0:a?"])
+
     command.extend([
-        "-i", input_rel,
-        "-vf", ",".join(filters),
         *ENCODER_FLAGS.get(encoder, ENCODER_FLAGS["libx264"]),
         "-pix_fmt", "yuv420p",
         "-c:a", "aac",
@@ -711,6 +716,29 @@ def build_ffmpeg_command(ffmpeg, input_rel, ass_rel, output_rel, encoder, font_s
         output_rel,
     ])
     return command
+
+
+def _build_vertical_filters(layout, options, with_subs=False, ass_rel=""):
+    """Build the ffmpeg filter graph for 9:16 output.
+
+    Default (blurred_fill): blurred background + centered foreground (filter_complex).
+    If layout == "center_crop": plain center crop to 1080x1920 (vf list).
+    """
+    if layout == "center_crop":
+        return [
+            f"scale={TARGET_WIDTH}:{TARGET_HEIGHT}:force_original_aspect_ratio=cover:flags=bicubic",
+            f"crop={TARGET_WIDTH}:{TARGET_HEIGHT}",
+            "setsar=1",
+        ]
+    bg = (
+        f"[0:v]scale={TARGET_WIDTH}:{TARGET_HEIGHT}:force_original_aspect_ratio=increase,"
+        f"crop={TARGET_WIDTH}:{TARGET_HEIGHT},gblur=sigma=20[bg]"
+    )
+    fg = f"[0:v]scale={TARGET_WIDTH}:608:force_original_aspect_ratio=decrease[fg]"
+    tail = f"subtitles={ass_rel},setsar=1[v]" if with_subs else "setsar=1[v]"
+    overlay = f"[bg][fg]overlay=(W-w)/2:(H-h)/2,{tail}"
+    return f"{bg};{fg};{overlay}"
+
 
 def run_ffmpeg(command):
     """Run ffmpeg from READY_DIR. Returns (ok, error_tail)."""
@@ -815,7 +843,7 @@ def render(input_path, ass_path, output_path, options, with_subs, trim_start=0.0
         for encoder in attempts:
             command = build_ffmpeg_command(
                 ffmpeg, input_rel, ass_rel, output_rel, encoder,
-                options["font_size"], with_subs, trim_start, trim_duration,
+                options["font_size"], with_subs, trim_start, trim_duration, options,
             )
             log(f"Rendering with {encoder}...")
             ok, error = run_ffmpeg(command)
