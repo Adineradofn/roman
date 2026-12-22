@@ -4,7 +4,7 @@ Set shell = CreateObject("WScript.Shell")
 root = fso.GetParentFolderName(fso.GetParentFolderName(WScript.ScriptFullName))
 pyw = root & "\.venv\Scripts\pythonw.exe"
 py  = root & "\.venv\Scripts\python.exe"
-gui = root & "\scripts\gui.py"
+gui = root & "\scripts\gui_web.py"
 
 iconIco = root & "\assets\roman.ico"
 legacyIco = root & "\roman.ico"

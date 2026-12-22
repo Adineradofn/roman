@@ -7,7 +7,7 @@ set "ROOT=%~dp0.."
 cd /d "%ROOT%\"
 set "PYW=%ROOT%\.venv\Scripts\pythonw.exe"
 set "PY=%ROOT%\.venv\Scripts\python.exe"
-set "GUI=%ROOT%\scripts\gui.py"
+set "GUI=%ROOT%\scripts\gui_web.py"
 
 if not exist "%GUI%" (
     echo [ERROR] GUI script not found: "%GUI%"

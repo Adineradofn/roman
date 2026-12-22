@@ -6,7 +6,7 @@ cd /d "%~dp0"
 set "PYW=%~dp0.venv\Scripts\pythonw.exe"
 set "PY=%~dp0.venv\Scripts\python.exe"
 set "MAIN=%~dp0scripts\main.py"
-set "GUI=%~dp0scripts\gui.py"
+set "GUI=%~dp0scripts\gui_web.py"
 set "PIPELINE=%~dp0scripts\run.bat"
 set "GUI_VBS=%~dp0scripts\run_gui_silent.vbs"
 

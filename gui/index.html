@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Roman</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind = window.tailwind || {};
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'light-background': '#F5F5F2','light-on-background': '#17181A','light-surface': '#FFFFFF','light-on-surface': '#17181A',
+            'light-surface-elevated': '#ECEDE9','light-on-surface-elevated': '#17181A','light-on-surface-muted': '#5E6268',
+            'light-primary': '#D9C900','light-on-primary': '#17181A','light-secondary': '#008F9A','light-on-secondary': '#191919',
+            'light-outline': '#DCDCD6','light-outline-strong': '#BFBFB7','light-success': '#15803D','light-on-success': '#FFFFFF',
+            'light-warning': '#B45309','light-on-warning': '#FFFFFF','light-error': '#BA1A1A','light-on-error': '#FFFFFF',
+            'dark-background': '#101114','dark-on-background': '#F2F2F2','dark-surface': '#191B20','dark-on-surface': '#F2F2F2',
+            'dark-surface-elevated': '#22252B','dark-on-surface-elevated': '#F2F2F2','dark-on-surface-muted': '#A0A4AB',
+            'dark-primary': '#FCEE0A','dark-on-primary': '#101114','dark-secondary': '#00D9E8','dark-on-secondary': '#101114',
+            'dark-outline': '#2C3038','dark-outline-strong': '#3F4550','dark-success': '#22C55E','dark-on-success': '#101114',
+            'dark-warning': '#F59E0B','dark-on-warning': '#101114','dark-error': '#FF5449','dark-on-error': '#101114',
+          },
+          borderRadius: { 'none':'0px','sm':'2px','DEFAULT':'4px','md':'6px','lg':'8px','full':'9999px' },
+          spacing: { 'gutter-xs':'4px','gutter-sm':'8px','gutter-md':'12px','gutter-lg':'16px','gutter-xl':'24px','section':'32px','page-margin':'24px' },
+          fontFamily: { 'display':['"Space Grotesk"','sans-serif'],'headline':['"Space Grotesk"','sans-serif'],'title':['"Inter"','sans-serif'],'body':['"Inter"','sans-serif'],'label':['"Inter"','sans-serif'],'mono':['"Space Mono"','monospace'] },
+          fontSize: {
+            'display-md':['28px',{lineHeight:'34px',letterSpacing:'-0.5px',fontWeight:'700'}],
+            'headline-lg':['22px',{lineHeight:'28px',letterSpacing:'-0.25px',fontWeight:'600'}],
+            'headline-sm':['16px',{lineHeight:'22px',letterSpacing:'0px',fontWeight:'600'}],
+            'title-md':['14px',{lineHeight:'20px',letterSpacing:'0px',fontWeight:'600'}],
+            'body-md':['13px',{lineHeight:'20px',letterSpacing:'0px',fontWeight:'400'}],
+            'body-sm':['12px',{lineHeight:'18px',letterSpacing:'0px',fontWeight:'400'}],
+            'label-lg':['13px',{lineHeight:'18px',letterSpacing:'0.2px',fontWeight:'600'}],
+            'label-sm':['12px',{lineHeight:'16px',letterSpacing:'0.4px',fontWeight:'600'}],
+            'mono-md':['12px',{lineHeight:'18px',letterSpacing:'0px',fontWeight:'400'}],
+            'mono-sm':['12px',{lineHeight:'16px',letterSpacing:'0px',fontWeight:'400'}],
+          }
+        }
+      }
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="icon" type="image/png" href="file:///D:/Coding/roman/assets/roman.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./favicon.js"></script>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
+  <div class="min-h-screen flex bg-light-background dark:bg-dark-background">
+    <aside class="w-56 shrink-0 min-h-screen border-r border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex flex-col justify-between sticky top-0 self-start">
+      <div>
+        <div class="h-14 px-gutter-lg flex items-center justify-between border-b border-light-outline dark:border-dark-outline">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="inline-flex items-center justify-center w-6 h-6 rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-display text-title-md" aria-hidden="true">R</span>
+            <span class="font-display text-headline-sm text-light-on-surface dark:text-dark-on-surface tracking-tight">ROMAN</span>
+          </div>
+          <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">GUI</span>
+        </div>
+        <nav id="nav" aria-label="Pipeline navigation" class="p-gutter-md flex flex-col gap-gutter-xs"></nav>
+      </div>
+      <div class="p-gutter-md border-t border-light-outline dark:border-dark-outline">
+        <p class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">data/state.json</p>
+        <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mt-gutter-xs">Ready verified by file size &gt; 0</p>
+      </div>
+    </aside>
+
+    <div class="flex-1 min-w-0 flex flex-col">
+      <header class="h-14 px-gutter-xl border-b border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex items-center justify-between gap-gutter-lg sticky top-0 z-20">
+        <div class="flex items-center gap-gutter-md min-w-0">
+          <h1 id="page-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Dashboard</h1>
+          <span id="job-badge" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-[2px] rounded-sm border border-light-success dark:border-dark-success text-light-success dark:text-dark-success font-label text-label-sm">
+            <span id="job-badge-icon" class="material-symbols-outlined text-[14px] leading-none" aria-hidden="true">check_circle</span>
+            <span id="job-badge-text">Idle</span>
+          </span>
+        </div>
+        <div class="flex items-center gap-gutter-md">
+          <span id="clock" class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hidden sm:inline"></span>
+          <div class="flex items-center rounded border border-light-outline dark:border-dark-outline bg-light-surface-elevated dark:bg-dark-surface-elevated p-[2px] gap-[2px]" role="group" aria-label="Theme mode">
+            <button id="theme-dark" type="button" class="theme-btn px-gutter-sm py-[4px] rounded-sm font-label text-label-sm">Dark</button>
+            <button id="theme-light" type="button" class="theme-btn px-gutter-sm py-[4px] rounded-sm font-label text-label-sm">Light</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="flex-1 p-gutter-xl min-w-0">
+        <div id="page-dashboard" class="page"></div>
+        <div id="page-fetch" class="page hidden"></div>
+        <div id="page-process" class="page hidden"></div>
+        <div id="page-hook" class="page hidden"></div>
+        <div id="page-upload" class="page hidden"></div>
+        <div id="page-logs" class="page hidden"></div>
+        <div id="page-settings" class="page hidden"></div>
+      </main>
+    </div>
+  </div>
+
+  <div id="toast-wrap" class="fixed bottom-4 right-4 flex flex-col gap-2 z-50 pointer-events-none"></div>
+  <script src="./app.js"></script>
+</body>
+</html>
