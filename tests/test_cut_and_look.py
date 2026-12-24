@@ -29,6 +29,22 @@ class LookTests(unittest.TestCase):
         self.assertEqual(look.resolve_background("", "center_crop"), "none")
         self.assertEqual(look.resolve_background(None), "blur")
 
+    def test_caption_is_held_into_the_pause_but_not_past_the_next_one(self):
+        bursts = [{"start": 1, "end": 1.3, "text": "Jesus."}, {"start": 5, "end": 5.2, "text": "Wait"}, {"start": 7, "end": 9, "text": "over there"}]
+        shown = look.readable_bursts(bursts, 10)
+        self.assertEqual([(b["start"], b["end"]) for b in shown], [(1.0, 2.2), (5.0, 6.2), (7.0, 9.35)])
+
+    def test_fast_captions_are_joined_without_losing_words(self):
+        bursts = [{"start": i * 0.4, "end": i * 0.4 + 0.41, "text": f"one two {i}"} for i in range(10)]
+        shown = look.readable_bursts(bursts, 5)
+        self.assertEqual(" ".join(b["text"] for b in shown), " ".join(b["text"] for b in bursts))
+        self.assertTrue(all(b["end"] - b["start"] >= 1 for b in shown))
+        self.assertTrue(all(a["end"] <= b["start"] for a, b in zip(shown, shown[1:])))
+        self.assertLessEqual(shown[-1]["end"], 5)
+
+    def test_no_captions_stays_empty(self):
+        self.assertEqual(look.readable_bursts([], 5), [])
+
     def test_read_cut_needs_video_and_data(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "a.mp4").write_bytes(b"x")

@@ -1190,7 +1190,7 @@ def render_clip(clip_id, entry, state, options):
     output_path = READY_DIR / f"{clip_id}.mp4"
     log(f"Rendering with {options['encoder']} (background: {options['background']})...")
     ok, error = look.render_look(
-        video_path, data["bursts"], output_path,
+        video_path, look.readable_bursts(data["bursts"], data.get("duration")), output_path,
         background=options["background"], margin_v=options["margin_v"], font_size=options["font_size"],
         orientation=options["orientation"], encoder=options["encoder"],
     )

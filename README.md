@@ -65,7 +65,7 @@ Runtime/local folders (created on use, ignored by git): `.venv/`, `data/`, `logs
 
 ## Design Notes
 
-- **Subtitle bursts** are 2–4 words, anchored to the first word's start, clamped before the next word, with no fade and no pre-roll.
+- **Subtitle bursts** are stored as 2–4 words with exact word timing. When shown (Preview and render), each caption still starts with the voice but is held long enough to read, and captions in fast speech are joined up to 42 characters (`readable_bursts` in `scripts/render_look.py`).
 - **Hook text** supports emoji via a UTF-8 file path (`--hook-file`) and a Notepad-safe entry dialog; emoji render with Segoe UI Emoji.
 - **GUI theme** is a lamp in the header: lit bulb = light mode, dim bulb = dark mode; preference saved as `gui_theme` in `config/config.json`.
 - **Idempotency**: clips with an existing non-zero `videos/ready/<clip_id>.mp4` are skipped; saved cuts in `videos/cut/` are reused instead of transcribing again; failed state entries do not block retries.

@@ -405,7 +405,7 @@ class Api:
             "target": clip["id"],
             "editable": clip["editable"],
             "video_url": f"{path.resolve().as_uri()}?v={path.stat().st_mtime_ns}",
-            "bursts": data["bursts"] if data else [],
+            "bursts": look.readable_bursts(data["bursts"], data.get("duration")) if data else [],
             "margin_v": look.clamp_margin(_load_int_config_value("subtitle_margin_v", look.CAPTION_MARGIN_V)),
             "margin_min": look.MARGIN_MIN,
             "margin_max": look.MARGIN_MAX,
@@ -438,7 +438,7 @@ class Api:
             video_path, _data_path = look.cut_paths(CUT_DIR, clip_id)
             output = READY_DIR / f"{clip_id}.mp4"
             ok, error = look.render_look(
-                video_path, data["bursts"], output,
+                video_path, look.readable_bursts(data["bursts"], data.get("duration")), output,
                 background=background, margin_v=margin, font_size=font_size, orientation=orientation,
                 encoder=_load_config_value("ffmpeg_encoder", "libx264", tuple(look.ENCODER_FLAGS)),
             )

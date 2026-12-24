@@ -14,6 +14,11 @@ CAPTION_MARGIN_V = 680
 MARGIN_MIN = 40
 MARGIN_MAX = TARGET_HEIGHT - 40
 RENDER_TIMEOUT = 900
+READ_MIN_SECONDS = 1.2
+READ_CHARS_PER_SECOND = 15.0
+READ_MAX_CHARS = 42
+READ_MAX_PAUSE = 0.8
+READ_TAIL = 0.35
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
 BACKGROUND_NONE = "none"
@@ -67,6 +72,67 @@ def sanitize_subtitle_text(text):
     value = re.sub(r"[^\S ]+", " ", value, flags=re.UNICODE)
     value = re.sub(r"\s+", " ", value).strip()
     return re.sub(r"[\x00-\x1f\x7f]", "", value)
+
+
+def reading_time(text):
+    return max(READ_MIN_SECONDS, len(text) / READ_CHARS_PER_SECOND)
+
+
+def readable_bursts(bursts, duration=None):
+    """Return captions that stay up long enough to read.
+
+    Captions still start with the voice. Each one is held into the pause after
+    it, and captions with no time to hold are joined with a neighbour.
+    """
+    cues = []
+    for burst in sorted(bursts, key=lambda b: float(b["start"])):
+        text = sanitize_subtitle_text(burst.get("text", ""))
+        if text and not is_noise(text):
+            cues.append({"start": float(burst["start"]), "end": float(burst["end"]), "text": text})
+    if not cues:
+        return []
+    limit = float(duration) if duration else cues[-1]["end"] + READ_MIN_SECONDS
+
+    def shortage(index):
+        stop = cues[index + 1]["start"] if index + 1 < len(cues) else limit
+        return reading_time(cues[index]["text"]) - (stop - cues[index]["start"])
+
+    def can_join(index):
+        if index < 0 or index + 1 >= len(cues):
+            return False
+        first, second = cues[index], cues[index + 1]
+        return (
+            second["start"] - first["end"] <= READ_MAX_PAUSE
+            and len(first["text"]) + 1 + len(second["text"]) <= READ_MAX_CHARS
+        )
+
+    blocked = set()
+    while True:
+        short = [(shortage(i), i) for i in range(len(cues)) if cues[i]["start"] not in blocked]
+        short = [item for item in short if item[0] > 0.01]
+        if not short:
+            break
+        _, index = max(short)
+        options = [i for i in (index - 1, index) if can_join(i)]
+        if not options:
+            blocked.add(cues[index]["start"])
+            continue
+        left = min(options, key=lambda i: (cues[i + 1]["start"] - cues[i]["end"], len(cues[i]["text"]) + len(cues[i + 1]["text"])))
+        first, second = cues[left], cues.pop(left + 1)
+        cues[left] = {
+            "start": first["start"],
+            "end": max(first["end"], second["end"]),
+            "text": f"{first['text']} {second['text']}",
+        }
+        blocked.clear()
+
+    result = []
+    for index, cue in enumerate(cues):
+        stop = cues[index + 1]["start"] if index + 1 < len(cues) else limit
+        end = min(stop, max(cue["end"] + READ_TAIL, cue["start"] + reading_time(cue["text"])))
+        if end > cue["start"]:
+            result.append({"start": round(cue["start"], 3), "end": round(end, 3), "text": cue["text"]})
+    return result
 
 
 def build_ass(bursts, font_size, margin_v, width, height):
