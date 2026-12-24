@@ -16,6 +16,7 @@ logs/
 
 # Private media (keep folder, ignore video files) - repo-wide for this clip pipeline
 videos/raw/
+videos/cut/
 videos/ready/
 videos/final/
 *.mp4
@@ -53,3 +54,6 @@ data/workflow_state.json
 !videos/raw/.gitkeep
 !videos/ready/.gitkeep
 !videos/final/.gitkeep
+
+# Bundled ffmpeg (over the GitHub 100 MB file limit)
+bin/*.exe

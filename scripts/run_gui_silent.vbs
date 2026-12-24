@@ -29,7 +29,7 @@ If fso.FileExists(iconIco) Then
   Else
     lnk.TargetPath = py
   End If
-  lnk.Arguments = """" & gui & """" 
+  lnk.Arguments = """" & gui & """"
   lnk.WorkingDirectory = root
   lnk.IconLocation = iconIco & ",0"
   lnk.Description = "Roman - Valorant Clip Pipeline"

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Roman desktop GUI (pywebview + local HTML/JS/Tailwind frontend)."""
 
+import base64
 import json
 import os
 import queue
@@ -11,6 +12,7 @@ import tempfile
 import threading
 import time
 import traceback
+from datetime import datetime, timezone
 from pathlib import Path
 
 if os.name == "nt":
@@ -21,9 +23,14 @@ if os.name == "nt":
         pass
 
 try:
-    from fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, load_state
+    from fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, find_state_key, load_state, save_state
 except Exception:
-    from scripts.fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, load_state
+    from scripts.fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, find_state_key, load_state, save_state
+
+try:
+    import render_look as look
+except Exception:
+    from scripts import render_look as look
 
 SCRIPTS_DIR = BASE_DIR / "scripts"
 CONFIG_FILE = BASE_DIR / "config" / "config.json"
@@ -32,14 +39,17 @@ PY = BASE_DIR / ".venv" / "Scripts" / "python.exe"
 PIPELINE_LOG = BASE_DIR / "logs" / "pipeline.log"
 APP_LOG_FILE = BASE_DIR / "logs" / "roman_app.log"
 FINAL_DIR = VIDEOS_DIR / "final"
+CUT_DIR = VIDEOS_DIR / "cut"
 WHISPER_CACHE = Path(r"D:\data\whisper")
 GUI_DIR = BASE_DIR / "gui"
-ICON_ICO = BASE_DIR / "assets" / "roman.ico"
-ICON_PNG = BASE_DIR / "assets" / "roman.png"
+ICON_ICO = (BASE_DIR / "assets" / "roman.ico").resolve()
+ICON_PNG = (BASE_DIR / "assets" / "roman.png").resolve()
+ICON_STAGE = Path(tempfile.gettempdir()) / "roman_app_icon.ico"
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
 ALLOWED_OPEN_KEYS = {
     "raw": RAW_DIR,
+    "cut": CUT_DIR,
     "ready": READY_DIR,
     "final": FINAL_DIR,
     "logs": BASE_DIR / "logs",
@@ -70,8 +80,9 @@ def _counts():
     pending = 0
     if RAW_DIR.exists():
         ready_names = {p.name for p in READY_DIR.glob("*.mp4")} if READY_DIR.exists() else set()
-        pending = len([p for p in RAW_DIR.glob("*.mp4") if p.name not in ready_names])
-    return {"raw": raw, "ready": ready, "final": final, "uploaded": uploaded, "pending": pending, "state_error": state_err}
+        cut_names = {p.name for p in _list_cuts()}
+        pending = len([p for p in RAW_DIR.glob("*.mp4") if p.name not in ready_names and p.name not in cut_names])
+    return {"raw": raw, "cut": len(_list_cuts()), "ready": ready, "final": final, "uploaded": uploaded, "pending": pending, "state_error": state_err}
 
 
 def _fmt_mtime(p: Path):
@@ -109,6 +120,10 @@ def _list_mp4(folder: Path):
     return sorted([p for p in folder.glob("*.mp4") if p.is_file()], key=lambda x: x.stat().st_mtime, reverse=True)
 
 
+def _list_cuts():
+    return [p for p in _list_mp4(CUT_DIR) if look.read_cut(CUT_DIR, p.stem) is not None]
+
+
 def _read_json_file(path: Path):
     if not path.exists():
         return {"exists": False, "data": None, "error": None}
@@ -118,18 +133,20 @@ def _read_json_file(path: Path):
         return {"exists": True, "data": None, "error": str(e)}
 
 
-def _load_theme_pref():
+def _load_config_value(key, default, allowed=None):
     try:
         if CONFIG_FILE.exists():
             data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-            t = str(data.get("ui_theme", "dark")).lower()
-            return t if t in ("dark", "light") else "dark"
+            if isinstance(data, dict):
+                value = str(data.get(key, default)).lower()
+                if allowed is None or value in allowed:
+                    return value
     except Exception:
         pass
-    return "dark"
+    return default
 
 
-def _save_theme_pref(theme):
+def _save_config_value(key, value):
     data = {}
     try:
         if CONFIG_FILE.exists():
@@ -138,10 +155,41 @@ def _save_theme_pref(theme):
                 data = loaded
     except Exception:
         data = {}
-    data["ui_theme"] = "light" if str(theme).lower() == "light" else "dark"
+    data[key] = value
     CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
     CONFIG_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return data["ui_theme"]
+    return data[key]
+
+
+def _load_int_config_value(key, default, minimum=0, maximum=None):
+    try:
+        if CONFIG_FILE.exists():
+            data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                value = int(data.get(key, default))
+                if value >= minimum and (maximum is None or value <= maximum):
+                    return value
+    except (OSError, TypeError, ValueError, json.JSONDecodeError):
+        pass
+    return default
+
+
+PREVIEW_FOLDERS = {"cut": CUT_DIR, "ready": READY_DIR, "final": FINAL_DIR}
+
+
+def _preview_clips():
+    clips = [{"id": f"cut/{p.name}", "name": p.name, "folder": "cut", "editable": True} for p in _list_cuts()]
+    for folder in ("ready", "final"):
+        clips += [{"id": f"{folder}/{p.name}", "name": p.name, "folder": folder, "editable": False} for p in _list_mp4(PREVIEW_FOLDERS[folder])]
+    return clips
+
+
+def _load_theme_pref():
+    return _load_config_value("ui_theme", "dark", ("dark", "light"))
+
+
+def _save_theme_pref(theme):
+    return _save_config_value("ui_theme", "light" if str(theme).lower() == "light" else "dark")
 
 
 class Api:
@@ -184,12 +232,15 @@ class Api:
     def get_bootstrap(self):
         return {
             "theme": _load_theme_pref(),
+            "language": _load_config_value("ui_language", "en", ("en", "id")),
+            "video_orientation": _load_config_value("video_orientation", "vertical", ("vertical", "horizontal")),
             "base_dir": str(BASE_DIR),
             "paths": {k: str(v) for k, v in ALLOWED_OPEN_KEYS.items()},
             "config_exists": CONFIG_FILE.exists(),
             "manual_urls_exists": MANUAL_URLS_FILE.exists(),
             "python_exists": PY.exists(),
             "ffmpeg_cache": str(WHISPER_CACHE),
+            "queued_preview_target": getattr(self, "_queued_preview_target", None),
             "nav": [
                 {"key": "dashboard", "label": "Dashboard"},
                 {"key": "fetch", "label": "Fetch"},
@@ -203,6 +254,31 @@ class Api:
 
     def set_theme(self, theme):
         return {"theme": _save_theme_pref(theme)}
+
+    def set_language(self, language):
+        value = str(language or "en").lower()
+        if value not in ("en", "id"):
+            return {"ok": False, "error": "Unsupported language."}
+        return {"ok": True, "language": _save_config_value("ui_language", value)}
+
+    def set_video_orientation(self, orientation):
+        value = str(orientation or "vertical").lower()
+        if value not in ("vertical", "horizontal"):
+            return {"ok": False, "error": "Unsupported video orientation."}
+        return {"ok": True, "video_orientation": _save_config_value("video_orientation", value)}
+
+    def set_cut_option(self, key, value):
+        rules = {
+            "cut_mode": ("none", "silence", "interesting"),
+            "interesting_method": ("analysis", "audio"),
+        }
+        if key not in rules:
+            return {"ok": False, "error": "Unsupported cut option."}
+        val = str(value or "").lower()
+        if val not in rules[key]:
+            return {"ok": False, "error": "Unsupported value."}
+        saved = _save_config_value(key, val)
+        return {"ok": True, key: saved}
 
     def get_dashboard(self):
         c = _counts()
@@ -235,6 +311,7 @@ class Api:
         return {
             "manual_urls": manual,
             "manual_urls_path": str(MANUAL_URLS_FILE),
+            "video_orientation": _load_config_value("video_orientation", "vertical", ("vertical", "horizontal")),
             "raw_files": raw,
             "job": self._snapshot_job(),
         }
@@ -253,16 +330,144 @@ class Api:
     def get_process_data(self):
         raw = _list_mp4(RAW_DIR)
         ready_names = {p.name for p in _list_mp4(READY_DIR)}
+        cut_names = {p.name for p in _list_cuts()}
         rows = []
         for p in raw:
             rows.append({
                 "name": p.name,
                 "size": _file_size(p),
                 "mtime": _fmt_mtime(p),
-                "status": "READY" if p.name in ready_names else "PENDING",
+                "status": "READY" if p.name in ready_names else "CUT" if p.name in cut_names else "PENDING",
             })
         c = _counts()
-        return {"rows": rows, "counts": c, "job": self._snapshot_job()}
+        return {
+            "rows": rows,
+            "counts": c,
+            "cut_mode": _load_config_value("cut_mode", "none", ("none", "silence", "interesting")),
+            "interesting_method": _load_config_value("interesting_method", "analysis", ("analysis", "audio")),
+            "job": self._snapshot_job(),
+        }
+
+    def open_preview_window(self, target_name=None):
+        import webview
+
+        selected = (target_name or "").strip() if isinstance(target_name, str) else ""
+        name = selected or next((c["id"] for c in _preview_clips()), None)
+        self._preview_target = name
+        preview_html = (GUI_DIR / "preview.html").resolve()
+        if not preview_html.exists():
+            return {"ok": False, "error": f"Preview window tidak ditemukan: {preview_html}"}
+        api = self
+        window = webview.create_window(
+            title="Roman - Preview",
+            url=preview_html.as_uri(),
+            js_api=api,
+            width=820,
+            height=960,
+            min_size=(640, 680),
+            background_color="#101114",
+            text_select=True,
+            on_top=False,
+        )
+        try:
+            window.evaluate_js(f"window.__romanPreviewTarget = {json.dumps(name)};")
+        except Exception:
+            pass
+        if len(webview.windows) > 1:
+            return {"ok": True, "target": name, "reused": True}
+        main_win = webview.windows[0] if webview.windows else None
+        if main_win is None:
+            return {"ok": False, "error": "Main window belum siap."}
+        main_win._roman_initial_target = name
+        try:
+            main_win.evaluate_js(
+                "window.__romanOpenPreview = window.__romanOpenPreview || function(){};"
+                f"window.__romanOpenPreview({json.dumps(name)});"
+            )
+            return {"ok": True, "target": name}
+        except Exception:
+            self._queued_preview_target = name
+            return {"ok": True, "target": name, "queued": True}
+
+    def get_preview_data(self, target_name=None):
+        clips = _preview_clips()
+        if not clips:
+            return {"ok": True, "clips": [], "target": None, "job": self._snapshot_job()}
+        wanted = str(target_name or "").strip() or getattr(self, "_preview_target", None)
+        clip = next((c for c in clips if c["id"] == wanted), clips[0])
+        path = PREVIEW_FOLDERS[clip["folder"]] / clip["name"]
+        data = look.read_cut(CUT_DIR, path.stem) if clip["editable"] else None
+        orientation = _load_config_value("video_orientation", "vertical", ("vertical", "horizontal"))
+        width, height = look.target_dimensions(orientation)
+        return {
+            "ok": True,
+            "clips": clips,
+            "target": clip["id"],
+            "editable": clip["editable"],
+            "video_url": f"{path.resolve().as_uri()}?v={path.stat().st_mtime_ns}",
+            "bursts": data["bursts"] if data else [],
+            "margin_v": look.clamp_margin(_load_int_config_value("subtitle_margin_v", look.CAPTION_MARGIN_V)),
+            "margin_min": look.MARGIN_MIN,
+            "margin_max": look.MARGIN_MAX,
+            "font_size": _load_int_config_value("subtitle_font_size", look.DEFAULT_FONT_SIZE, 8, 200),
+            "background": look.resolve_background(_load_config_value("background", ""), _load_config_value("layout", "")),
+            "width": width,
+            "height": height,
+            "job": self._snapshot_job(),
+        }
+
+    def apply_preview(self, target_name, margin_v=look.CAPTION_MARGIN_V, background="blur"):
+        folder, _, name = str(target_name or "").partition("/")
+        clip_id = Path(name).stem
+        data = look.read_cut(CUT_DIR, clip_id) if folder == "cut" and Path(name).name == name else None
+        if data is None:
+            return {"ok": False, "error": "No editable cut for this video. Run Process on it first."}
+        with self._lock:
+            if self.busy:
+                return {"ok": False, "error": "Masih ada proses yang berjalan."}
+            self.busy = True
+            self.job_name = f"Apply {name}"
+            self.job_lines = []
+            self.job_exit_code = None
+        code = 1
+        try:
+            margin = look.clamp_margin(margin_v)
+            background = look.resolve_background(background)
+            font_size = _load_int_config_value("subtitle_font_size", look.DEFAULT_FONT_SIZE, 8, 200)
+            orientation = _load_config_value("video_orientation", "vertical", ("vertical", "horizontal"))
+            video_path, _data_path = look.cut_paths(CUT_DIR, clip_id)
+            output = READY_DIR / f"{clip_id}.mp4"
+            ok, error = look.render_look(
+                video_path, data["bursts"], output,
+                background=background, margin_v=margin, font_size=font_size, orientation=orientation,
+                encoder=_load_config_value("ffmpeg_encoder", "libx264", tuple(look.ENCODER_FLAGS)),
+            )
+            if not ok:
+                return {"ok": False, "error": error}
+            _save_config_value("subtitle_margin_v", margin)
+            _save_config_value("background", background)
+            state = load_state()
+            processed = state.setdefault("processed", {})
+            entry = processed.setdefault(find_state_key(processed, clip_id) or clip_id, {})
+            now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            entry.update({
+                "ready_file": str(output.relative_to(BASE_DIR)).replace("\\", "/"),
+                "processed_at": now,
+                "preview_applied_at": now,
+                "subtitle_margin_v": margin,
+                "background": background,
+                "orientation": orientation,
+            })
+            save_state(state)
+            code = 0
+            return {"ok": True, "output": f"ready/{name}", "margin_v": margin, "background": background}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+        finally:
+            with self._lock:
+                self.busy = False
+                self.job_exit_code = code
+            self.log_q.put(("done", {"name": f"Apply {name}", "exit_code": code}))
 
     def get_hook_data(self):
         ready = _list_mp4(READY_DIR)
@@ -335,9 +540,12 @@ class Api:
                 else:
                     safe_cfg[k] = v
         return {
+            "language": _load_config_value("ui_language", "en", ("en", "id")),
+            "video_orientation": _load_config_value("video_orientation", "vertical", ("vertical", "horizontal")),
             "paths": {
                 "BASE_DIR": str(BASE_DIR),
                 "videos/raw": str(RAW_DIR),
+                "videos/cut": str(CUT_DIR),
                 "videos/ready": str(READY_DIR),
                 "videos/final": str(FINAL_DIR),
                 "logs/pipeline.log": str(PIPELINE_LOG),
@@ -505,11 +713,11 @@ class Api:
     def run_process(self, target_name=None):
         target = (target_name or "").strip()
         if not target or target == "all":
-            return self._start_job([str(SCRIPTS_DIR / "process.py")], "Process Pending")
+            return self._start_job([str(SCRIPTS_DIR / "process.py"), "--cut-only"], "Process Pending")
         candidate = RAW_DIR / target
         if not candidate.exists():
             return {"ok": False, "error": f"File raw tidak ditemukan: {target}"}
-        return self._start_job([str(SCRIPTS_DIR / "process.py"), "--file", str(candidate)], f"Process {target}")
+        return self._start_job([str(SCRIPTS_DIR / "process.py"), "--cut-only", "--file", str(candidate)], f"Process {target}")
 
     def run_hook(self, target_name, hook_text):
         target = (target_name or "").strip()
@@ -561,7 +769,7 @@ def main():
         print(f"GUI file tidak ditemukan: {index}")
         raise SystemExit(1)
 
-    webview.create_window(
+    main_window = webview.create_window(
         title="Roman - Clip Pipeline",
         url=index.resolve().as_uri(),
         js_api=api,
@@ -574,20 +782,32 @@ def main():
     )
     icon = _app_icon_path()
     ensure_favicon()
+
+    def _on_started():
+        _apply_winforms_icon()
+        queued = getattr(api, "_queued_preview_target", None) or getattr(main_window, "_roman_initial_target", None)
+        if queued:
+            api._queued_preview_target = None
+            try:
+                main_window.evaluate_js(
+                    "window.__romanBootPreview = " + json.dumps(queued) + ";"
+                )
+            except Exception:
+                pass
+
     threading.Thread(target=lambda: (time.sleep(1.5), _apply_winforms_icon()), daemon=True).start()
-    webview.start(func=_apply_winforms_icon, debug=False, icon=icon)
+    webview.start(func=_on_started, debug=False, icon=icon)
 
 
 def _app_icon_path():
-    fallback = Path(r"D:\data\Temp\opencode\roman_app_icon.ico")
+    if not ICON_ICO.exists():
+        return None
     try:
-        if ICON_ICO.exists():
-            fallback.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(ICON_ICO, fallback)
-            return str(ICON_ICO)
+        ICON_STAGE.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ICON_ICO, ICON_STAGE)
     except Exception:
         pass
-    return str(fallback) if fallback.exists() else None
+    return str(ICON_ICO)
 
 
 def ensure_favicon():

@@ -2,6 +2,8 @@
   const state = {
     page: 'dashboard',
     theme: 'dark',
+    language: 'en',
+    video_orientation: 'vertical',
     busy: false,
     job: { busy: false, job_name: null, exit_code: null, lines_tail: [] },
     boot: null,
@@ -16,15 +18,305 @@
     clockTimer: null,
   };
 
+  const i18n = {
+    en: {
+      'nav.dashboard': 'Dashboard',
+      'nav.fetch': 'Fetch',
+      'nav.process': 'Process',
+      'nav.preview': 'Preview',
+      'nav.hook': 'Hook',
+      'nav.upload': 'Upload',
+      'nav.logs': 'Logs & Status',
+      'nav.settings': 'Settings / Paths',
+      'common.idle': 'Idle',
+      'common.refresh': 'Refresh',
+      'common.open': 'Open',
+      'header.gui': 'EDITOR',
+      'header.sidebar_note': 'Ready verified by file size > 0',
+      'dashboard.title': 'Dashboard',
+      'dashboard.heading': 'Pipeline Dashboard',
+      'dashboard.subtitle': 'Local clip automation: fetch → process → preview → hook → (upload optional)',
+      'dashboard.raw': 'Raw Clips',
+      'dashboard.raw_note': 'Fetched videos in raw folder',
+      'dashboard.ready': 'Ready Clips',
+      'dashboard.ready_note': 'Processed & waiting for hook',
+      'dashboard.final': 'Final Clips',
+      'dashboard.final_note': 'Hooked & ready for review',
+      'dashboard.uploaded': 'Uploaded',
+      'dashboard.uploaded_note': 'Local upload records',
+      'dashboard.recent': 'Recent Activity',
+      'dashboard.recent_sub': 'Latest events from logs/pipeline.log.',
+      'dashboard.recent_empty': 'No activity yet.',
+      'dashboard.quick': 'Quick Actions',
+      'dashboard.quick_sub': 'Main pipeline actions.',
+      'dashboard.fetch_new': 'Fetch New Clips',
+      'dashboard.process_pending': 'Process Pending Raw',
+      'dashboard.open_ready': 'Open Ready Folder',
+      'dashboard.pending_raw': 'Pending raw (no ready yet)',
+      'dashboard.last_upload': 'Last upload',
+      'dashboard.upload_note': 'Upload is optional. 3-hour cooldown managed by upload.py.',
+      'dashboard.status': 'Pipeline Status',
+      'dashboard.status_sub': 'Stage status based on local files/state.',
+      'fetch.title': 'Fetch',
+      'fetch.heading': 'Fetch',
+      'fetch.subtitle': 'Download clips/VODs to videos/raw/. Manual source is most reliable (TwitchTracker may return 403).',
+      'fetch.open_raw': 'Open raw folder',
+      'fetch.manual': 'Manual Fetch',
+      'fetch.manual_sub': 'Paste one or more URLs (clip/VOD/YouTube), one per line. Saved to config/manual_urls.txt.',
+      'fetch.urls_label': 'Video URL / Links (one per line)',
+      'fetch.manual_note': 'Supports Twitch clips, Twitch VODs, and YouTube URLs. VODs are downloaded segment-only.',
+      'fetch.fetch_links': 'Fetch Links',
+      'fetch.save_urls': 'Save to manual_urls.txt',
+      'fetch.reload_urls': 'Reload file',
+      'fetch.actions': 'Actions',
+      'fetch.actions_sub': 'Automatic fetch/scan actions.',
+      'fetch.scan': 'Scan Channel (fetch.py)',
+      'fetch.find_moments': 'Find Moments (first URL)',
+      'fetch.open_config': 'Open config folder',
+      'fetch.note': 'Quick Note',
+      'fetch.note_1': 'TwitchTracker scraping may return HTTP 403; manual_urls.txt is the fallback.',
+      'fetch.note_2': 'Fetch saves to videos/raw/ and updates state.',
+      'fetch.note_3': 'Duplicate URLs/clips are skipped.',
+      'fetch.raw_clips': 'Raw Clips',
+      'fetch.empty': 'No files in videos/raw/.',
+      'fetch.file': 'File',
+      'fetch.size': 'Size',
+      'fetch.modified': 'Modified',
+      'fetch.status': 'Status',
+      'fetch.orientation': 'Video format',
+      'fetch.orientation_sub': 'Target render orientation used by Process.',
+      'fetch.vertical': 'Vertical (9:16, 1080x1920)',
+      'fetch.horizontal': 'Horizontal (16:9, 1920x1080)',
+      'process.title': 'Process',
+      'process.heading': 'Process',
+      'process.subtitle': 'Cuts the clip and transcribes speech. Subtitles and background are set on the Preview page.',
+      'process.status': 'Processing Status',
+      'process.status_sub': 'Raw, cut and ready overview.',
+      'process.actions': 'Actions',
+      'process.actions_sub': 'Cut raw clips and save them for Preview.',
+      'process.queue': 'Raw Queue',
+      'process.queue_sub': 'Pending = not cut yet. Cut = waiting in Preview. Ready = finished video in videos/ready/.',
+      'process.all': 'Process All Pending',
+      'process.selected': 'Process Selected',
+      'process.target': 'Target Raw File',
+      'process.all_option': 'All pending raw',
+      'process.cut_mode': 'Cut Mode',
+      'process.cut_mode_sub': 'Changed the mode? Pick the clip and use Process Selected to cut it again.',
+      'process.cut_none': 'Leave as is',
+      'process.cut_silence': 'Cut silent parts',
+      'process.cut_interesting': 'Cut to interesting part',
+      'process.interesting_method': 'Interesting Method',
+      'process.method_analysis': 'Analysis (chat / heatmap, audio fallback)',
+      'process.method_audio': 'Audio activity',
+      'preview.title': 'Preview',
+      'preview.open': 'Open Preview Window',
+      'preview.open_note': 'Play the video, set the subtitle position and background, then apply to create the ready video.',
+      'preview.window_ready': 'Preview window opened.',
+      'preview.no_video': 'No processed video available yet.',
+      'hook.title': 'Hook',
+      'hook.heading': 'Hook',
+      'hook.subtitle': 'Burn hook text onto ready videos and save to videos/final/.',
+      'hook.editor': 'Hook Editor',
+      'hook.editor_sub': 'Pick a ready video, enter hook text, then render.',
+      'hook.target': 'Target Ready Video',
+      'hook.text': 'Hook Text',
+      'hook.apply': 'Apply Hook / Render',
+      'hook.ready_videos': 'Ready Videos',
+      'hook.final_outputs': 'Final Outputs',
+      'upload.title': 'Upload',
+      'upload.heading': 'Upload (Optional)',
+      'upload.subtitle': 'Upload to YouTube. Safe default: optional, 3-hour cooldown managed by upload.py.',
+      'upload.control': 'Upload Control',
+      'upload.target': 'Target Video',
+      'upload.run': 'Upload Selected/Next',
+      'upload.status': 'Status',
+      'upload.targets': 'Final/Ready Targets',
+      'logs.title': 'Logs & Status',
+      'logs.heading': 'Logs & Status',
+      'logs.subtitle': 'Tail local pipeline log. Filter is display-only.',
+      'logs.pipeline': 'Pipeline Log',
+      'logs.filter_all': 'All',
+      'logs.filter_error': 'Error',
+      'logs.filter_warn': 'Warning',
+      'logs.filter_info': 'Info',
+      'settings.title': 'Settings / Paths',
+      'settings.heading': 'Settings / Paths',
+      'settings.subtitle': 'Local configuration and paths. Read-only (pipeline logic unchanged).',
+      'settings.preferences': 'Preferences',
+      'settings.language': 'Language',
+      'settings.language_sub': 'UI label language (applies immediately).',
+      'settings.paths': 'Paths',
+      'settings.env': 'Environment',
+      'settings.config_preview': 'Config Preview (secrets masked)',
+      'toast.api_missing': 'Python API is not ready.',
+      'toast.saved_urls': 'Saved ({count} URLs).',
+      'toast.loaded_urls': 'manual_urls.txt loaded.',
+      'toast.job_started': '{name} started.',
+      'toast.job_done': '{name} finished',
+      'toast.job_failed': '{name} failed (exit {code})',
+      'toast.busy': 'A process is still running.',
+      'toast.paste_url': 'Paste a URL first (first line is used).',
+      'toast.select_ready': 'Select a ready video first.',
+      'toast.empty_hook': 'Hook text is empty.',
+    },
+    id: {
+      'nav.dashboard': 'Dasbor',
+      'nav.fetch': 'Ambil',
+      'nav.process': 'Proses',
+      'nav.preview': 'Pratinjau',
+      'nav.hook': 'Hook',
+      'nav.upload': 'Unggah',
+      'nav.logs': 'Log & Status',
+      'nav.settings': 'Pengaturan / Path',
+      'common.idle': 'Siaga',
+      'common.refresh': 'Segarkan',
+      'common.open': 'Buka',
+      'header.gui': 'EDITOR',
+      'header.sidebar_note': 'Ready diverifikasi dari ukuran file > 0',
+      'dashboard.title': 'Dasbor',
+      'dashboard.heading': 'Dasbor Pipeline',
+      'dashboard.subtitle': 'Otomasi clip lokal: ambil → proses → pratinjau → hook → (unggah opsional)',
+      'dashboard.raw': 'Clip Mentah',
+      'dashboard.raw_note': 'Video hasil ambil di folder raw',
+      'dashboard.ready': 'Clip Siap',
+      'dashboard.ready_note': 'Sudah diproses & menunggu hook',
+      'dashboard.final': 'Clip Final',
+      'dashboard.final_note': 'Sudah di-hook & siap ditinjau',
+      'dashboard.uploaded': 'Terunggah',
+      'dashboard.uploaded_note': 'Catatan unggah lokal',
+      'dashboard.recent': 'Aktivitas Terbaru',
+      'dashboard.recent_sub': 'Event terbaru dari logs/pipeline.log.',
+      'dashboard.recent_empty': 'Belum ada aktivitas.',
+      'dashboard.quick': 'Aksi Cepat',
+      'dashboard.quick_sub': 'Aksi pipeline utama.',
+      'dashboard.fetch_new': 'Ambil Clip Baru',
+      'dashboard.process_pending': 'Proses Raw Pending',
+      'dashboard.open_ready': 'Buka Folder Ready',
+      'dashboard.pending_raw': 'Raw pending (belum ready)',
+      'dashboard.last_upload': 'Unggah terakhir',
+      'dashboard.upload_note': 'Unggah bersifat opsional. Cooldown 3 jam dikelola upload.py.',
+      'dashboard.status': 'Status Pipeline',
+      'dashboard.status_sub': 'Status tahap berdasarkan file/state lokal.',
+      'fetch.title': 'Ambil',
+      'fetch.heading': 'Ambil',
+      'fetch.subtitle': 'Unduh clip/VOD ke videos/raw/. Sumber manual paling aman (TwitchTracker bisa 403).',
+      'fetch.open_raw': 'Buka folder raw',
+      'fetch.manual': 'Ambil Manual',
+      'fetch.manual_sub': 'Tempel satu/lebih URL (clip/VOD/YouTube), satu per baris. Disimpan ke config/manual_urls.txt.',
+      'fetch.urls_label': 'URL Video / Tautan (satu per baris)',
+      'fetch.manual_note': 'Mendukung Twitch clip, Twitch VOD, dan YouTube URL. VOD diunduh per segmen.',
+      'fetch.fetch_links': 'Ambil Tautan',
+      'fetch.save_urls': 'Simpan ke manual_urls.txt',
+      'fetch.reload_urls': 'Muat ulang file',
+      'fetch.actions': 'Aksi',
+      'fetch.actions_sub': 'Aksi ambil/scan otomatis.',
+      'fetch.scan': 'Scan Channel (fetch.py)',
+      'fetch.find_moments': 'Cari Momen (URL pertama)',
+      'fetch.open_config': 'Buka folder config',
+      'fetch.note': 'Catatan',
+      'fetch.note_1': 'Scrape TwitchTracker bisa HTTP 403; fallback manual_urls.txt.',
+      'fetch.note_2': 'Fetch menyimpan ke videos/raw/ dan memperbarui state.',
+      'fetch.note_3': 'Duplikat URL/clip akan dilewati.',
+      'fetch.raw_clips': 'Clip Mentah',
+      'fetch.empty': 'Belum ada file di videos/raw/.',
+      'fetch.file': 'File',
+      'fetch.size': 'Ukuran',
+      'fetch.modified': 'Diubah',
+      'fetch.status': 'Status',
+      'fetch.orientation': 'Format video',
+      'fetch.orientation_sub': 'Orientasi render target yang dipakai Proses.',
+      'fetch.vertical': 'Vertikal (9:16, 1080x1920)',
+      'fetch.horizontal': 'Horizontal (16:9, 1920x1080)',
+      'process.title': 'Proses',
+      'process.heading': 'Proses',
+      'process.subtitle': 'Memotong clip dan mentranskrip ucapan. Subtitle dan latar belakang diatur di halaman Pratinjau.',
+      'process.status': 'Status Proses',
+      'process.status_sub': 'Ringkasan raw, hasil potong, dan ready.',
+      'process.actions': 'Aksi',
+      'process.actions_sub': 'Potong clip raw dan simpan untuk Pratinjau.',
+      'process.queue': 'Antrean Raw',
+      'process.queue_sub': 'Pending = belum dipotong. Cut = menunggu di Pratinjau. Ready = video jadi di videos/ready/.',
+      'process.all': 'Proses Semua Pending',
+      'process.selected': 'Proses Terpilih',
+      'process.target': 'Target File Raw',
+      'process.all_option': 'Semua raw pending',
+      'process.cut_mode': 'Mode Potong',
+      'process.cut_mode_sub': 'Mode diubah? Pilih clip lalu klik Proses Terpilih untuk memotong ulang.',
+      'process.cut_none': 'Biarkan apa adanya',
+      'process.cut_silence': 'Potong bagian sunyi',
+      'process.cut_interesting': 'Potong bagian menarik',
+      'process.interesting_method': 'Metode Bagian Menarik',
+      'process.method_analysis': 'Analisis (chat / heatmap, fallback audio)',
+      'process.method_audio': 'Aktivitas audio',
+      'preview.title': 'Pratinjau',
+      'preview.open': 'Buka Jendela Pratinjau',
+      'preview.open_note': 'Putar video, atur posisi subtitle dan latar belakang, lalu terapkan untuk membuat video ready.',
+      'preview.window_ready': 'Jendela pratinjau dibuka.',
+      'preview.no_video': 'Belum ada video yang diproses.',
+      'hook.title': 'Hook',
+      'hook.heading': 'Hook',
+      'hook.subtitle': 'Burn teks hook ke video ready dan simpan ke videos/final/.',
+      'hook.editor': 'Editor Hook',
+      'hook.editor_sub': 'Pilih video ready, tulis hook text, lalu render.',
+      'hook.target': 'Target Video Ready',
+      'hook.text': 'Teks Hook',
+      'hook.apply': 'Terapkan Hook / Render',
+      'hook.ready_videos': 'Video Ready',
+      'hook.final_outputs': 'Hasil Final',
+      'upload.title': 'Unggah',
+      'upload.heading': 'Unggah (Opsional)',
+      'upload.subtitle': 'Unggah ke YouTube. Default aman: opsional, cooldown 3 jam dikelola upload.py.',
+      'upload.control': 'Kontrol Unggah',
+      'upload.target': 'Target Video',
+      'upload.run': 'Unggah Terpilih/Berikutnya',
+      'upload.status': 'Status',
+      'upload.targets': 'Target Final/Ready',
+      'logs.title': 'Log & Status',
+      'logs.heading': 'Log & Status',
+      'logs.subtitle': 'Tampilkan log pipeline lokal. Filter hanya untuk tampilan.',
+      'logs.pipeline': 'Log Pipeline',
+      'logs.filter_all': 'Semua',
+      'logs.filter_error': 'Error',
+      'logs.filter_warn': 'Peringatan',
+      'logs.filter_info': 'Info',
+      'settings.title': 'Pengaturan / Path',
+      'settings.heading': 'Pengaturan / Path',
+      'settings.subtitle': 'Konfigurasi & path lokal. Read-only (logika pipeline tidak diubah).',
+      'settings.preferences': 'Preferensi',
+      'settings.language': 'Bahasa',
+      'settings.language_sub': 'Bahasa label UI (langsung diterapkan).',
+      'settings.paths': 'Path',
+      'settings.env': 'Lingkungan',
+      'settings.config_preview': 'Pratinjau Config (rahasia disamarkan)',
+      'toast.api_missing': 'Python API belum siap.',
+      'toast.saved_urls': 'Tersimpan ({count} URL).',
+      'toast.loaded_urls': 'manual_urls.txt dimuat.',
+      'toast.job_started': '{name} dimulai.',
+      'toast.job_done': '{name} selesai',
+      'toast.job_failed': '{name} gagal (exit {code})',
+      'toast.busy': 'Masih ada proses yang berjalan.',
+      'toast.paste_url': 'Tempel URL dulu (baris pertama dipakai).',
+      'toast.select_ready': 'Pilih video ready dulu.',
+      'toast.empty_hook': 'Hook text kosong.',
+    },
+  };
+
   const navItems = [
-    { key: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
-    { key: 'fetch', label: 'Fetch', icon: 'download' },
-    { key: 'process', label: 'Process', icon: 'subtitles' },
-    { key: 'hook', label: 'Hook', icon: 'title' },
-    { key: 'upload', label: 'Upload', icon: 'upload', badge: 'OPT' },
-    { key: 'logs', label: 'Logs & Status', icon: 'terminal', sep: true },
-    { key: 'settings', label: 'Settings / Paths', icon: 'folder_open' },
+    { key: 'dashboard', label: 'nav.dashboard', icon: 'dashboard' },
+    { key: 'fetch', label: 'nav.fetch', icon: 'download' },
+    { key: 'process', label: 'nav.process', icon: 'subtitles' },
+    { key: 'preview', label: 'nav.preview', icon: 'visibility' },
+    { key: 'hook', label: 'nav.hook', icon: 'title' },
+    { key: 'upload', label: 'nav.upload', icon: 'upload', badge: 'OPT' },
+    { key: 'logs', label: 'nav.logs', icon: 'terminal', sep: true },
+    { key: 'settings', label: 'nav.settings', icon: 'folder_open' },
   ];
+
+  const t = (key, vars = {}) => {
+    let s = (i18n[state.language] || i18n.en)[key] || i18n.en[key] || key;
+    for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
+    return s;
+  };
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -51,6 +343,26 @@
     });
   }
 
+  async function setLanguage(language) {
+    const value = language === 'id' ? 'id' : 'en';
+    state.language = value;
+    document.documentElement.lang = value;
+    document.querySelectorAll('.lang-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.id === `lang-${value}`);
+    });
+    renderNav();
+    setBusyUI(state.job);
+    $('page-title').textContent = t(navItems.find((n) => n.key === state.page)?.label || state.page);
+    $('sidebar-note').textContent = t('header.sidebar_note');
+    try {
+      const r = await apiCall('set_language', value);
+      if (r?.ok === false) toast(r.error || 'Failed to set language.', 'error');
+      await refreshCurrent();
+    } catch (e) {
+      toast(String(e.message || e), 'error');
+    }
+  }
+
   async function apiCall(name, ...args) {
     const api = window.pywebview?.api;
     if (!api || typeof api[name] !== 'function') throw new Error('Python API belum siap.');
@@ -70,6 +382,7 @@
     const s = String(status || '').toLowerCase();
     if (s === 'ready') return '<span class="status-chip chip-ready"><span class="material-symbols-outlined text-[14px]">check_circle</span>Ready</span>';
     if (s === 'pending') return '<span class="status-chip chip-pending"><span class="material-symbols-outlined text-[14px]">schedule</span>Pending</span>';
+    if (s === 'cut') return '<span class="status-chip chip-running"><span class="material-symbols-outlined text-[14px]">content_cut</span>Cut</span>';
     if (s === 'hooked') return '<span class="status-chip chip-hooked"><span class="material-symbols-outlined text-[14px]">done_all</span>Hooked</span>';
     if (s === 'failed' || s === 'error') return '<span class="status-chip chip-failed"><span class="material-symbols-outlined text-[14px]">error</span>Failed</span>';
     if (s === 'running') return '<span class="status-chip chip-running"><span class="material-symbols-outlined text-[14px]">sync</span>Running</span>';
@@ -86,12 +399,16 @@
       const cls = active
         ? `${base} border-light-secondary dark:border-dark-secondary bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface`
         : `${base} border-transparent text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface-elevated dark:hover:bg-dark-surface-elevated hover:text-light-on-surface dark:hover:text-dark-on-surface`;
+      const label = t(item.label);
       const badgeHtml = item.badge ? `<span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(item.badge)}</span>` : '';
-      const right = item.badge ? `<span class="flex items-center gap-gutter-md"><span class="material-symbols-outlined text-title-md ${active ? 'text-light-secondary dark:text-dark-secondary' : ''}" aria-hidden="true">${item.icon}</span><span>${esc(item.label)}</span></span>${badgeHtml}` : `<span class="material-symbols-outlined text-title-md ${active ? 'text-light-secondary dark:text-dark-secondary' : ''}" aria-hidden="true">${item.icon}</span><span>${esc(item.label)}</span>`;
+      const right = item.badge ? `<span class="flex items-center gap-gutter-md"><span class="material-symbols-outlined text-title-md ${active ? 'text-light-secondary dark:text-dark-secondary' : ''}" aria-hidden="true">${item.icon}</span><span>${esc(label)}</span></span>${badgeHtml}` : `<span class="material-symbols-outlined text-title-md ${active ? 'text-light-secondary dark:text-dark-secondary' : ''}" aria-hidden="true">${item.icon}</span><span>${esc(label)}</span>`;
       const inner = item.badge ? `<span class="flex items-center justify-between gap-gutter-sm w-full">${right}</span>` : right;
       return `${sep}<button type="button" data-nav="${item.key}" class="${cls}">${inner}</button>`;
     }).join('');
     nav.querySelectorAll('[data-nav]').forEach((btn) => btn.addEventListener('click', () => goPage(btn.dataset.nav)));
+    const guiTag = document.querySelector('header .font-mono');
+    if (guiTag) guiTag.textContent = t('header.gui');
+    $('sidebar-note').textContent = t('header.sidebar_note');
   }
 
   function setBusyUI(job) {
@@ -105,7 +422,7 @@
         ? 'border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary'
         : 'border-light-success dark:border-dark-success text-light-success dark:text-dark-success');
     icon.textContent = state.busy ? 'sync' : 'check_circle';
-    text.textContent = state.busy ? `Running: ${state.job.job_name || 'job'}` : 'Idle';
+    text.textContent = state.busy ? `Running: ${state.job.job_name || 'job'}` : t('common.idle');
     document.querySelectorAll('[data-busy-disable]').forEach((el) => { el.disabled = state.busy; });
   }
 
@@ -114,6 +431,7 @@
       if (state.page === 'dashboard') await loadDashboard();
       else if (state.page === 'fetch') await loadFetch();
       else if (state.page === 'process') await loadProcess();
+      else if (state.page === 'preview') await loadPreview();
       else if (state.page === 'hook') await loadHook();
       else if (state.page === 'upload') await loadUpload();
       else if (state.page === 'logs') await loadLogs();
@@ -131,7 +449,7 @@
     const page = $(`page-${key}`);
     if (page) page.classList.remove('hidden');
     const item = navItems.find((n) => n.key === key);
-    $('page-title').textContent = item ? item.label : key;
+    $('page-title').textContent = item ? t(item.label) : key;
     await refreshCurrent();
   }
 
@@ -169,41 +487,41 @@
     state.job = d.job || state.job;
     const c = d.counts || {};
     const recent = (d.recent || []).map((l) => `<div class="py-1 border-b border-light-outline/60 dark:border-dark-outline/60 last:border-b-0">${esc(l)}</div>`).join('')
-      || '<div class="small-note">Belum ada aktivitas.</div>';
+      || `<div class="small-note">${esc(t('dashboard.recent_empty'))}</div>`;
     $('page-dashboard').innerHTML = `
       <div class="flex items-end justify-between gap-4 mb-6">
         <div>
-          <p class="font-display text-display-md text-light-on-surface dark:text-dark-on-surface">Pipeline Dashboard</p>
-          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">Local clip automation: fetch → process → hook → (upload optional)</p>
+          <p class="font-display text-display-md text-light-on-surface dark:text-dark-on-surface">${esc(t('dashboard.heading'))}</p>
+          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(t('dashboard.subtitle'))}</p>
         </div>
-        <button class="btn-ghost" data-action="refresh-dashboard"><span class="material-symbols-outlined text-[16px]">refresh</span>Refresh</button>
+        <button class="btn-ghost" data-action="refresh-dashboard"><span class="material-symbols-outlined text-[16px]">refresh</span>${esc(t('common.refresh'))}</button>
       </div>
 
       <div class="grid grid-cols-4 gap-4 mb-4">
-        ${statCard('Raw Clips', c.raw ?? 0, 'Fetched videos in raw folder')}
-        ${statCard('Ready Clips', c.ready ?? 0, 'Processed & waiting for hook', 'text-light-secondary dark:text-dark-secondary')}
-        ${statCard('Final Clips', c.final ?? 0, 'Hooked & ready for review', 'text-light-primary dark:text-dark-primary')}
-        ${statCard('Uploaded', c.uploaded ?? 0, 'Local upload records')}
+        ${statCard(t('dashboard.raw'), c.raw ?? 0, t('dashboard.raw_note'))}
+        ${statCard(t('dashboard.ready'), c.ready ?? 0, t('dashboard.ready_note'), 'text-light-secondary dark:text-dark-secondary')}
+        ${statCard(t('dashboard.final'), c.final ?? 0, t('dashboard.final_note'), 'text-light-primary dark:text-dark-primary')}
+        ${statCard(t('dashboard.uploaded'), c.uploaded ?? 0, t('dashboard.uploaded_note'))}
       </div>
 
       <div class="grid grid-cols-12 gap-4">
         <div class="col-span-7">
-          ${panel('Recent Activity', 'Ringkasan event terbaru dari logs/pipeline.log.', `<div class="scroll-log max-h-[360px] overflow-auto">${recent}</div>`)}
+          ${panel(t('dashboard.recent'), t('dashboard.recent_sub'), `<div class="scroll-log max-h-[360px] overflow-auto">${recent}</div>`)}
         </div>
         <div class="col-span-5 flex flex-col gap-4">
-          ${panel('Quick Actions', 'Aksi pipeline utama.', `
+          ${panel(t('dashboard.quick'), t('dashboard.quick_sub'), `
             <div class="flex flex-col gap-2">
-              <button class="btn-primary justify-center" data-busy-disable data-action="run-fetch"><span class="material-symbols-outlined text-[18px]">download</span>Fetch New Clips</button>
-              <button class="btn-ghost justify-center" data-busy-disable data-action="run-process"><span class="material-symbols-outlined text-[18px]">subtitles</span>Process Pending Raw</button>
-              <button class="btn-ghost justify-center" data-action="open-ready"><span class="material-symbols-outlined text-[18px]">folder_open</span>Open Ready Folder</button>
+              <button class="btn-primary justify-center" data-busy-disable data-action="run-fetch"><span class="material-symbols-outlined text-[18px]">download</span>${esc(t('dashboard.fetch_new'))}</button>
+              <button class="btn-ghost justify-center" data-busy-disable data-action="run-process"><span class="material-symbols-outlined text-[18px]">subtitles</span>${esc(t('dashboard.process_pending'))}</button>
+              <button class="btn-ghost justify-center" data-action="open-ready"><span class="material-symbols-outlined text-[18px]">folder_open</span>${esc(t('dashboard.open_ready'))}</button>
             </div>
             <div class="mt-4 pt-4 border-t border-light-outline dark:border-dark-outline small-note">
-              <div>Pending raw (belum ada ready): <span class="font-semibold text-light-on-surface dark:text-dark-on-surface">${esc(c.pending ?? 0)}</span></div>
-              <div class="mt-1">Last upload: <span class="mono">${esc(fmtAgo(d.last_upload_at))}</span></div>
-              <div class="mt-1">Upload bersifat opsional. Cooldown 3 jam dikelola upload.py.</div>
+              <div>${esc(t('dashboard.pending_raw'))}: <span class="font-semibold text-light-on-surface dark:text-dark-on-surface">${esc(c.pending ?? 0)}</span></div>
+              <div class="mt-1">${esc(t('dashboard.last_upload'))}: <span class="mono">${esc(fmtAgo(d.last_upload_at))}</span></div>
+              <div class="mt-1">${esc(t('dashboard.upload_note'))}</div>
             </div>
           `)}
-          ${panel('Pipeline Status', 'Status tahap berdasarkan file/state lokal.', `
+          ${panel(t('dashboard.status'), t('dashboard.status_sub'), `
             <div class="flex items-center gap-2 flex-wrap">
               ${badge(c.raw > 0 ? 'ready' : 'pending')} <span class="small-note">Fetch</span>
               <span class="text-light-on-surface-muted dark:text-dark-on-surface-muted">→</span>
@@ -234,56 +552,64 @@
         <td class="px-3 py-2">${esc(r.size)}</td>
         <td class="px-3 py-2 muted-cell">${esc(r.mtime)}</td>
         <td class="px-3 py-2">${badge('ready')}</td>
-      </tr>`).join('') || `<tr><td colspan="4" class="empty">Belum ada file di videos/raw/.</td></tr>`;
+      </tr>`).join('')       || `<tr><td colspan="4" class="empty">${esc(t('fetch.empty'))}</td></tr>`;
+    const orientation = d.video_orientation || state.video_orientation || 'vertical';
 
     $('page-fetch').innerHTML = `
       <div class="flex items-end justify-between gap-4 mb-6">
         <div>
-          <p class="font-display text-display-md">Fetch</p>
-          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">Ambil clip/VOD ke <span class="mono">videos/raw/</span>. Sumber manual paling aman (TwitchTracker bisa 403).</p>
+          <p class="font-display text-display-md">${esc(t('fetch.heading'))}</p>
+          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(t('fetch.subtitle'))}</p>
         </div>
-        <button class="btn-ghost" data-action="open-raw"><span class="material-symbols-outlined text-[16px]">folder_open</span>Open raw folder</button>
+        <button class="btn-ghost" data-action="open-raw"><span class="material-symbols-outlined text-[16px]">folder_open</span>${esc(t('fetch.open_raw'))}</button>
       </div>
 
       <div class="grid grid-cols-12 gap-4">
-        <div class="col-span-7">
-          ${panel('Manual Fetch', 'Paste satu/lebih URL (clip/VOD/YouTube). Satu per baris. Tersimpan ke config/manual_urls.txt.', `
-            <label class="field-label" for="manual-urls">Video URL / Links (one per line)</label>
+        <div class="col-span-7 flex flex-col gap-4">
+          ${panel(t('fetch.orientation'), t('fetch.orientation_sub'), `
+            <label class="field-label" for="video-orientation">${esc(t('fetch.orientation'))}</label>
+            <select id="video-orientation" class="select">
+              <option value="vertical" ${orientation === 'vertical' ? 'selected' : ''}>${esc(t('fetch.vertical'))}</option>
+              <option value="horizontal" ${orientation === 'horizontal' ? 'selected' : ''}>${esc(t('fetch.horizontal'))}</option>
+            </select>
+          `)}
+          ${panel(t('fetch.manual'), t('fetch.manual_sub'), `
+            <label class="field-label" for="manual-urls">${esc(t('fetch.urls_label'))}</label>
             <textarea id="manual-urls" class="textarea mono" placeholder="https://www.twitch.tv/.../clip/...\nhttps://www.twitch.tv/videos/...">${esc(d.manual_urls || '')}</textarea>
-            <p class="small-note mt-2">Mendukung Twitch clip, Twitch VOD, dan YouTube URL. VOD diproses segment-only (tanpa download full) sesuai pipeline.</p>
+            <p class="small-note mt-2">${esc(t('fetch.manual_note'))}</p>
             <div class="flex flex-wrap gap-2 mt-4">
-              <button class="btn-primary" data-busy-disable data-action="fetch-links"><span class="material-symbols-outlined text-[18px]">download</span>Fetch Links</button>
-              <button class="btn-ghost" data-action="save-urls"><span class="material-symbols-outlined text-[16px]">save</span>Save to manual_urls.txt</button>
-              <button class="btn-ghost" data-action="reload-urls"><span class="material-symbols-outlined text-[16px]">refresh</span>Reload file</button>
+              <button class="btn-primary" data-busy-disable data-action="fetch-links"><span class="material-symbols-outlined text-[18px]">download</span>${esc(t('fetch.fetch_links'))}</button>
+              <button class="btn-ghost" data-action="save-urls"><span class="material-symbols-outlined text-[16px]">save</span>${esc(t('fetch.save_urls'))}</button>
+              <button class="btn-ghost" data-action="reload-urls"><span class="material-symbols-outlined text-[16px]">refresh</span>${esc(t('fetch.reload_urls'))}</button>
             </div>
           `)}
         </div>
         <div class="col-span-5 flex flex-col gap-4">
-          ${panel('Actions', 'Aksi fetch/scan otomatis.', `
+          ${panel(t('fetch.actions'), t('fetch.actions_sub'), `
             <div class="flex flex-col gap-2">
-              <button class="btn-ghost justify-center" data-busy-disable data-action="scan-channel"><span class="material-symbols-outlined text-[16px]">travel_explore</span>Scan Channel (fetch.py)</button>
-              <button class="btn-ghost justify-center" data-busy-disable data-action="find-moments"><span class="material-symbols-outlined text-[16px]">auto_awesome</span>Find Moments (first URL)</button>
-              <button class="btn-ghost justify-center" data-action="open-manual"><span class="material-symbols-outlined text-[16px]">description</span>Open config folder</button>
+              <button class="btn-ghost justify-center" data-busy-disable data-action="scan-channel"><span class="material-symbols-outlined text-[16px]">travel_explore</span>${esc(t('fetch.scan'))}</button>
+              <button class="btn-ghost justify-center" data-busy-disable data-action="find-moments"><span class="material-symbols-outlined text-[16px]">auto_awesome</span>${esc(t('fetch.find_moments'))}</button>
+              <button class="btn-ghost justify-center" data-action="open-manual"><span class="material-symbols-outlined text-[16px]">description</span>${esc(t('fetch.open_config'))}</button>
             </div>
           `)}
-          ${panel('Quick Note', null, `
+          ${panel(t('fetch.note'), null, `
             <ul class="text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted space-y-2 list-disc pl-5">
-              <li>Scrape TwitchTracker bisa HTTP 403; fallback manual_urls.txt.</li>
-              <li>Fetch menyimpan ke <span class="mono">videos/raw/</span> dan update state.</li>
-              <li>Duplikat URL/clip yang sudah ada akan dilewati.</li>
+              <li>${esc(t('fetch.note_1'))}</li>
+              <li>${esc(t('fetch.note_2'))}</li>
+              <li>${esc(t('fetch.note_3'))}</li>
             </ul>
           `)}
         </div>
         <div class="col-span-12">
-          ${panel('Raw Clips', `File di videos/raw/ (${(d.raw_files||[]).length})`, `
+          ${panel(t('fetch.raw_clips'), `videos/raw/ (${(d.raw_files||[]).length})`, `
             <div class="table-wrap max-h-[360px] overflow-auto border border-light-outline dark:border-dark-outline rounded">
               <table class="w-full text-left text-body-sm">
                 <thead class="sticky-th bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface-muted dark:text-dark-on-surface-muted">
                   <tr>
-                    <th class="px-3 py-2 font-semibold">File</th>
-                    <th class="px-3 py-2 font-semibold">Size</th>
-                    <th class="px-3 py-2 font-semibold">Modified</th>
-                    <th class="px-3 py-2 font-semibold">Status</th>
+                    <th class="px-3 py-2 font-semibold">${esc(t('fetch.file'))}</th>
+                    <th class="px-3 py-2 font-semibold">${esc(t('fetch.size'))}</th>
+                    <th class="px-3 py-2 font-semibold">${esc(t('fetch.modified'))}</th>
+                    <th class="px-3 py-2 font-semibold">${esc(t('fetch.status'))}</th>
                   </tr>
                 </thead>
                 <tbody class="bg-light-surface dark:bg-dark-surface">${rows}</tbody>
@@ -297,18 +623,28 @@
 
   function bindFetchActions() {
     const p = $('page-fetch');
+    p.querySelector('#video-orientation').addEventListener('change', async (e) => {
+      const value = e.target.value;
+      try {
+        const r = await apiCall('set_video_orientation', value);
+        if (r?.ok === false) throw new Error(r.error || 'Failed');
+        state.video_orientation = value;
+      } catch (err) {
+        toast(String(err.message || err), 'error');
+      }
+    });
     p.querySelector('[data-action="open-raw"]').addEventListener('click', () => openPath('raw'));
     p.querySelector('[data-action="open-manual"]').addEventListener('click', () => openPath('config'));
     p.querySelector('[data-action="save-urls"]').addEventListener('click', async () => {
       try {
         const r = await apiCall('save_manual_urls', $('manual-urls').value);
-        toast(`Tersimpan (${r.count} URL).`, 'success');
+        toast(t('toast.saved_urls', { count: r.count }), 'success');
       } catch (e) { toast(String(e.message || e), 'error'); }
     });
     p.querySelector('[data-action="reload-urls"]').addEventListener('click', async () => {
       try {
         const r = await apiCall('load_manual_urls');
-        if (r.ok) { $('manual-urls').value = r.text || ''; toast('manual_urls.txt dimuat.', 'success'); }
+        if (r.ok) { $('manual-urls').value = r.text || ''; toast(t('toast.loaded_urls'), 'success'); }
         else toast(r.error || 'Gagal memuat.', 'warn');
       } catch (e) { toast(String(e.message || e), 'error'); }
     });
@@ -319,7 +655,7 @@
     p.querySelector('[data-action="scan-channel"]').addEventListener('click', async () => { await runAction(() => apiCall('run_fetch')); });
     p.querySelector('[data-action="find-moments"]').addEventListener('click', async () => {
       const first = ($('manual-urls').value || '').split(/\r?\n/).map(s=>s.trim()).find(s=>s && !s.startsWith('#'));
-      if (!first) { toast('Tempel URL dulu (baris pertama dipakai).', 'warn'); return; }
+      if (!first) { toast(t('toast.paste_url'), 'warn'); return; }
       await runAction(() => apiCall('run_find_moments', first));
     });
   }
@@ -332,15 +668,15 @@
         <td class="px-3 py-2 mono text-[12px]">${esc(r.name)}</td>
         <td class="px-3 py-2">${esc(r.size)}</td>
         <td class="px-3 py-2 muted-cell">${esc(r.mtime)}</td>
-      </tr>`).join('') || `<tr><td colspan="4" class="empty">Tidak ada file di videos/raw/.</td></tr>`;
-    const options = ['<option value="all">Semua raw pending</option>']
+      </tr>`).join('') || `<tr><td colspan="4" class="empty">${esc(t('fetch.empty'))}</td></tr>`;
+    const options = [`<option value="all">${esc(t('process.all_option'))}</option>`]
       .concat((d.rows || []).map(r => `<option value="${esc(r.name)}">${esc(r.name)} (${esc(r.status)})</option>`)).join('');
     const c = d.counts || {};
     $('page-process').innerHTML = `
       <div class="flex items-end justify-between gap-4 mb-6">
         <div>
-          <p class="font-display text-display-md">Process</p>
-          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">Decode audio ffmpeg → transcribe/translate faster-whisper → render 1080x1920 + ASS burst subtitles.</p>
+          <p class="font-display text-display-md">${esc(t('process.heading'))}</p>
+          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(t('process.subtitle'))}</p>
         </div>
         <div class="flex gap-2">
           <button class="btn-ghost" data-action="open-raw"><span class="material-symbols-outlined text-[16px]">folder_open</span>Raw</button>
@@ -350,38 +686,57 @@
 
       <div class="grid grid-cols-12 gap-4">
         <div class="col-span-4">
-          ${panel('Processing Status', 'Raw/ready queue overview.', `
+          ${panel(t('process.status'), t('process.status_sub'), `
             <div class="space-y-2">
-              <div class="flex items-center justify-between"><span class="small-note">Pending (raw belum ready)</span><span class="font-semibold text-light-on-surface dark:text-dark-on-surface">${esc(c.pending ?? 0)}</span></div>
+              <div class="flex items-center justify-between"><span class="small-note">${esc(t('dashboard.pending_raw'))}</span><span class="font-semibold text-light-on-surface dark:text-dark-on-surface">${esc(c.pending ?? 0)}</span></div>
+              <div class="flex items-center justify-between"><span class="small-note">Cut</span><span class="font-semibold">${esc(c.cut ?? 0)}</span></div>
               <div class="flex items-center justify-between"><span class="small-note">Ready</span><span class="font-semibold text-light-secondary dark:text-dark-secondary">${esc(c.ready ?? 0)}</span></div>
               <div class="flex items-center justify-between"><span class="small-note">Raw total</span><span class="font-semibold">${esc(c.raw ?? 0)}</span></div>
             </div>
-            <p class="small-note mt-4">Idempotent: clip dianggap siap hanya jika <span class="mono">videos/ready/&lt;id&gt;.mp4</span> ada & size &gt; 0.</p>
+            <p class="small-note mt-4">${esc(t('header.sidebar_note'))}</p>
           `)}
         </div>
         <div class="col-span-8">
-          ${panel('Actions', 'Proses clip raw menjadi video vertikal siap hook.', `
+          ${panel(t('process.actions'), t('process.actions_sub'), `
             <div class="flex flex-col gap-3">
               <div class="flex gap-2">
-                <button class="btn-primary" data-busy-disable data-action="process-all"><span class="material-symbols-outlined text-[18px]">subtitles</span>Process All Pending</button>
-                <button class="btn-ghost" data-action="refresh-process"><span class="material-symbols-outlined text-[16px]">refresh</span>Refresh</button>
+                <button class="btn-primary" data-busy-disable data-action="process-all"><span class="material-symbols-outlined text-[18px]">subtitles</span>${esc(t('process.all'))}</button>
+                <button class="btn-ghost" data-action="refresh-process"><span class="material-symbols-outlined text-[16px]">refresh</span>${esc(t('common.refresh'))}</button>
               </div>
               <div>
-                <label class="field-label" for="process-target">Target Raw File</label>
+                <label class="field-label" for="process-target">${esc(t('process.target'))}</label>
                 <div class="flex gap-2">
                   <select id="process-target" class="select mono">${options}</select>
-                  <button class="btn-ghost" data-busy-disable data-action="process-selected"><span class="material-symbols-outlined text-[16px]">play_arrow</span>Process Selected</button>
+                  <button class="btn-ghost" data-busy-disable data-action="process-selected"><span class="material-symbols-outlined text-[16px]">play_arrow</span>${esc(t('process.selected'))}</button>
                 </div>
               </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="field-label" for="process-cut-mode">${esc(t('process.cut_mode'))}</label>
+                  <select id="process-cut-mode" class="select">
+                    <option value="none" ${(d.cut_mode || 'none') === 'none' ? 'selected' : ''}>${esc(t('process.cut_none'))}</option>
+                    <option value="silence" ${d.cut_mode === 'silence' ? 'selected' : ''}>${esc(t('process.cut_silence'))}</option>
+                    <option value="interesting" ${d.cut_mode === 'interesting' ? 'selected' : ''}>${esc(t('process.cut_interesting'))}</option>
+                  </select>
+                </div>
+              </div>
+              <div id="interesting-method-row" class="${d.cut_mode === 'interesting' ? '' : 'hidden'}">
+                <label class="field-label" for="process-interesting-method">${esc(t('process.interesting_method'))}</label>
+                <select id="process-interesting-method" class="select">
+                  <option value="analysis" ${(d.interesting_method || 'analysis') === 'analysis' ? 'selected' : ''}>${esc(t('process.method_analysis'))}</option>
+                  <option value="audio" ${d.interesting_method === 'audio' ? 'selected' : ''}>${esc(t('process.method_audio'))}</option>
+                </select>
+              </div>
+              <p class="small-note">${esc(t('process.cut_mode_sub'))}</p>
             </div>
           `)}
         </div>
         <div class="col-span-12">
-          ${panel('Raw Queue', 'Status dibandingkan dengan file di videos/ready/.', `
+          ${panel(t('process.queue'), t('process.queue_sub'), `
             <div class="table-wrap max-h-[420px] overflow-auto border border-light-outline dark:border-dark-outline rounded">
               <table class="w-full text-left text-body-sm">
                 <thead class="sticky-th bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                  <tr><th class="px-3 py-2">Status</th><th class="px-3 py-2">File</th><th class="px-3 py-2">Size</th><th class="px-3 py-2">Modified</th></tr>
+                  <tr><th class="px-3 py-2">${esc(t('fetch.status'))}</th><th class="px-3 py-2">${esc(t('fetch.file'))}</th><th class="px-3 py-2">${esc(t('fetch.size'))}</th><th class="px-3 py-2">${esc(t('fetch.modified'))}</th></tr>
                 </thead>
                 <tbody class="bg-light-surface dark:bg-dark-surface">${rows}</tbody>
               </table>
@@ -402,7 +757,67 @@
       const v = $('process-target').value;
       await runAction(() => apiCall('run_process', v || 'all'));
     });
+    p.querySelector('#process-cut-mode').addEventListener('change', async (e) => {
+      const value = e.target.value;
+      try {
+        const r = await apiCall('set_cut_option', 'cut_mode', value);
+        if (r?.ok === false) throw new Error(r.error || 'Failed');
+        $('interesting-method-row').classList.toggle('hidden', value !== 'interesting');
+      } catch (err) { toast(String(err.message || err), 'error'); }
+    });
+    p.querySelector('#process-interesting-method').addEventListener('change', async (e) => {
+      try {
+        const r = await apiCall('set_cut_option', 'interesting_method', e.target.value);
+        if (r?.ok === false) throw new Error(r.error || 'Failed');
+      } catch (err) { toast(String(err.message || err), 'error'); }
+    });
   }
+  async function loadPreview() {
+    let d;
+    try {
+      d = await apiCall('get_preview_data');
+    } catch (e) {
+      $('page-preview').innerHTML = panel(t('preview.title'), null, `<p class="text-light-error dark:text-dark-error">${esc(String(e.message || e))}</p>`);
+      return;
+    }
+    state.preview = d; state.job = d.job || state.job;
+    const clips = d.clips || [];
+    const options = clips.map(c => `<option value="${esc(c.id)}" ${c.id === d.target ? 'selected' : ''}>${esc(c.id)}</option>`).join('')
+      || '<option value="">(no videos)</option>';
+    $('page-preview').innerHTML = `
+      <div class="flex items-end justify-between gap-4 mb-6">
+        <div>
+          <p class="font-display text-display-md">${esc(t('preview.title'))}</p>
+          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(t('preview.open_note'))}</p>
+        </div>
+      </div>
+      <div class="grid grid-cols-12 gap-4">
+        <div class="col-span-6">
+          ${panel(t('preview.title'), t('preview.open_note'), `
+            <div class="space-y-4">
+              <div>
+                <label class="field-label" for="preview-target">${esc(t('hook.target'))}</label>
+                <select id="preview-target" class="select mono">${options}</select>
+              </div>
+              <button class="btn-primary justify-center" data-action="open-preview-window" ${clips.length ? '' : 'disabled'}>
+                <span class="material-symbols-outlined text-[18px]">visibility</span>${esc(t('preview.open'))}
+              </button>
+              <p class="small-note">${esc(t('preview.open_note'))}</p>
+            </div>
+          `)}
+        </div>
+      </div>`;
+    $('page-preview').querySelector('[data-action="open-preview-window"]').addEventListener('click', async () => {
+      const name = $('preview-target').value;
+      if (!name) { toast(t('preview.no_video'), 'warn'); return; }
+      try {
+        const r = await apiCall('open_preview_window', name);
+        if (r?.ok === false) toast(r.error || 'Preview failed', 'error');
+        else toast(t('preview.window_ready'), 'success');
+      } catch (e) { toast(String(e.message || e), 'error'); }
+    });
+  }
+
   async function loadHook() {
     const d = await apiCall('get_hook_data');
     state.hook = d; state.job = d.job || state.job;
@@ -427,8 +842,8 @@
     $('page-hook').innerHTML = `
       <div class="flex items-end justify-between gap-4 mb-6">
         <div>
-          <p class="font-display text-display-md">Hook</p>
-          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">Burn teks hook ke video ready dan simpan ke <span class="mono">videos/final/</span>.</p>
+          <p class="font-display text-display-md">${esc(t('hook.heading'))}</p>
+          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(t('hook.subtitle'))}</p>
         </div>
         <div class="flex gap-2">
           <button class="btn-ghost" data-action="open-ready"><span class="material-symbols-outlined text-[16px]">folder_open</span>Ready</button>
@@ -438,33 +853,33 @@
 
       <div class="grid grid-cols-12 gap-4">
         <div class="col-span-7">
-          ${panel('Hook Editor', 'Pilih video ready, tulis hook text, lalu render.', `
+          ${panel(t('hook.editor'), t('hook.editor_sub'), `
             <div class="space-y-4">
               <div>
-                <label class="field-label" for="hook-target">Target Ready Video</label>
+                <label class="field-label" for="hook-target">${esc(t('hook.target'))}</label>
                 <div class="flex gap-2">
                   <select id="hook-target" class="select mono">${options}</select>
-                  <button class="btn-ghost" data-action="refresh-hook"><span class="material-symbols-outlined text-[16px]">refresh</span>Refresh</button>
+                  <button class="btn-ghost" data-action="refresh-hook"><span class="material-symbols-outlined text-[16px]">refresh</span>${esc(t('common.refresh'))}</button>
                 </div>
               </div>
               <div>
-                <label class="field-label" for="hook-text">Hook Text</label>
+                <label class="field-label" for="hook-text">${esc(t('hook.text'))}</label>
                 <textarea id="hook-text" class="textarea" placeholder="Tulis hook singkat..."></textarea>
                 <p class="small-note mt-2">Tip: singkat, kontras, aman di area atas. Emoji didukung (render PNG overlay).</p>
               </div>
               <div class="flex gap-2">
-                <button class="btn-primary" data-busy-disable data-action="apply-hook"><span class="material-symbols-outlined text-[18px]">title</span>Apply Hook / Render</button>
-                <button class="btn-ghost" data-action="open-final2"><span class="material-symbols-outlined text-[16px]">folder_open</span>Open final folder</button>
+                <button class="btn-primary" data-busy-disable data-action="apply-hook"><span class="material-symbols-outlined text-[18px]">title</span>${esc(t('hook.apply'))}</button>
+                <button class="btn-ghost" data-action="open-final2"><span class="material-symbols-outlined text-[16px]">folder_open</span>${esc(t('common.open'))} final</button>
               </div>
             </div>
           `)}
         </div>
         <div class="col-span-5">
-          ${panel('Ready Videos', 'Status hook berdasarkan keberadaan file di videos/final/.', `
+          ${panel(t('hook.ready_videos'), 'videos/final/', `
             <div class="table-wrap max-h-[420px] overflow-auto border border-light-outline dark:border-dark-outline rounded">
               <table class="w-full text-left text-body-sm">
                 <thead class="sticky-th bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                  <tr><th class="px-3 py-2">Status</th><th class="px-3 py-2">File</th><th class="px-3 py-2">Size</th><th class="px-3 py-2">Modified</th></tr>
+                  <tr><th class="px-3 py-2">${esc(t('fetch.status'))}</th><th class="px-3 py-2">${esc(t('fetch.file'))}</th><th class="px-3 py-2">${esc(t('fetch.size'))}</th><th class="px-3 py-2">${esc(t('fetch.modified'))}</th></tr>
                 </thead>
                 <tbody class="bg-light-surface dark:bg-dark-surface">${readyRows}</tbody>
               </table>
@@ -472,7 +887,7 @@
           `)}
         </div>
         <div class="col-span-12">
-          ${panel('Final Outputs', 'Hasil hook di videos/final/.', `
+          ${panel(t('hook.final_outputs'), 'videos/final/', `
             <div class="table-wrap max-h-[260px] overflow-auto border border-light-outline dark:border-dark-outline rounded">
               <table class="w-full text-left text-body-sm">
                 <thead class="sticky-th bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface-muted dark:text-dark-on-surface-muted">
@@ -498,8 +913,8 @@
     p.querySelector('[data-action="apply-hook"]').addEventListener('click', async () => {
       const target = $('hook-target').value;
       const text = $('hook-text').value;
-      if (!target) { toast('Pilih video ready dulu.', 'warn'); return; }
-      if (!text.trim()) { toast('Hook text kosong.', 'warn'); return; }
+      if (!target) { toast(t('toast.select_ready'), 'warn'); return; }
+      if (!text.trim()) { toast(t('toast.empty_hook'), 'warn'); return; }
       await runAction(() => apiCall('run_hook', target, text));
       await loadHook();
     });
@@ -525,8 +940,8 @@
     $('page-upload').innerHTML = `
       <div class="flex items-end justify-between gap-4 mb-6">
         <div>
-          <p class="font-display text-display-md">Upload (Optional)</p>
-          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">Upload ke YouTube. Default aman: opsional, cooldown 3 jam dikelola upload.py.</p>
+          <p class="font-display text-display-md">${esc(t('upload.heading'))}</p>
+          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(t('upload.subtitle'))}</p>
         </div>
         <div class="flex gap-2">
           <button class="btn-ghost" data-action="open-final"><span class="material-symbols-outlined text-[16px]">folder_open</span>Final</button>
@@ -536,13 +951,13 @@
 
       <div class="grid grid-cols-12 gap-4">
         <div class="col-span-7">
-          ${panel('Upload Control', 'Pilih target final/ready lalu upload. Metadata/title detail ada di flow CLI upload.py bila dibutuhkan.', `
+          ${panel(t('upload.control'), t('upload.subtitle'), `
             <div class="space-y-4">
               <div class="rounded border border-light-warning/40 dark:border-dark-warning/40 bg-light-warning/5 dark:bg-dark-warning/5 px-3 py-2 text-body-sm text-light-warning dark:text-dark-warning">
                 <span class="font-semibold">Optional.</span> 3-hour cooldown antar upload (kecuali override).
               </div>
               <div>
-                <label class="field-label" for="upload-target">Target Video</label>
+                <label class="field-label" for="upload-target">${esc(t('upload.target'))}</label>
                 <select id="upload-target" class="select mono">${options}</select>
               </div>
               <label class="inline-flex items-center gap-2 text-body-sm text-light-on-surface dark:text-dark-on-surface">
@@ -550,15 +965,15 @@
                 Override cooldown (<span class="mono">--no-cooldown</span>)
               </label>
               <div class="flex gap-2">
-                <button class="btn-primary" data-busy-disable data-action="run-upload"><span class="material-symbols-outlined text-[18px]">upload</span>Upload Selected/Next</button>
-                <button class="btn-ghost" data-action="refresh-upload"><span class="material-symbols-outlined text-[16px]">refresh</span>Refresh</button>
+                <button class="btn-primary" data-busy-disable data-action="run-upload"><span class="material-symbols-outlined text-[18px]">upload</span>${esc(t('upload.run'))}</button>
+                <button class="btn-ghost" data-action="refresh-upload"><span class="material-symbols-outlined text-[16px]">refresh</span>${esc(t('common.refresh'))}</button>
               </div>
               <p class="small-note">Butuh OAuth YouTube di <span class="mono">config/</span> (client_secret/token). Jangan commit rahasia. Riwayat "uploaded" di sini berdasarkan state lokal.</p>
             </div>
           `)}
         </div>
         <div class="col-span-5">
-          ${panel('Status', 'Ringkasan upload lokal.', `
+          ${panel(t('upload.status'), t('dashboard.uploaded_note'), `
             <div class="space-y-2 text-body-sm">
               <div class="flex justify-between"><span class="small-note">Final clips</span><span class="font-semibold">${esc((d.counts||{}).final ?? 0)}</span></div>
               <div class="flex justify-between"><span class="small-note">Ready clips</span><span class="font-semibold">${esc((d.counts||{}).ready ?? 0)}</span></div>
@@ -568,11 +983,11 @@
           `)}
         </div>
         <div class="col-span-12">
-          ${panel('Final/Ready Targets', 'File yang bisa dipilih untuk upload.', `
+          ${panel(t('upload.targets'), t('upload.subtitle'), `
             <div class="table-wrap max-h-[340px] overflow-auto border border-light-outline dark:border-dark-outline rounded">
               <table class="w-full text-left text-body-sm">
                 <thead class="sticky-th bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                  <tr><th class="px-3 py-2">Status</th><th class="px-3 py-2">Target</th><th class="px-3 py-2">Size</th><th class="px-3 py-2">Modified</th><th class="px-3 py-2">Uploaded At</th></tr>
+                  <tr><th class="px-3 py-2">${esc(t('fetch.status'))}</th><th class="px-3 py-2">${esc(t('upload.target'))}</th><th class="px-3 py-2">${esc(t('fetch.size'))}</th><th class="px-3 py-2">${esc(t('fetch.modified'))}</th><th class="px-3 py-2">${esc(t('dashboard.last_upload'))}</th></tr>
                 </thead>
                 <tbody class="bg-light-surface dark:bg-dark-surface">${rows}</tbody>
               </table>
@@ -602,24 +1017,24 @@
     $('page-logs').innerHTML = `
       <div class="flex items-end justify-between gap-4 mb-6">
         <div>
-          <p class="font-display text-display-md">Logs & Status</p>
-          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">Tail log pipeline lokal. Filter hanya tampilan (tidak mengubah file log).</p>
+          <p class="font-display text-display-md">${esc(t('logs.heading'))}</p>
+          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(t('logs.subtitle'))}</p>
         </div>
         <div class="flex gap-2">
-          <button class="btn-ghost" data-action="refresh-logs"><span class="material-symbols-outlined text-[16px]">refresh</span>Refresh</button>
-          <button class="btn-ghost" data-action="open-log"><span class="material-symbols-outlined text-[16px]">description</span>Open log file</button>
-          <button class="btn-ghost" data-action="open-logs-folder"><span class="material-symbols-outlined text-[16px]">folder_open</span>Logs folder</button>
+          <button class="btn-ghost" data-action="refresh-logs"><span class="material-symbols-outlined text-[16px]">refresh</span>${esc(t('common.refresh'))}</button>
+          <button class="btn-ghost" data-action="open-log"><span class="material-symbols-outlined text-[16px]">description</span>${esc(t('common.open'))} log</button>
+          <button class="btn-ghost" data-action="open-logs-folder"><span class="material-symbols-outlined text-[16px]">folder_open</span>Logs</button>
         </div>
       </div>
       <div class="grid grid-cols-12 gap-4">
         <div class="col-span-12">
-          ${panel('Pipeline Log', `<span class="mono">${esc(d.log_path || '')}</span>`, `
+          ${panel(t('logs.pipeline'), `<span class="mono">${esc(d.log_path || '')}</span>`, `
             <div class="flex flex-wrap items-center gap-2 mb-3">
               <span class="small-note mr-2">Filter:</span>
-              <button class="btn-ghost" data-log-filter="all">All</button>
-              <button class="btn-ghost" data-log-filter="error">Error</button>
-              <button class="btn-ghost" data-log-filter="warn">Warning</button>
-              <button class="btn-ghost" data-log-filter="info">Info</button>
+              <button class="btn-ghost" data-log-filter="all">${esc(t('logs.filter_all'))}</button>
+              <button class="btn-ghost" data-log-filter="error">${esc(t('logs.filter_error'))}</button>
+              <button class="btn-ghost" data-log-filter="warn">${esc(t('logs.filter_warn'))}</button>
+              <button class="btn-ghost" data-log-filter="info">${esc(t('logs.filter_info'))}</button>
               <span id="log-count" class="small-note ml-auto"></span>
             </div>
             <div id="log-view" class="scroll-log max-h-[560px] overflow-auto rounded border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background p-3"></div>
@@ -681,15 +1096,22 @@
     $('page-settings').innerHTML = `
       <div class="flex items-end justify-between gap-4 mb-6">
         <div>
-          <p class="font-display text-display-md">Settings / Paths</p>
-          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">Ringkasan konfigurasi & path lokal. Read-only (tanpa ubah logika pipeline).</p>
+          <p class="font-display text-display-md">${esc(t('settings.heading'))}</p>
+          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(t('settings.subtitle'))}</p>
         </div>
-        <button class="btn-ghost" data-action="refresh-settings"><span class="material-symbols-outlined text-[16px]">refresh</span>Refresh</button>
+        <button class="btn-ghost" data-action="refresh-settings"><span class="material-symbols-outlined text-[16px]">refresh</span>${esc(t('common.refresh'))}</button>
       </div>
 
       <div class="grid grid-cols-12 gap-4">
-        <div class="col-span-7">
-          ${panel('Paths', 'Lokasi file/folder penting.', `
+        <div class="col-span-7 flex flex-col gap-4">
+          ${panel(t('settings.preferences'), t('settings.language_sub'), `
+            <label class="field-label" for="settings-language">${esc(t('settings.language'))}</label>
+            <select id="settings-language" class="select">
+              <option value="en" ${state.language === 'en' ? 'selected' : ''}>English</option>
+              <option value="id" ${state.language === 'id' ? 'selected' : ''}>Bahasa Indonesia</option>
+            </select>
+          `)}
+          ${panel(t('settings.paths'), t('settings.subtitle'), `
             <div class="table-wrap overflow-auto border border-light-outline dark:border-dark-outline rounded">
               <table class="w-full text-left text-body-sm">
                 <thead class="sticky-th bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface-muted dark:text-dark-on-surface-muted">
@@ -701,7 +1123,7 @@
           `)}
         </div>
         <div class="col-span-5 flex flex-col gap-4">
-          ${panel('Environment', 'Status runtime lokal.', `
+          ${panel(t('settings.env'), t('settings.subtitle'), `
             <div class="space-y-2 text-body-sm">
               <div class="flex justify-between gap-4"><span class="small-note">Python venv</span><span class="font-semibold ${d.python_exists ? 'text-light-success dark:text-dark-success' : 'text-light-error dark:text-dark-error'}">${d.python_exists ? 'Found' : 'Missing'}</span></div>
               <div class="mono text-[11px] break-all muted-cell">${esc(d.python_path || '')}</div>
@@ -711,12 +1133,12 @@
               ${d.state_error ? `<div class="text-light-error dark:text-dark-error">state error: ${esc(d.state_error)}</div>` : ''}
             </div>
             <div class="mt-4 flex flex-col gap-2">
-              <button class="btn-ghost" data-action="open-config"><span class="material-symbols-outlined text-[16px]">folder_open</span>Open config folder</button>
-              <button class="btn-ghost" data-action="open-base"><span class="material-symbols-outlined text-[16px]">folder_open</span>Open project folder</button>
-              <button class="btn-ghost" data-action="open-app-log"><span class="material-symbols-outlined text-[16px]">description</span>Open app log</button>
+              <button class="btn-ghost" data-action="open-config"><span class="material-symbols-outlined text-[16px]">folder_open</span>${esc(t('common.open'))} config</button>
+              <button class="btn-ghost" data-action="open-base"><span class="material-symbols-outlined text-[16px]">folder_open</span>${esc(t('common.open'))} project</button>
+              <button class="btn-ghost" data-action="open-app-log"><span class="material-symbols-outlined text-[16px]">description</span>${esc(t('common.open'))} app log</button>
             </div>
           `)}
-          ${panel('Config Preview (secrets masked)', null, cfgPreview)}
+          ${panel(t('settings.config_preview'), null, cfgPreview)}
         </div>
       </div>`;
     bindSettingsActions();
@@ -724,20 +1146,24 @@
 
   function bindSettingsActions() {
     const p = $('page-settings');
+    p.querySelector('#settings-language').addEventListener('change', async (e) => {
+      await setLanguage(e.target.value);
+      await loadSettings();
+    });
     p.querySelector('[data-action="refresh-settings"]').addEventListener('click', loadSettings);
     p.querySelector('[data-action="open-config"]').addEventListener('click', () => openPath('config'));
     p.querySelector('[data-action="open-base"]').addEventListener('click', () => openPath('base'));
     p.querySelector('[data-action="open-app-log"]').addEventListener('click', () => openPath('app_log'));
   }
   async function runAction(fn) {
-    if (state.busy) { toast('Masih ada proses yang berjalan.', 'warn'); return; }
+    if (state.busy) { toast(t('toast.busy'), 'warn'); return; }
     try {
       const r = await fn();
       if (!r || r.ok === false) {
         toast(r?.error || 'Gagal menjalankan aksi.', 'error');
         return r;
       }
-      toast(`${r.name || 'Job'} dimulai.`, 'info');
+      toast(t('toast.job_started', { name: r.name || 'Job' }), 'info');
       setBusyUI({ busy: true, job_name: r.name || 'job', exit_code: null, lines_tail: [] });
       // quick poll start
       setTimeout(pollJob, 400);
@@ -757,7 +1183,9 @@
         if (ev && ev[0] === 'done') {
           const payload = ev[1] || {};
           const ok = payload.exit_code === 0;
-          toast(`${payload.name || 'Job'} ${ok ? 'selesai' : `gagal (exit ${payload.exit_code})`}`, ok ? 'success' : 'error');
+          toast(ok
+            ? t('toast.job_done', { name: payload.name || 'Job' })
+            : t('toast.job_failed', { name: payload.name || 'Job', code: payload.exit_code }), ok ? 'success' : 'error');
           await refreshCurrent();
         }
       }
@@ -772,6 +1200,8 @@
   function bindGlobal() {
     $('theme-dark').addEventListener('click', async () => { setTheme('dark'); try { await apiCall('set_theme', 'dark'); } catch {} });
     $('theme-light').addEventListener('click', async () => { setTheme('light'); try { await apiCall('set_theme', 'light'); } catch {} });
+    $('lang-en').addEventListener('click', () => setLanguage('en'));
+    $('lang-id').addEventListener('click', () => setLanguage('id'));
   }
 
   function startClock() {
@@ -798,16 +1228,31 @@
     };
     const ok = await waitApi();
     if (!ok) {
-      $('page-dashboard').innerHTML = panel('Error', null, '<p class="text-light-error dark:text-dark-error">pywebview API tidak tersedia.</p>');
+      $('page-dashboard').innerHTML = panel('Error', null, `<p class="text-light-error dark:text-dark-error">${esc(t('toast.api_missing'))}</p>`);
       return;
     }
     try {
       state.boot = await apiCall('get_bootstrap');
       setTheme(state.boot.theme || 'dark');
+      state.language = state.boot.language === 'id' ? 'id' : 'en';
+      state.video_orientation = state.boot.video_orientation === 'horizontal' ? 'horizontal' : 'vertical';
+      await setLanguage(state.language);
     } catch (e) {
       toast('Gagal memuat bootstrap.', 'error');
     }
+    window.__romanOpenPreview = async (target) => {
+      try {
+        await apiCall('open_preview_window', target);
+      } catch (e) {
+        console.error(e);
+      }
+    };
     await goPage('dashboard');
+    if (window.__romanBootPreview) {
+      const target = window.__romanBootPreview;
+      window.__romanBootPreview = null;
+      window.__romanOpenPreview(target);
+    }
     state.pollTimer = setInterval(pollJob, 1500);
   }
 

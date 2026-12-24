@@ -4,7 +4,7 @@ Set shell = CreateObject("WScript.Shell")
 root = fso.GetParentFolderName(WScript.ScriptFullName)
 pyw = root & "\.venv\Scripts\pythonw.exe"
 py  = root & "\.venv\Scripts\python.exe"
-gui = root & "\scripts\gui.py"
+gui = root & "\scripts\gui_web.py"
 
 iconIco = root & "\assets\roman.ico"
 legacyIco = root & "\roman.ico"
@@ -13,7 +13,7 @@ If (Not fso.FileExists(iconIco)) And fso.FileExists(legacyIco) Then
 End If
 
 If Not fso.FileExists(gui) Then
-  MsgBox "scripts\gui.py tidak ditemukan.", 16, "Roman"
+  MsgBox "scripts\gui_web.py tidak ditemukan.", 16, "Roman"
   WScript.Quit 1
 End If
 
@@ -34,7 +34,7 @@ If fso.FileExists(iconIco) Then
   Else
     lnk.TargetPath = py
   End If
-  lnk.Arguments = """" & gui & """" 
+  lnk.Arguments = """" & gui & """"
   lnk.WorkingDirectory = root
   lnk.IconLocation = iconIco & ",0"
   lnk.Description = "Roman - Valorant Clip Pipeline"

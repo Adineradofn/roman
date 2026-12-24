@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "roman"
-version = "0.1.0"
-description = "Twitch Valorant clip pipeline: fetch, process, hook, upload."
+version = "0.2.0"
+description = "Roman — open-source desktop video editor: fetch, optional cut, optional subtitles, hook, preview, upload."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
@@ -14,4 +14,7 @@ dependencies = []
 dev = ["pytest>=8.0"]
 
 [tool.setuptools]
-packages = []
+packages = ["roman", "roman.core", "roman.ui"]
+
+[tool.setuptools.package-data]
+roman = ["bin/*"]

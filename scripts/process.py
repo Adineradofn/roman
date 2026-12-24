@@ -5,15 +5,13 @@ Run with:
     .venv\Scripts\python.exe scripts\process.py
 
 Flow:
-  1. Scan videos/raw/*.mp4. A clip needs processing unless videos/ready/<clip_id>.mp4 exists
-     on disk AND state.json records it as completed.
-  2. Transcribe the audio with faster-whisper (default: base, int8, CPU),
-     translating any non-English speech to English, and chunk speech into
-     punchy 2-4 word bursts with word-level timestamps.
-  3. Generate a temporary .ass file in videos/ready/ from those bursts and burn it in
-     with ffmpeg: scale/pad to 9:16 1080x1920, encode H.264 + AAC into
-     videos/ready/<clip_id>.mp4. The temp .ass is deleted after render.
-  4. Save state.json after each clip so an interrupted run resumes cleanly.
+  1. Scan videos/raw/*.mp4 for clips that still need work.
+  2. Cut: pick the parts to keep (cut_mode) and transcribe them with faster-whisper,
+     translating non-English speech to English in punchy 2-4 word bursts.
+  3. Save a clean cut video plus its subtitle text in videos/cut/<clip_id>.mp4/.json.
+  4. Render subtitles and background into videos/ready/<clip_id>.mp4 using the saved
+     Preview settings. With --cut-only this step is left to the Preview page.
+  5. Save state.json after each clip so an interrupted run resumes cleanly.
 
 A failure on one clip is logged and skipped; the run continues.
 
@@ -35,6 +33,7 @@ import sys
 import tempfile
 import traceback
 from datetime import datetime, timezone
+from fractions import Fraction
 from pathlib import Path
 
 WHISPER_HOME = r"D:\data\whisper"
@@ -49,8 +48,14 @@ try:
 except ImportError:
     from scripts.fetch import BASE_DIR, STATE_FILE, load_state, log, save_state
 
+try:
+    import render_look as look
+except ImportError:
+    from scripts import render_look as look
+
 VIDEOS_DIR = BASE_DIR / "videos"
 RAW_DIR = VIDEOS_DIR / "raw"
+CUT_DIR = VIDEOS_DIR / "cut"
 READY_DIR = VIDEOS_DIR / "ready"
 CONFIG_FILE = BASE_DIR / "config" / "config.json"
 
@@ -59,12 +64,25 @@ DEFAULT_MODEL_DIR = WHISPER_HOME
 DEFAULT_DEVICE = "cpu"
 DEFAULT_COMPUTE_TYPE = "int8"
 DEFAULT_ENCODER = "libx264"
-DEFAULT_FONT_SIZE = 42
+DEFAULT_FONT_SIZE = look.DEFAULT_FONT_SIZE
 
-TARGET_WIDTH = 1080
-TARGET_HEIGHT = 1920
+CAPTION_MARGIN_V = look.CAPTION_MARGIN_V
 
-CAPTION_MARGIN_V = 680
+CUT_MODE_NONE = "none"
+CUT_MODE_SILENCE = "silence"
+CUT_MODE_INTERESTING = "interesting"
+CUT_MODES = (CUT_MODE_NONE, CUT_MODE_SILENCE, CUT_MODE_INTERESTING)
+
+INTERESTING_METHOD_ANALYSIS = "analysis"
+INTERESTING_METHOD_AUDIO = "audio"
+INTERESTING_METHODS = (INTERESTING_METHOD_ANALYSIS, INTERESTING_METHOD_AUDIO)
+
+DEFAULT_INTERESTING_DURATION = 30.0
+SILENCE_NOISE_DB = -35.0
+SILENCE_MIN_DURATION = 0.4
+SILENCE_PAD = 0.15
+SILENCE_MIN_KEEP = 0.8
+AUDIO_WINDOW_SECONDS = 1.0
 
 MAX_WORD_GAP = 0.45
 MAX_BURST_TAIL = 0.03
@@ -76,30 +94,8 @@ MAX_WORD_DURATION = 0.35
 TRANSCRIBE_TIMEOUT = 600
 RENDER_TIMEOUT = 900
 
-ENCODER_FLAGS = {
-    "libx264": ["-preset", "veryfast", "-crf", "23"],
-    "h264_nvenc": ["-preset", "p4", "-rc", "vbr", "-cq", "23", "-b:v", "0"],
-    "h264_qsv": ["-preset", "medium", "-global_quality", "23"],
-    "h264_amf": ["-quality", "balanced", "-rc", "cqp", "-qp_i", "23", "-qp_p", "23"],
-}
-
-ASS_STYLE = (
-    "Style: Default,Arial,{size},"
-    "&H00FFFFFF,&H000000FF,&H00000000,&H00000000,"
-    "-1,0,0,0,100,100,0,0,"
-    "1,2,0,2,20,20," + str(CAPTION_MARGIN_V) + ",1"
-)
-
 class QualityGateError(RuntimeError):
     pass
-
-def format_ass_timestamp(seconds):
-    """Convert seconds to ASS's H:MM:SS.cc format."""
-    centiseconds = max(0, int(round(seconds * 100)))
-    hours, remainder = divmod(centiseconds, 360_000)
-    minutes, remainder = divmod(remainder, 6_000)
-    secs, centis = divmod(remainder, 100)
-    return f"{hours:d}:{minutes:02d}:{secs:02d}.{centis:02d}"
 
 def _word_text(word):
     """Read a word token from a faster-whisper Word object or a dict."""
@@ -127,10 +123,6 @@ def _word_probability(word):
     except (TypeError, ValueError):
         return None
 
-def _is_noise(text):
-    """True when a caption token has no letters/digits (e.g. '...', '-', '♪')."""
-    return not any(ch.isalnum() for ch in text)
-
 def _normalize_words(words):
     """Turn raw Word objects/dicts into clean {text,start,end} dicts.
 
@@ -145,7 +137,7 @@ def _normalize_words(words):
     prev_end = 0.0
     for word in words:
         text = _word_text(word).strip()
-        if not text or _is_noise(text):
+        if not text or look.is_noise(text):
             continue
         probability = _word_probability(word)
         if probability is not None and probability < MIN_WORD_PROBABILITY:
@@ -224,7 +216,7 @@ def fallback_bursts(text, start, end):
     speech window is capped to word-count * MAX_WORD_DURATION so cues never
     stretch across a long silent tail or the segment's full (padded) end.
     """
-    words = [w for w in text.split() if w and not _is_noise(w)]
+    words = [w for w in text.split() if w and not look.is_noise(w)]
     n = len(words)
     if n == 0:
         return []
@@ -261,54 +253,6 @@ def fallback_bursts(text, start, end):
         i += size
     return bursts
 
-def sanitize_subtitle_text(text):
-    value = str(text or "").replace("\r", " ").replace("\n", " ").replace("\t", " ")
-    value = re.sub(r"[^\S ]+", " ", value, flags=re.UNICODE)
-    value = re.sub(r"\s+", " ", value).strip()
-    value = re.sub(r"[\x00-\x1f\x7f]", "", value)
-    return value
-
-
-def write_ass_file(bursts, ass_path, font_size=DEFAULT_FONT_SIZE, margin_v=CAPTION_MARGIN_V):
-    """Write bursts to a temporary .ass caption file."""
-    style = ASS_STYLE.format(size=font_size).replace(
-        f",20,20,{CAPTION_MARGIN_V},1",
-        f",20,20,{int(margin_v)},1",
-    )
-    header = [
-        "[Script Info]",
-        "Title: clip subtitles",
-        "ScriptType: v4.00+",
-        f"PlayResX: {TARGET_WIDTH}",
-        f"PlayResY: {TARGET_HEIGHT}",
-        "WrapStyle: 0",
-        "ScaledBorderAndShadow: yes",
-        "",
-        "[V4+ Styles]",
-        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, "
-        "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, "
-        "ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
-        "MarginL, MarginR, MarginV, Encoding",
-        style,
-        "",
-        "[Events]",
-        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, "
-        "Effect, Text",
-    ]
-
-    lines = list(header)
-    for burst in bursts:
-        text = sanitize_subtitle_text(burst.get("text", ""))
-        if not text or _is_noise(text):
-            continue
-        start = format_ass_timestamp(burst["start"])
-        end = format_ass_timestamp(burst["end"])
-        lines.append(
-            f"Dialogue: 0,{start},{end},Default,,0,0,0,,{text}"
-        )
-
-    ass_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
 def load_options():
     """Read optional render/transcription overrides from config.json."""
     data = {}
@@ -343,9 +287,28 @@ def load_options():
             return default
 
     encoder = pick_str("ffmpeg_encoder", DEFAULT_ENCODER)
-    if encoder not in ENCODER_FLAGS:
+    if encoder not in look.ENCODER_FLAGS:
         log(f"WARNING: unknown ffmpeg_encoder '{encoder}'; using {DEFAULT_ENCODER}.")
         encoder = DEFAULT_ENCODER
+
+    cut_mode = pick_str("cut_mode", CUT_MODE_NONE).lower()
+    if cut_mode not in CUT_MODES:
+        log(f"WARNING: unknown cut_mode '{cut_mode}'; using {CUT_MODE_NONE}.")
+        cut_mode = CUT_MODE_NONE
+
+    interesting_method = pick_str("interesting_method", INTERESTING_METHOD_ANALYSIS).lower()
+    if interesting_method not in INTERESTING_METHODS:
+        interesting_method = INTERESTING_METHOD_ANALYSIS
+
+    background = look.resolve_background(pick_str("background", ""), pick_str("layout", ""))
+
+    orientation = pick_str("video_orientation", "vertical").lower()
+    if orientation not in ("vertical", "horizontal"):
+        orientation = "vertical"
+
+    interesting_duration = pick_float("interesting_duration", DEFAULT_INTERESTING_DURATION)
+    if interesting_duration is None or interesting_duration < 3.0:
+        interesting_duration = DEFAULT_INTERESTING_DURATION
 
     return {
         "model_size": pick_str("whisper_model", DEFAULT_MODEL_SIZE),
@@ -354,7 +317,11 @@ def load_options():
         "encoder": encoder,
         "font_size": max(8, pick_int("subtitle_font_size", DEFAULT_FONT_SIZE)),
         "margin_v": max(40, pick_int("subtitle_margin_v", CAPTION_MARGIN_V)),
-        "layout": pick_str("layout", "blurred_fill"),
+        "orientation": orientation,
+        "background": background,
+        "cut_mode": cut_mode,
+        "interesting_method": interesting_method,
+        "interesting_duration": interesting_duration,
         "trim_start": pick_float("trim_start", None),
         "trim_duration": pick_float("trim_duration", None),
         "trim_start_offset": pick_float("trim_start_offset", 0.0) or 0.0,
@@ -438,8 +405,8 @@ def clean_bursts(bursts):
     """
     cleaned = []
     for burst in bursts:
-        text = sanitize_subtitle_text(burst.get("text", ""))
-        if not text or _is_noise(text):
+        text = look.sanitize_subtitle_text(burst.get("text", ""))
+        if not text or look.is_noise(text):
             continue
         start = burst.get("start")
         end = burst.get("end")
@@ -558,17 +525,318 @@ def resolve_trim_window(auto_start, auto_duration, media_duration, args=None, op
         return 0.0, None
     return start, duration
 
-def shift_bursts(bursts, offset):
-    shifted = []
+def fit_bursts(bursts, start, duration):
+    """Move bursts onto the trimmed timeline and drop anything outside it."""
+    fitted = []
     for burst in bursts:
-        start = max(0.0, float(burst["start"]) - offset)
-        end = max(0.0, float(burst["end"]) - offset)
-        if end > start:
-            shifted.append({"start": start, "end": end, "text": burst["text"]})
-    return shifted
+        begin = max(0.0, float(burst["start"]) - start)
+        end = min(duration, float(burst["end"]) - start)
+        if end > begin:
+            fitted.append({"start": round(begin, 3), "end": round(end, 3), "text": burst["text"]})
+    return fitted
 
-def transcribe(model, video_path, ass_path, options, media_duration, args=None):
-    """Transcribe video_path into burst captions in ass_path.
+
+def _run_silencedetect(ffmpeg, video_path):
+    command = [
+        ffmpeg, "-hide_banner", "-nostats", "-i", str(video_path),
+        "-af", f"silencedetect=noise={SILENCE_NOISE_DB}dB:d={SILENCE_MIN_DURATION}",
+        "-f", "null", "-",
+    ]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=900)
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        log(f"WARNING: silencedetect failed ({exc}).")
+        return []
+    text = result.stderr or ""
+    intervals = []
+    start = None
+    for line in text.splitlines():
+        if "silence_start:" in line:
+            try:
+                start = float(line.split("silence_start:", 1)[1].strip().split()[0])
+            except (IndexError, ValueError):
+                start = None
+        elif "silence_end:" in line and start is not None:
+            try:
+                end = float(line.split("silence_end:", 1)[1].strip().split()[0])
+                if end > start:
+                    intervals.append({"start": start, "end": end})
+            except (IndexError, ValueError):
+                pass
+            start = None
+    return intervals
+
+
+def speech_segments_from_silence(ffmpeg, video_path, media_duration):
+    silences = _run_silencedetect(ffmpeg, video_path)
+    if not silences:
+        return []
+    segments = []
+    cursor = 0.0
+    for silent in silences:
+        seg_start = cursor
+        seg_end = max(cursor, silent["start"])
+        if seg_end - seg_start >= SILENCE_MIN_KEEP:
+            segments.append((
+                max(0.0, seg_start - SILENCE_PAD),
+                min(media_duration, seg_end + SILENCE_PAD),
+            ))
+        cursor = max(cursor, silent["end"])
+    if media_duration - cursor >= SILENCE_MIN_KEEP:
+        segments.append((max(0.0, cursor - SILENCE_PAD), media_duration))
+    return segments
+
+
+def get_frame_rate(ffprobe, video_path):
+    """Return the video frame rate as a Fraction, limited to 60 fps."""
+    result = subprocess.run(
+        [ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate", "-of", "csv=p=0", str(video_path)],
+        capture_output=True, text=True,
+    )
+    try:
+        rate = Fraction((result.stdout or "").strip().strip(","))
+    except (ValueError, ZeroDivisionError):
+        return Fraction(30)
+    return min(rate, Fraction(60)) if rate >= 1 else Fraction(30)
+
+
+def snap_segments(segments, rate, media_duration):
+    """Align segments to whole frames so cut points never drift from the audio."""
+    fps = float(rate)
+    last = int(media_duration * fps + 0.001)
+    snapped = []
+    for start, end in segments:
+        first_frame = max(0, int(round(start * fps)))
+        end_frame = min(last, int(round(end * fps)))
+        if end_frame - first_frame >= 3:
+            snapped.append((first_frame / fps, end_frame / fps))
+    return snapped
+
+
+def total_duration(segments):
+    return sum(end - start for start, end in segments)
+
+
+def slice_audio(audio, segments, sample_rate=16000):
+    parts = [audio[int(round(start * sample_rate)):int(round(end * sample_rate))] for start, end in segments]
+    return np.concatenate(parts) if parts else audio[:0]
+
+
+def trim_segments(segments, start, duration):
+    """Keep only the part of the joined segments inside [start, start + duration]."""
+    stop = start + duration
+    kept = []
+    offset = 0.0
+    for seg_start, seg_end in segments:
+        length = seg_end - seg_start
+        begin = max(0.0, start - offset)
+        finish = min(length, stop - offset)
+        if finish > begin:
+            kept.append((seg_start + begin, seg_start + finish))
+        offset += length
+    return kept
+
+
+def write_cut_video(ffmpeg, video_path, segments, rate, with_audio, output_path):
+    """Join the selected segments into one clean clip at the source size."""
+    inputs = []
+    graph = []
+    labels = []
+    fps = float(rate)
+    for idx, (start, end) in enumerate(segments):
+        duration = end - start
+        frames = max(1, int(round(duration * fps)))
+        inputs.extend(["-ss", f"{start:.6f}", "-t", f"{duration + 0.1:.6f}", "-i", str(video_path)])
+        graph.append(
+            f"[{idx}:v]scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1,fps={rate},format=yuv420p,"
+            f"tpad=stop=8:stop_mode=clone,trim=end_frame={frames},setpts=PTS-STARTPTS[v{idx}]"
+        )
+        labels.append(f"[v{idx}]")
+        if with_audio:
+            graph.append(
+                f"[{idx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+                f"apad,atrim=end={frames / fps:.6f},asetpts=PTS-STARTPTS[a{idx}]"
+            )
+            labels.append(f"[a{idx}]")
+    graph.append("".join(labels) + f"concat=n={len(segments)}:v=1:a={int(with_audio)}[v]" + ("[a]" if with_audio else ""))
+    command = [
+        ffmpeg, "-hide_banner", "-loglevel", "error", "-y", *inputs,
+        "-filter_complex", ";".join(graph), "-map", "[v]",
+        *(["-map", "[a]", "-c:a", "aac", "-b:a", "160k"] if with_audio else []),
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart", "-f", "mp4", str(output_path),
+    ]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=RENDER_TIMEOUT)
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        log(f"ERROR: cut failed ({exc}).")
+        return False
+    if result.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
+        detail = (result.stderr or "").strip().splitlines()
+        log(f"ERROR: cut failed: {' | '.join(detail[-4:]) if detail else 'no output'}")
+        return False
+    return True
+
+
+def _audio_energy_windows(audio, sample_rate=16000, window_seconds=AUDIO_WINDOW_SECONDS):
+    window = max(1, int(sample_rate * window_seconds))
+    if audio is None or audio.size < window:
+        return []
+    usable = (audio.size // window) * window
+    frames = audio[:usable].reshape(-1, window)
+    rms = np.sqrt(np.mean(frames ** 2, axis=1))
+    return [float(v) for v in rms]
+
+
+def pick_audio_activity_window(audio, media_duration, target_duration):
+    energies = _audio_energy_windows(audio)
+    if not energies:
+        return None
+    span = min(len(energies), max(1, int(round(target_duration / AUDIO_WINDOW_SECONDS))))
+    prefix = np.concatenate(([0.0], np.cumsum(energies)))
+    totals = prefix[span:] - prefix[:-span]
+    best = int(np.argmax(totals))
+    start = best * AUDIO_WINDOW_SECONDS
+    end = min(media_duration, start + span * AUDIO_WINDOW_SECONDS)
+    if end <= start:
+        return None
+    return {"start": start, "end": end, "reason": "audio_activity"}
+
+
+def _chat_activity_window(state, clip_id, media_duration, target_duration):
+    entry = None
+    processed = state.get("processed") if isinstance(state, dict) else None
+    if isinstance(processed, dict):
+        key = find_state_key(processed, clip_id)
+        if key:
+            entry = processed.get(key)
+    messages = (entry or {}).get("chat_messages") if isinstance(entry, dict) else None
+    if not isinstance(messages, list) or not messages:
+        return None
+    try:
+        sys.path.insert(0, str(BASE_DIR / "scripts"))
+        import highlights
+        candidates = highlights.score_chat_windows(messages, media_duration)
+    except Exception as exc:
+        log(f"WARNING: chat activity analysis unavailable ({exc}).")
+        return None
+    if not candidates:
+        return None
+    top = max(candidates, key=lambda c: float(c.get("score") or 0.0))
+    middle = (float(top["start"]) + float(top["end"])) / 2.0
+    half = target_duration / 2.0
+    start = max(0.0, min(middle - half, media_duration - target_duration))
+    end = min(media_duration, start + target_duration)
+    if end <= start:
+        return None
+    return {"start": start, "end": end, "reason": "chat_activity"}
+
+
+def _heatmap_activity_window(state, clip_id, media_duration, target_duration):
+    entry = None
+    processed = state.get("processed") if isinstance(state, dict) else None
+    if isinstance(processed, dict):
+        key = find_state_key(processed, clip_id)
+        if key:
+            entry = processed.get(key)
+    heatmap = (entry or {}).get("most_replayed") if isinstance(entry, dict) else None
+    if not isinstance(heatmap, list) or not heatmap:
+        return None
+    points = []
+    for item in heatmap:
+        if not isinstance(item, dict):
+            continue
+        try:
+            points.append((float(item.get("start") or 0.0), float(item.get("weight") or 0.0)))
+        except (TypeError, ValueError):
+            continue
+    if not points:
+        return None
+    best_start, _ = max(points, key=lambda p: p[1])
+    start = max(0.0, min(best_start, media_duration - target_duration))
+    end = min(media_duration, start + target_duration)
+    if end <= start:
+        return None
+    return {"start": start, "end": end, "reason": "most_replayed"}
+
+
+def pick_interesting_window(ffmpeg, video_path, clip_id, state, options, audio=None):
+    _, ffprobe = find_ffmpeg()
+    media_duration = get_media_duration(ffprobe, video_path)
+    if media_duration <= 0:
+        return None
+    target_duration = float(options.get("interesting_duration") or DEFAULT_INTERESTING_DURATION)
+    if media_duration <= target_duration:
+        return {"start": 0.0, "end": media_duration, "reason": "short_clip"}
+    method = str(options.get("interesting_method") or INTERESTING_METHOD_ANALYSIS).lower()
+    if method == INTERESTING_METHOD_ANALYSIS:
+        url = ""
+        processed = state.get("processed") if isinstance(state, dict) else None
+        if isinstance(processed, dict):
+            key = find_state_key(processed, clip_id)
+            entry = processed.get(key) if key else None
+            if isinstance(entry, dict):
+                url = str(entry.get("url") or "")
+        window = None
+        if "twitch.tv" in url.lower():
+            window = _chat_activity_window(state, clip_id, media_duration, target_duration)
+        elif "youtube.com" in url.lower() or "youtu.be" in url.lower():
+            window = _heatmap_activity_window(state, clip_id, media_duration, target_duration)
+        if window:
+            return window
+        log("Analysis data unavailable; falling back to audio activity.")
+    if audio is None:
+        audio = decode_audio(video_path)
+    window = pick_audio_activity_window(audio, media_duration, target_duration)
+    if window is None:
+        window = _audio_energy_windows_from_ffmpeg(ffmpeg, video_path, media_duration, target_duration)
+    return window
+
+
+def _audio_energy_windows_from_ffmpeg(ffmpeg, video_path, media_duration, target_duration):
+    command = [
+        ffmpeg, "-hide_banner", "-loglevel", "error",
+        "-i", str(video_path), "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "-",
+    ]
+    try:
+        result = subprocess.run(command, capture_output=True, timeout=TRANSCRIBE_TIMEOUT)
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+    if result.returncode != 0 or not result.stdout:
+        return None
+    audio = np.frombuffer(result.stdout, dtype=np.int16).astype(np.float32) / 32768.0
+    return pick_audio_activity_window(audio, media_duration, target_duration)
+
+
+def select_segments(ffmpeg, video_path, clip_id, state, options, audio, media_duration):
+    """Choose which parts of the clip to keep. Returns (segments, cut_info)."""
+    mode = str(options.get("cut_mode") or CUT_MODE_NONE).lower()
+    info = {"cut_mode": mode, "cut_applied": False}
+    whole = [(0.0, media_duration)]
+    if mode == CUT_MODE_SILENCE:
+        segments = speech_segments_from_silence(ffmpeg, video_path, media_duration)
+        if len(segments) < 2:
+            log(f"Silence cut: no removable silence in {clip_id}; keeping the whole clip.")
+            return whole, info
+        log(f"Silence cut: kept {len(segments)} speech segment(s).")
+        return segments, {**info, "cut_applied": True}
+    if mode == CUT_MODE_INTERESTING:
+        window = pick_interesting_window(ffmpeg, video_path, clip_id, state, options, audio)
+        if not window:
+            log("WARNING: interesting-part detection failed; keeping the whole clip.")
+            return whole, info
+        start = max(0.0, float(window["start"]))
+        end = float(window["end"])
+        if start < 0.5 and end >= media_duration - 0.5:
+            log("Interesting-part cut: full clip selected; keeping the whole clip.")
+            return whole, info
+        log(f"Interesting cut: {start:.2f}s-{end:.2f}s ({window['reason']}).")
+        return [(start, end)], {**info, "cut_applied": True, "cut_reason": window["reason"]}
+    return whole, info
+
+
+def transcribe(model, audio, options, media_duration, args=None):
+    """Transcribe audio into burst captions. Returns (bursts, trim_start, trim_duration).
 
     Uses task="translate" so non-English speech is rendered as English
     subtitles; English passes through unchanged. Speech is chunked into punchy
@@ -583,10 +851,6 @@ def transcribe(model, video_path, ass_path, options, media_duration, args=None):
       2. Retry with a larger model (small, then medium) if available.
     Every attempt logs whether it recovered bursts.
     """
-    audio = decode_audio(video_path)
-    if audio is None:
-        raise RuntimeError("could not decode audio with ffmpeg")
-
     segments, info = model.transcribe(
         audio,
         task="translate",     # always produce English captions
@@ -658,7 +922,6 @@ def transcribe(model, video_path, ass_path, options, media_duration, args=None):
 
     auto_start, auto_duration = speech_trim_window(bursts, media_duration)
     trim_start, trim_duration = resolve_trim_window(auto_start, auto_duration, media_duration, args=args, options=options)
-    render_bursts = shift_bursts(bursts, trim_start) if trim_start > 0 else bursts
     if trim_start > 0 or trim_duration is not None:
         if auto_start != trim_start or auto_duration != trim_duration:
             log(
@@ -671,94 +934,10 @@ def transcribe(model, video_path, ass_path, options, media_duration, args=None):
                 f"duration={float(trim_duration):.2f}s (kept speech padding)."
             )
 
-    word_count = sum(len(burst["text"].split()) for burst in render_bursts)
-    log(f"Wrote {len(render_bursts)} subtitle burst(s) / {word_count} words.{retry_note}")
-    write_ass_file(render_bursts, ass_path, options["font_size"], options.get("margin_v", CAPTION_MARGIN_V))
-    return trim_start, trim_duration
+    word_count = sum(len(burst["text"].split()) for burst in bursts)
+    log(f"Found {len(bursts)} subtitle burst(s) / {word_count} words.{retry_note}")
+    return bursts, trim_start, trim_duration
 
-def build_ffmpeg_command(ffmpeg, input_rel, ass_rel, output_rel, encoder, font_size, with_subs, trim_start=0.0, trim_duration=None, config=None):
-    """Assemble the ffmpeg arguments for the vertical render.
-
-    Paths are relative to READY_DIR (the subprocess cwd) so Windows drive
-    colons never appear inside the subtitles filter argument. Styling already
-    lives in the generated .ass file, so no force_style is needed here.
-    """
-    options = config or {}
-    layout = options.get("layout", "blurred_fill")
-
-    command = [
-        ffmpeg,
-        "-hide_banner",
-        "-loglevel", "error",
-        "-y",
-    ]
-    if trim_start and trim_start > 0:
-        command.extend(["-ss", f"{trim_start:.3f}"])
-    if trim_duration is not None:
-        command.extend(["-t", f"{max(0.1, float(trim_duration)):.3f}"])
-    command.extend(["-i", input_rel])
-
-    if layout == "center_crop":
-        filters = _build_vertical_filters(layout, options)
-        if with_subs:
-            filters.append(f"subtitles={ass_rel}")
-        command.extend(["-vf", ",".join(filters)])
-    else:
-        filter_complex = _build_vertical_filters(layout, options, with_subs=with_subs, ass_rel=ass_rel)
-        command.extend(["-filter_complex", filter_complex, "-map", "[v]", "-map", "0:a?"])
-
-    command.extend([
-        *ENCODER_FLAGS.get(encoder, ENCODER_FLAGS["libx264"]),
-        "-pix_fmt", "yuv420p",
-        "-c:a", "aac",
-        "-b:a", "160k",
-        "-movflags", "+faststart",
-        output_rel,
-    ])
-    return command
-
-
-def _build_vertical_filters(layout, options, with_subs=False, ass_rel=""):
-    """Build the ffmpeg filter graph for 9:16 output.
-
-    Default (blurred_fill): blurred background + centered foreground (filter_complex).
-    If layout == "center_crop": plain center crop to 1080x1920 (vf list).
-    """
-    if layout == "center_crop":
-        return [
-            f"scale={TARGET_WIDTH}:{TARGET_HEIGHT}:force_original_aspect_ratio=cover:flags=bicubic",
-            f"crop={TARGET_WIDTH}:{TARGET_HEIGHT}",
-            "setsar=1",
-        ]
-    bg = (
-        f"[0:v]scale={TARGET_WIDTH}:{TARGET_HEIGHT}:force_original_aspect_ratio=increase,"
-        f"crop={TARGET_WIDTH}:{TARGET_HEIGHT},gblur=sigma=20[bg]"
-    )
-    fg = f"[0:v]scale={TARGET_WIDTH}:608:force_original_aspect_ratio=decrease[fg]"
-    tail = f"subtitles={ass_rel},setsar=1[v]" if with_subs else "setsar=1[v]"
-    overlay = f"[bg][fg]overlay=(W-w)/2:(H-h)/2,{tail}"
-    return f"{bg};{fg};{overlay}"
-
-
-def run_ffmpeg(command):
-    """Run ffmpeg from READY_DIR. Returns (ok, error_tail)."""
-    try:
-        result = subprocess.run(
-            command,
-            cwd=str(READY_DIR),
-            capture_output=True,
-            text=True,
-            timeout=RENDER_TIMEOUT,
-        )
-    except subprocess.TimeoutExpired:
-        return False, "render timed out"
-    except OSError as exc:
-        return False, f"could not run ffmpeg ({exc})"
-
-    if result.returncode == 0:
-        return True, ""
-    detail = (result.stderr or result.stdout or "").strip().splitlines()
-    return False, " | ".join(detail[-4:]) if detail else "no output"
 
 def check_subtitle_position(options):
     ffmpeg, _ = find_ffmpeg()
@@ -773,10 +952,14 @@ def check_subtitle_position(options):
     out_path = READY_DIR / "_subtitle_check.mp4"
     frame_path = READY_DIR / "_subtitle_check.png"
     READY_DIR.mkdir(parents=True, exist_ok=True)
-    write_ass_file(sample, ass_path, options.get("font_size", DEFAULT_FONT_SIZE), options.get("margin_v", CAPTION_MARGIN_V))
+    width, height = look.target_dimensions(options.get("orientation"))
+    ass_path.write_text(
+        look.build_ass(sample, options.get("font_size", DEFAULT_FONT_SIZE), options.get("margin_v", CAPTION_MARGIN_V), width, height),
+        encoding="utf-8",
+    )
     command = [
         ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-        "-f", "lavfi", "-i", f"color=c=black:s={TARGET_WIDTH}x{TARGET_HEIGHT}:r=30:d=3",
+        "-f", "lavfi", "-i", f"color=c=black:s={width}x{height}:r=30:d=3",
         "-vf", f"subtitles={ass_path.name}",
         "-frames:v", "60", "-c:v", "libx264", "-pix_fmt", "yuv420p", out_path.name,
     ]
@@ -818,46 +1001,6 @@ def check_subtitle_position(options):
             except OSError:
                 pass
 
-
-def render(input_path, ass_path, output_path, options, with_subs, trim_start=0.0, trim_duration=None):
-    """Render the vertical video using a temporary .ass file.
-
-    The .ass file is written just before this call; it is deleted (via finally)
-    after render regardless of success/failure so videos/ready/ never keeps a stray
-    caption file.
-    """
-    ffmpeg, _ = find_ffmpeg()
-    if not ffmpeg:
-        log("ERROR: ffmpeg not found on PATH; cannot render.")
-        return False
-
-    input_rel = str(input_path)
-    ass_rel = ass_path.name
-    output_rel = output_path.name
-
-    attempts = [options["encoder"]]
-    if options["encoder"] != "libx264":
-        attempts.append("libx264")
-
-    try:
-        for encoder in attempts:
-            command = build_ffmpeg_command(
-                ffmpeg, input_rel, ass_rel, output_rel, encoder,
-                options["font_size"], with_subs, trim_start, trim_duration, options,
-            )
-            log(f"Rendering with {encoder}...")
-            ok, error = run_ffmpeg(command)
-            if ok and output_path.exists() and output_path.stat().st_size > 0:
-                return True
-
-            output_path.unlink(missing_ok=True)
-            log(f"ERROR: ffmpeg ({encoder}) failed: {error}")
-            if encoder != attempts[-1]:
-                log("Falling back to libx264.")
-
-        return False
-    finally:
-        ass_path.unlink(missing_ok=True)
 
 def find_state_key(processed, clip_id):
     """Return the existing state key for clip_id, comparing case-insensitively."""
@@ -905,82 +1048,175 @@ def get_media_duration(ffprobe, video_path):
     except ValueError:
         return 0.0
 
-def process_clip(model, clip_path, entry, state, options, args=None):
-    """Transcribe + render one clip. Returns True when state was updated."""
+def update_entry(state, clip_id, entry, values):
+    """Merge values into the clip's state entry and clear any earlier failure."""
+    processed = state.setdefault("processed", {})
+    key = find_state_key(processed, clip_id) or clip_id
+    if not isinstance(processed.get(key), dict):
+        processed[key] = entry if isinstance(entry, dict) else {}
+    processed[key].update(values)
+    for name in ("status", "error", "failed_at"):
+        processed[key].pop(name, None)
+    save_state(state)
+
+
+def utc_stamp():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def relative(path):
+    return str(path.relative_to(BASE_DIR)).replace("\\", "/")
+
+
+def cut_settings(options):
+    settings = {"cut_mode": options["cut_mode"]}
+    if options["cut_mode"] == CUT_MODE_INTERESTING:
+        settings["interesting_method"] = options["interesting_method"]
+        settings["interesting_duration"] = options["interesting_duration"]
+    return settings
+
+
+def model_loader(options):
+    """Return a function that loads the whisper model once, on first use."""
+    loaded = []
+
+    def get():
+        if not loaded:
+            log(
+                f"Loading faster-whisper model '{options['model_size']}' "
+                f"({options['device']}, {options['compute_type']})..."
+            )
+            loaded.append(WhisperModel(
+                options["model_size"],
+                device=options["device"],
+                compute_type=options["compute_type"],
+                download_root=DEFAULT_MODEL_DIR,
+            ))
+        return loaded[0]
+
+    return get
+
+
+def cut_clip(get_model, clip_path, entry, state, options, args=None):
+    """Cut and transcribe one clip into videos/cut/. Returns True on success."""
     clip_id = clip_path.stem
-    output_path = READY_DIR / f"{clip_id}.mp4"
-    ass_path = READY_DIR / f"{clip_id}.ass"
-
-    if output_path.exists() and output_path.stat().st_size > 0:
-        log(f"Ready file already on disk, recording it: {output_path.name}")
-        record_success(state, clip_id, entry, output_path, ass_path, with_subs=False)
-        save_state(state)
-        return True
-
     log(f"Processing {clip_path.name} ({clip_path.stat().st_size / 1024 / 1024:.1f} MB)")
-
     ffmpeg, ffprobe = find_ffmpeg()
-    if not ffmpeg:
-        log("ERROR: ffmpeg/ffprobe not found on PATH. Install ffmpeg and retry.")
-        return False
-
-    with_subs = True
-    trim_start = 0.0
-    trim_duration = None
     media_duration = get_media_duration(ffprobe, clip_path)
-    if not has_audio(ffprobe, clip_path):
-        log("WARNING: no audio stream; rendering without subtitles.")
-        with_subs = False
+    if media_duration <= 0:
+        log(f"ERROR: could not read the duration of {clip_path.name}.")
+        return False
+    rate = get_frame_rate(ffprobe, clip_path)
+    with_audio = has_audio(ffprobe, clip_path)
+    audio = decode_audio(clip_path) if with_audio else None
+
+    segments, cut_info = select_segments(ffmpeg, clip_path, clip_id, state, options, audio, media_duration)
+    segments = snap_segments(segments, rate, media_duration)
+    duration = total_duration(segments)
+    bursts = []
+    if audio is None:
+        log("WARNING: no usable audio; saving the clip without subtitles.")
     else:
         try:
-            trim_start, trim_duration = transcribe(model, clip_path, ass_path, options, media_duration, args=args)
-            with_subs = True
+            bursts, trim_start, trim_duration = transcribe(get_model(), slice_audio(audio, segments), options, duration, args=args)
+            stop = duration if trim_duration is None else trim_start + trim_duration
+            window = snap_segments([(trim_start, stop)], rate, duration)
+            if window:
+                trim_start, stop = window[0]
+                segments = trim_segments(segments, trim_start, stop - trim_start)
+                duration = total_duration(segments)
+                bursts = fit_bursts(bursts, trim_start, duration)
         except QualityGateError as exc:
             log(f"SKIP quality gate: {clip_id} ({exc})")
-            ass_path.unlink(missing_ok=True)
             processed = state.setdefault("processed", {})
             key = find_state_key(processed, clip_id) or clip_id
             current = processed.get(key) if isinstance(processed.get(key), dict) else (entry if isinstance(entry, dict) else {})
-            processed[key] = {**current, "status": "failed", "error": f"quality_gate:{exc}", "failed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+            processed[key] = {**current, "status": "failed", "error": f"quality_gate:{exc}", "failed_at": utc_stamp()}
             save_state(state)
             return False
-        except Exception as exc:  # a bad clip must not stop the batch
-            log(f"ERROR: transcription failed ({exc}); rendering without subtitles.")
-            with_subs = False
-            ass_path.unlink(missing_ok=True)
+        except Exception as exc:
+            log(f"ERROR: transcription failed ({exc}); saving the clip without subtitles.")
+            bursts = []
 
-    if not with_subs:
-        ass_path.unlink(missing_ok=True)
-
-    if not render(clip_path, ass_path, output_path, options, with_subs, trim_start, trim_duration):
+    CUT_DIR.mkdir(parents=True, exist_ok=True)
+    video_path, data_path = look.cut_paths(CUT_DIR, clip_id)
+    part_video = CUT_DIR / f"_{clip_id}.part"
+    part_data = CUT_DIR / f"_{clip_id}.json.part"
+    data = {
+        "clip_id": clip_id,
+        "duration": round(duration, 3),
+        "bursts": bursts,
+        **cut_settings(options),
+        "segments": [[round(start, 3), round(end, 3)] for start, end in segments],
+        "created_at": utc_stamp(),
+    }
+    try:
+        log("Writing the cut video...")
+        if not write_cut_video(ffmpeg, clip_path, segments, rate, with_audio, part_video):
+            return False
+        actual = get_media_duration(ffprobe, part_video)
+        if abs(actual - duration) > 0.5:
+            log(f"ERROR: cut video is {actual:.1f}s but should be {duration:.1f}s; discarded.")
+            return False
+        part_data.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        data_path.unlink(missing_ok=True)
+        os.replace(part_video, video_path)
+        os.replace(part_data, data_path)
+    except OSError as exc:
+        log(f"ERROR: could not save the cut for {clip_id} ({exc}). If it is open in Preview, close it and retry.")
         return False
+    finally:
+        part_video.unlink(missing_ok=True)
+        part_data.unlink(missing_ok=True)
 
-    size_mb = output_path.stat().st_size / 1024 / 1024
-    log(f"Saved {output_path.name} ({size_mb:.1f} MB)")
-    record_success(state, clip_id, entry, output_path, ass_path, with_subs)
-    save_state(state)
+    update_entry(state, clip_id, entry, {
+        "cut_file": relative(video_path),
+        "subtitle_file": relative(data_path),
+        "cut_at": data["created_at"],
+        "cut_segments": data["segments"],
+        **cut_info,
+    })
+    log(f"Saved cut: {video_path.name} ({duration:.1f}s, {len(bursts)} subtitle burst(s)).")
     return True
 
-def record_success(state, clip_id, entry, output_path, ass_path, with_subs):
-    """Store the render result inside the clip's existing state entry."""
-    processed = state.setdefault("processed", {})
-    if not isinstance(processed.get(clip_id), dict):
-        processed[clip_id] = entry if isinstance(entry, dict) else {}
 
-    processed[clip_id].update(
-        {
-            "ready_file": str(output_path.relative_to(BASE_DIR)).replace("\\", "/"),
-            "subtitle_file": (
-                str(ass_path.relative_to(BASE_DIR)).replace("\\", "/")
-                if with_subs and ass_path.exists()
-                else None
-            ),
-            "processed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        }
+def render_clip(clip_id, entry, state, options):
+    """Render the saved cut into videos/ready/ with the saved Preview settings."""
+    data = look.read_cut(CUT_DIR, clip_id)
+    if data is None:
+        log(f"ERROR: no saved cut for {clip_id}.")
+        return False
+    video_path, _ = look.cut_paths(CUT_DIR, clip_id)
+    output_path = READY_DIR / f"{clip_id}.mp4"
+    log(f"Rendering with {options['encoder']} (background: {options['background']})...")
+    ok, error = look.render_look(
+        video_path, data["bursts"], output_path,
+        background=options["background"], margin_v=options["margin_v"], font_size=options["font_size"],
+        orientation=options["orientation"], encoder=options["encoder"],
     )
-    processed[clip_id].pop("status", None)
-    processed[clip_id].pop("error", None)
-    processed[clip_id].pop("failed_at", None)
+    if not ok:
+        log(f"ERROR: render failed: {error}")
+        return False
+    log(f"Saved {output_path.name} ({output_path.stat().st_size / 1024 / 1024:.1f} MB)")
+    update_entry(state, clip_id, entry, {
+        "ready_file": relative(output_path),
+        "processed_at": utc_stamp(),
+        "background": options["background"],
+        "orientation": options["orientation"],
+    })
+    return True
+
+
+def needs_cut(clip_id, options, args):
+    """True when there is no saved cut, or a changed cut setting was asked for."""
+    data = look.read_cut(CUT_DIR, clip_id)
+    if data is None:
+        return True
+    if any(getattr(args, name) is not None for name in ("trim_start", "trim_duration", "trim_start_offset", "trim_end_offset")):
+        return True
+    explicit = args.cut_mode is not None or (args.cut_only and args.file)
+    return bool(explicit) and any(data.get(key) != value for key, value in cut_settings(options).items())
+
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Process raw clips into videos/ready/ vertical videos.")
@@ -990,6 +1226,10 @@ def parse_args(argv=None):
     parser.add_argument("--trim-start-offset", type=float, default=None, help="Seconds added to auto start (negative starts earlier).")
     parser.add_argument("--trim-end-offset", type=float, default=None, help="Seconds added to auto end (negative ends earlier).")
     parser.add_argument("--check-subs", action="store_true", help="Render a sample ASS to a black canvas and print bright-pixel band.")
+    parser.add_argument("--cut-mode", choices=CUT_MODES, default=None, help="Override cut_mode from config.")
+    parser.add_argument("--interesting-method", choices=INTERESTING_METHODS, default=None, help="Override interesting_method from config.")
+    parser.add_argument("--background", choices=look.BACKGROUNDS, default=None, help="Override background from config.")
+    parser.add_argument("--cut-only", action="store_true", help="Stop after saving the cut; Preview adds subtitles and background.")
     return parser.parse_args(argv)
 
 def resolve_target_clip(file_arg):
@@ -1020,6 +1260,12 @@ def main(argv=None):
         return 0
 
     options = load_options()
+    if args.cut_mode is not None:
+        options["cut_mode"] = args.cut_mode
+    if args.interesting_method is not None:
+        options["interesting_method"] = args.interesting_method
+    if args.background is not None:
+        options["background"] = args.background
     if args.check_subs:
         return 0 if check_subtitle_position(options) else 1
 
@@ -1047,46 +1293,44 @@ def main(argv=None):
         clip_id = clip_path.stem
         state_key = find_state_key(processed, clip_id)
         entry = processed.get(state_key) if state_key else None
-        if is_already_rendered(entry, clip_id):
-            continue
-        pending.append((clip_path, entry))
+        rendered = is_already_rendered(entry, clip_id)
+        cut_needed = needs_cut(clip_id, options, args)
+        if args.cut_only:
+            skip = not cut_needed or (rendered and not args.file)
+        else:
+            skip = rendered
+        if not skip:
+            pending.append((clip_path, entry, cut_needed))
 
     log(
         f"{len(clips)} clip(s) in videos/raw/, {len(pending)} need processing "
-        f"({len(clips) - len(pending)} already rendered)."
+        f"({len(clips) - len(pending)} already {'cut' if args.cut_only else 'rendered'})."
     )
     if not pending:
         if args.file:
-            log("No video processed (selected clip already ready).")
+            log(f"No video processed (selected clip already {'cut with these settings' if args.cut_only else 'ready'}).")
         else:
             log("No video processed.")
         return 0
 
-    log(
-        f"Loading faster-whisper model '{options['model_size']}' "
-        f"({options['device']}, {options['compute_type']})..."
-    )
-    model = WhisperModel(
-        options["model_size"],
-        device=options["device"],
-        compute_type=options["compute_type"],
-        download_root=DEFAULT_MODEL_DIR,
-    )
-
+    get_model = model_loader(options)
     ready_count = 0
     failed_count = 0
-    for clip_path, entry in pending:
+    for clip_path, entry, cut_needed in pending:
         try:
-            if process_clip(model, clip_path, entry, state, options, args=args):
+            done = not cut_needed or cut_clip(get_model, clip_path, entry, state, options, args=args)
+            if done and not args.cut_only:
+                done = render_clip(clip_path.stem, entry, state, options)
+            if done:
                 ready_count += 1
             else:
                 failed_count += 1
-        except BaseException:  # noqa: BLE001 - one bad clip must not stop the batch
+        except Exception:
             log(f"ERROR: unexpected failure on {clip_path.name}:")
             traceback.print_exc()
             failed_count += 1
 
-    log(f"Done. {ready_count} clip(s) ready, {failed_count} failed.")
+    log(f"Done. {ready_count} clip(s) {'cut' if args.cut_only else 'ready'}, {failed_count} failed.")
     if ready_count == 0 and failed_count == 0:
         log("No video processed.")
     return 0 if failed_count == 0 else 1

@@ -34,12 +34,6 @@ if "%~1"=="" goto :gui
 goto :cli
 
 :gui
-if not exist "%GUI%" (
-    echo [ERROR] scripts\gui.py not found: "%GUI%"
-    echo.
-    pause
-    exit /b 1
-)
 where wscript >nul 2>&1
 if not errorlevel 1 if exist "%GUI_VBS%" (
     start "" wscript //nologo "%GUI_VBS%"

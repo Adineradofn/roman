@@ -14,11 +14,12 @@
 
 This project automates the boring parts of short-form clip production so you can focus on choosing the moments that matter. It runs entirely on Windows with a Python virtual environment, ffmpeg, faster-whisper, and a Tkinter GUI — no console windows, no manual command lines needed for day-to-day use.
 
-The pipeline follows three stages:
+The pipeline follows four stages:
 
 1. **Fetch** — discover clips from Twitch (manual URL list fallback; live scraping is HTTP 403) and download to `videos/raw/`. For Twitch VOD/YouTube URLs, Roman detects highlight candidates (`data/candidates.json`) and downloads only selected sections (`yt-dlp --download-sections`, no full-VOD fallback).
-2. **Process** — transcribe with faster-whisper, build 2–4 word subtitle bursts, render 1080x1920 (9:16) vertical videos into `videos/ready/` (`layout`: `blurred_fill` default or `center_crop`; subtitle safe-zone `subtitle_margin_v`, default 680).
-3. **Upload** — send to YouTube Data API v3 with cooldown and review-only defaults.
+2. **Process** — cut the clip (`cut_mode`), transcribe with faster-whisper into 2–4 word subtitle bursts, and save a clean video plus its subtitle text in `videos/cut/`.
+3. **Preview** — play the clip, set subtitle position and background (blurred bars, black bars, or crop to fill) live, then Apply to render the 1080x1920 (9:16) video into `videos/ready/`. `scripts/run.bat` and the CLI menu do this step automatically with the last saved Preview settings; `scripts/process.py --cut-only` stops before it.
+4. **Upload** — send to YouTube Data API v3 with cooldown and review-only defaults.
 
 On top of the CLI stages, a GUI (`scripts/gui.py`) gives you three main buttons — **Run Program**, **Hook**, **Upload** — plus an Advanced panel, a light/dark lamp toggle, and emoji-safe hook entry.
 
@@ -40,7 +41,7 @@ roman/                      (portable release root)
 ├─ scripts/                 Pipeline + GUI source
 ├─ docs/                    Notes
 ├─ tests/
-└─ videos/                  Runtime media (raw/ready/final) — Night City’s raw footage, analog glitch and all, as if Roman Carax shot it on burnt 35mm in Edgerunners 2
+└─ videos/                  Runtime media (raw/cut/ready/final) — Night City’s raw footage, analog glitch and all, as if Roman Carax shot it on burnt 35mm in Edgerunners 2
 ```
 
 Runtime/local folders (created on use, ignored by git): `.venv/`, `data/`, `logs/`, `videos/*`, `config/config.json`.
@@ -67,7 +68,7 @@ Runtime/local folders (created on use, ignored by git): `.venv/`, `data/`, `logs
 - **Subtitle bursts** are 2–4 words, anchored to the first word's start, clamped before the next word, with no fade and no pre-roll.
 - **Hook text** supports emoji via a UTF-8 file path (`--hook-file`) and a Notepad-safe entry dialog; emoji render with Segoe UI Emoji.
 - **GUI theme** is a lamp in the header: lit bulb = light mode, dim bulb = dark mode; preference saved as `gui_theme` in `config/config.json`.
-- **Idempotency**: clips with an existing non-zero `videos/ready/<clip_id>.mp4` are skipped; failed state entries do not block retries.
+- **Idempotency**: clips with an existing non-zero `videos/ready/<clip_id>.mp4` are skipped; saved cuts in `videos/cut/` are reused instead of transcribing again; failed state entries do not block retries.
 - **Whisper cache is pinned to D:** to avoid C: spillover.
 
 ---

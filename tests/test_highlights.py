@@ -15,6 +15,7 @@ for p in (str(SCRIPTS_DIR), str(ROOT)):
 import highlights  # noqa: E402
 import fetch  # noqa: E402
 import process  # noqa: E402
+import render_look  # noqa: E402
 
 
 class SpikeDetectionTests(unittest.TestCase):
@@ -61,28 +62,17 @@ class SentenceSnapTests(unittest.TestCase):
 
 
 class LayoutTests(unittest.TestCase):
-    def test_blurred_fill_filter_complex(self):
-        cmd = process.build_ffmpeg_command(
-            "ffmpeg", "in.mp4", "sub.ass", "out.mp4", "libx264", 64, True,
-            config={"layout": "blurred_fill", "subtitle_margin_v": 680},
-        )
-        joined = " ".join(cmd)
-        self.assertIn("-filter_complex", cmd)
-        self.assertNotIn("-vf", cmd)
-        self.assertIn("gblur=sigma=20", joined)
-        self.assertIn("overlay=(W-w)/2:(H-h)/2", joined)
-        self.assertIn("subtitles=sub.ass", joined)
+    def test_blurred_background_filter(self):
+        graph = render_look.build_filter(render_look.resolve_background("", "blurred_fill"), 1080, 1920, "sub.ass")
+        self.assertIn("gblur=sigma=5", graph)
+        self.assertIn("overlay=(W-w)/2:(H-h)/2", graph)
+        self.assertIn("subtitles=sub.ass", graph)
 
-    def test_center_crop_uses_vf(self):
-        cmd = process.build_ffmpeg_command(
-            "ffmpeg", "in.mp4", "sub.ass", "out.mp4", "libx264", 64, True,
-            config={"layout": "center_crop"},
-        )
-        joined = " ".join(cmd)
-        self.assertIn("-vf", cmd)
-        self.assertNotIn("-filter_complex", cmd)
-        self.assertNotIn("gblur", joined)
-        self.assertIn("crop=1080:1920", joined)
+    def test_center_crop_filter(self):
+        graph = render_look.build_filter(render_look.resolve_background("", "center_crop"), 1080, 1920, "sub.ass")
+        self.assertNotIn("gblur", graph)
+        self.assertIn("force_original_aspect_ratio=increase", graph)
+        self.assertIn("crop=1080:1920", graph)
 
 
 class FetchSegmentTests(unittest.TestCase):

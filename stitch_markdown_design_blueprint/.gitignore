@@ -1,0 +1,6 @@
+# Blueprint design artifacts - keep source docs, ignore local/editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+*.local
+*.tmp

@@ -46,7 +46,6 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Space+Mono&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
-  <link rel="icon" type="image/png" href="file:///D:/Coding/roman/assets/roman.png">
   <link rel="stylesheet" href="./styles.css">
   <script src="./favicon.js"></script>
 </head>
@@ -59,20 +58,20 @@
             <span class="inline-flex items-center justify-center w-6 h-6 rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-display text-title-md" aria-hidden="true">R</span>
             <span class="font-display text-headline-sm text-light-on-surface dark:text-dark-on-surface tracking-tight">ROMAN</span>
           </div>
-          <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">GUI</span>
+          <span class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">EDITOR</span>
         </div>
         <nav id="nav" aria-label="Pipeline navigation" class="p-gutter-md flex flex-col gap-gutter-xs"></nav>
       </div>
       <div class="p-gutter-md border-t border-light-outline dark:border-dark-outline">
         <p class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">data/state.json</p>
-        <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mt-gutter-xs">Ready verified by file size &gt; 0</p>
+        <p id="sidebar-note" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mt-gutter-xs"></p>
       </div>
     </aside>
 
     <div class="flex-1 min-w-0 flex flex-col">
       <header class="h-14 px-gutter-xl border-b border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex items-center justify-between gap-gutter-lg sticky top-0 z-20">
         <div class="flex items-center gap-gutter-md min-w-0">
-          <h1 id="page-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Dashboard</h1>
+          <h1 id="page-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface"></h1>
           <span id="job-badge" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-[2px] rounded-sm border border-light-success dark:border-dark-success text-light-success dark:text-dark-success font-label text-label-sm">
             <span id="job-badge-icon" class="material-symbols-outlined text-[14px] leading-none" aria-hidden="true">check_circle</span>
             <span id="job-badge-text">Idle</span>
@@ -84,6 +83,10 @@
             <button id="theme-dark" type="button" class="theme-btn px-gutter-sm py-[4px] rounded-sm font-label text-label-sm">Dark</button>
             <button id="theme-light" type="button" class="theme-btn px-gutter-sm py-[4px] rounded-sm font-label text-label-sm">Light</button>
           </div>
+          <div class="flex items-center rounded border border-light-outline dark:border-dark-outline bg-light-surface-elevated dark:bg-dark-surface-elevated p-[2px] gap-[2px]" role="group" aria-label="Language">
+            <button id="lang-en" type="button" class="lang-btn px-gutter-sm py-[4px] rounded-sm font-label text-label-sm">EN</button>
+            <button id="lang-id" type="button" class="lang-btn px-gutter-sm py-[4px] rounded-sm font-label text-label-sm">ID</button>
+          </div>
         </div>
       </header>
 
@@ -91,6 +94,7 @@
         <div id="page-dashboard" class="page"></div>
         <div id="page-fetch" class="page hidden"></div>
         <div id="page-process" class="page hidden"></div>
+        <div id="page-preview" class="page hidden"></div>
         <div id="page-hook" class="page hidden"></div>
         <div id="page-upload" class="page hidden"></div>
         <div id="page-logs" class="page hidden"></div>

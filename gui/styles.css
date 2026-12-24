@@ -53,6 +53,18 @@ html:not(.dark) .muted-cell { color: #5E6268; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #3F4550; border-radius: 2px; }
 html:not(.dark) ::-webkit-scrollbar-thumb { background: #BFBFB7; }
+.lang-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #A0A4AB;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 2px;
+}
+.lang-btn.active { background: #FCEE0A; color: #101114; border-color: #FCEE0A; }
+html:not(.dark) .lang-btn { color: #5E6268; }
+html:not(.dark) .lang-btn.active { background: #D9C900; color: #17181A; border-color: #D9C900; }
 input[type="checkbox"] { accent-color: #FCEE0A; }
 html:not(.dark) input[type="checkbox"] { accent-color: #D9C900; }
 .link-btn {
