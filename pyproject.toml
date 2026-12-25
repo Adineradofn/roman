@@ -14,7 +14,4 @@ dependencies = []
 dev = ["pytest>=8.0"]
 
 [tool.setuptools]
-packages = ["roman", "roman.core", "roman.ui"]
-
-[tool.setuptools.package-data]
-roman = ["bin/*"]
+packages = []
