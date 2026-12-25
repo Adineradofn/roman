@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-r"""Step 1 - fetch new Valorant clips from TwitchTracker.
+r"""Step 1 - fetch new videos from TwitchTracker.
 
 Run with:
     .venv\Scripts\python.exe scripts\fetch.py
 
 Flow:
-  1. Scrape https://twitchtracker.com/games/516575/clips and collect direct
+  1. Scrape https://twitchtracker.com/clips (all games) and collect direct
      Twitch clip links (clips.twitch.tv/<slug> or twitch.tv/<channel>/clip/<slug>).
   2. Deduplicate links and, when falling back, compare manual_urls.txt against
      the clip files already present in videos/raw/ and videos/ready/. A URL is "new" only if
@@ -49,7 +49,7 @@ MANUAL_URLS_FILE = BASE_DIR / "config" / "manual_urls.txt"
 
 CLIP_EXTENSIONS = (".mp4", ".mkv", ".webm", ".mov")
 
-SOURCE_URL = "https://twitchtracker.com/games/516575/clips"
+SOURCE_URL = "https://twitchtracker.com/clips"
 REQUEST_TIMEOUT = 30
 DOWNLOAD_TIMEOUT = 300  # seconds per yt-dlp call
 DOWNLOAD_ATTEMPTS = 4  # YouTube refuses some requests at random

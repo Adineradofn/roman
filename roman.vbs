@@ -37,7 +37,7 @@ If fso.FileExists(iconIco) Then
   lnk.Arguments = """" & gui & """"
   lnk.WorkingDirectory = root
   lnk.IconLocation = iconIco & ",0"
-  lnk.Description = "Roman - Valorant Clip Pipeline"
+  lnk.Description = "Roman - Video Auto-Editor"
   lnk.Save
 End If
 shell.Run cmd, 0, False

@@ -86,7 +86,7 @@ class AddVideoTests(unittest.TestCase):
     def test_long_videos_offer_moments_and_save_the_chosen_ones(self):
         info = {
             "title": "Big stream", "channel": "Ado", "duration": 7200.0, "sound_mb": 200, "replays": [],
-            "chapters": [{"title": "Just Chatting", "start": 0}, {"title": "VALORANT", "start": 3000}],
+            "chapters": [{"title": "Just Chatting", "start": 0}, {"title": "Video Games", "start": 3000}],
         }
         found = [{"start": 3600, "end": 3635, "score": 1.0}]
         link = "https://www.twitch.tv/videos/123"
@@ -108,7 +108,7 @@ class AddVideoTests(unittest.TestCase):
         self.assertTrue((self.raw / "vod_123_3600-3635.mp4").is_file())
         title, description = posting.suggested_text(posting.read_record("vod_123_3600-3635"))
         self.assertEqual(title, "Big stream")
-        self.assertIn("#ado #valorant #twitchclips", description)
+        self.assertIn("#ado #videogames #twitchclips", description)
         with self.assertRaises(ValueError):
             add_video.moments_file("../state")
 

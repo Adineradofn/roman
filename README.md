@@ -73,6 +73,8 @@ Things to know:
 - **Long videos** (Twitch streams and YouTube) are never downloaded whole. Roman scans them for the liveliest moments, like a netrunner skimming a braindance. Tick the ones you want, or type your own times, and each one becomes its own video.
 - YouTube often shares which parts are replayed most, so that takes only seconds. Otherwise Roman listens to the whole video, which uses about 90 MB of internet data per hour of Twitch stream, or about 20 MB per hour of YouTube video. It asks first when that is more than 100 MB, and deletes the sound afterwards.
 
+**Out of ideas?** Under **Advanced**, **Get a new video** looks for a popular Twitch clip from any game on TwitchTracker. That site often blocks Roman; then it uses your saved links.
+
 ### 2. Process — the ripperdoc's chair
 
 Pick a **Cut Mode**, select your video, then choose **Process Selected**.

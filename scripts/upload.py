@@ -67,7 +67,7 @@ UPLOAD_INTERVAL_SECONDS = 3 * 60 * 60  # 10800 seconds between uploads
 UPLOAD_SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
 UPLOAD_CHUNK_SIZE = 4 * 1024 * 1024  # resumable upload chunk size
 DEFAULT_TITLE_TEMPLATE = "{channel} - {title}"
-DEFAULT_DESCRIPTION = "Valorant clip. #valorant #shorts"
+DEFAULT_DESCRIPTION = "New video. #video #shorts"
 DEFAULT_CATEGORY_ID = "20"  # Gaming
 DEFAULT_PRIVACY = "public"
 
@@ -168,8 +168,8 @@ def build_video_metadata(entry, options, overrides=None):
     """Build the videos.insert snippet/status body for one clip."""
     overrides = overrides or {}
     clip_id = entry.get("id") or Path(str(entry.get("file") or entry.get("ready_file") or "clip")).stem
-    title = entry.get("title") or clip_id or "Valorant clip"
-    channel = entry.get("channel") or entry.get("creator") or "Valorant"
+    title = entry.get("title") or clip_id or "Video"
+    channel = entry.get("channel") or entry.get("creator") or "Video"
     rendered_title = options["title_template"].format(
         channel=channel, title=title, clip_id=clip_id
     )
@@ -177,7 +177,7 @@ def build_video_metadata(entry, options, overrides=None):
     rendered_title = rendered_title.replace("\n", " ").strip()[:100]
 
     description = overrides.get("description") if overrides.get("description") is not None else options["description"]
-    tags = overrides.get("tags") if overrides.get("tags") else ["valorant", "gaming", "clips", "shorts"]
+    tags = overrides.get("tags") if overrides.get("tags") else ["video", "gaming", "clips", "shorts"]
     privacy = overrides.get("privacy") or options["privacy"]
     if privacy not in ("public", "unlisted", "private"):
         privacy = options["privacy"]
