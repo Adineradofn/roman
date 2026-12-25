@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -150,6 +151,30 @@ class JobTests(unittest.TestCase):
         used = json.loads((self.dir / "args.json").read_text())
         self.assertEqual([Path(value).name for value in used if value.endswith(".mp4")], ["vod_a_1-30.mp4", "vod_a_100-130.mp4"])
         self.assertEqual([(r["name"], r["status"]) for r in self.api.poll_job()["results"]], [("vod_a_1-30", "prepared"), ("vod_a_100-130", "unprepared")])
+
+
+@unittest.skipUnless(os.name == "nt", "needs Windows")
+class WindowIconTests(unittest.TestCase):
+    def test_the_window_keeps_the_roman_icon(self):
+        import clr
+        clr.AddReference("System.Drawing")
+        clr.AddReference("System.Windows.Forms")
+        from System import GC
+        from System.Drawing import Icon
+        from System.Windows.Forms import Form
+
+        def pixels(icon):
+            picture = icon.ToBitmap()
+            return [picture.GetPixel(x, y).ToArgb() for x in range(0, picture.Width, 4) for y in range(0, picture.Height, 4)]
+
+        form = Form()
+        self.addCleanup(form.Dispose)
+        roman = pixels(Icon(str(gui_web.ICON_ICO)))
+        self.assertNotEqual(pixels(form.Icon), roman)
+        gui_web._set_window_icon(mock.Mock(native=form))
+        GC.Collect()
+        GC.WaitForPendingFinalizers()
+        self.assertEqual(pixels(form.Icon), roman)
 
 
 if __name__ == "__main__":

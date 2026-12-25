@@ -1254,7 +1254,7 @@ def main():
         print(f"GUI file not found: {index}")
         raise SystemExit(1)
 
-    webview.create_window(
+    window = webview.create_window(
         title="Roman - Clip Pipeline",
         url=index.resolve().as_uri(),
         js_api=api,
@@ -1268,11 +1268,8 @@ def main():
     icon = _app_icon_path()
     ensure_favicon()
 
-    def _on_started():
-        _apply_winforms_icon()
-
-    threading.Thread(target=lambda: (time.sleep(1.5), _apply_winforms_icon()), daemon=True).start()
-    webview.start(func=_on_started, debug=False, icon=icon)
+    window.events.before_show += lambda: _set_window_icon(window)
+    webview.start(debug=False, icon=icon)
     api.shutdown()
 
 
@@ -1312,41 +1309,27 @@ def ensure_favicon():
         return None
 
 
-def _apply_winforms_icon():
+def _set_window_icon(window):
+    """Give the window Roman's own icon; from outside it would fall back to the Python icon."""
     if os.name != "nt" or not ICON_ICO.exists():
         return
     try:
-        import ctypes
-        from ctypes import wintypes
         import clr
         clr.AddReference("System.Drawing")
-        from System.Drawing import Icon as DotNetIcon
-        u = ctypes.windll.user32
-        u.SendMessageW.restype = ctypes.c_void_p
-        u.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
-        u.GetWindowTextLengthW.restype = ctypes.c_int
-        u.GetWindowTextW.restype = ctypes.c_int
-        EnumWindowsProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-        target_pid = os.getpid()
-        icon = DotNetIcon(str(ICON_ICO))
-        ptr = ctypes.c_void_p(icon.Handle.ToInt64())
-        def cb(hwnd, lparam):
-            if not u.IsWindowVisible(hwnd):
-                return True
-            n = u.GetWindowTextLengthW(hwnd)
-            if n <= 0:
-                return True
-            buf = ctypes.create_unicode_buffer(n + 1)
-            u.GetWindowTextW(hwnd, buf, n + 1)
-            pid = wintypes.DWORD()
-            u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-            if pid.value == target_pid and "Roman" in buf.value:
-                u.SendMessageW(ctypes.c_void_p(hwnd), 0x0080, ctypes.c_void_p(1), ptr)
-                u.SendMessageW(ctypes.c_void_p(hwnd), 0x0080, ctypes.c_void_p(0), ptr)
-            return True
-        u.EnumWindows(EnumWindowsProc(cb), 0)
+        clr.AddReference("System.Windows.Forms")
+        from System import Action
+        from System.Drawing import Icon
+        form = window.native
+
+        def apply():
+            form.Icon = Icon(str(ICON_ICO))
+
+        if form.InvokeRequired:
+            form.Invoke(Action(apply))
+        else:
+            apply()
     except Exception:
-        pass
+        traceback.print_exc()
 
 
 if __name__ == "__main__":
