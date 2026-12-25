@@ -7,8 +7,13 @@
     applying: false,
     seeking: false,
     loadSeq: 0,
+    dataSeq: 0,
+    bound: false,
+    visible: false,
+    lookReady: false,
+    resumeAt: null,
     drawHandle: 0,
-    language: 'en',
+    language: '',
     captions: [],
     edited: false,
     activeCaption: -1,
@@ -26,8 +31,6 @@
 
   const i18n = {
     en: {
-      'title': 'Preview',
-      'idle': 'Idle',
       'running': 'Rendering...',
       'done': 'Done',
       'error': 'Error',
@@ -55,7 +58,6 @@
       'rendered': 'Saved {file}. It is now on the Ready to post page.',
       'apply_error': 'Apply failed: {error}',
       'load_error': 'Could not load this video. {error}',
-      'restart': 'Roman was updated while it was open. Close all Roman windows and open it again.',
       'play_error': 'Could not play this video: {error}',
       'look_title': 'Subtitle & Background',
       'look_note': 'Changes show right away. Apply creates the finished video in videos/final/.',
@@ -71,7 +73,8 @@
       'hook_overlap': 'The hook overlaps the subtitles.',
       'saved': 'Saved',
       'edit_error': 'Your change was not saved: {error}',
-      'locked_note': 'This is a finished video, so it can only be watched. To adjust it, select its raw clip on the Process page and run Process Selected.',
+      'locked_title': 'Finished video',
+      'locked_note': 'You can only watch this one. To adjust it, select its raw clip on the Process page and run Process Selected.',
       'margin_title': 'Subtitle Position',
       'background_title': 'Background',
       'group_cut': 'Adjustable (cut)',
@@ -80,14 +83,12 @@
       'high': 'High',
       'middle': 'Middle',
       'low': 'Low',
-      'default': 'Default (680)',
+      'default': 'Default',
       'background_blur': 'Blurred bars',
       'background_keep': 'Black bars',
       'background_none': 'Crop to fill',
     },
     id: {
-      'title': 'Pratinjau',
-      'idle': 'Siaga',
       'running': 'Merender...',
       'done': 'Selesai',
       'error': 'Error',
@@ -115,7 +116,6 @@
       'rendered': '{file} tersimpan. Sekarang ada di halaman Siap Diposting.',
       'apply_error': 'Gagal menerapkan: {error}',
       'load_error': 'Video ini tidak bisa dimuat. {error}',
-      'restart': 'Roman diperbarui saat masih terbuka. Tutup semua jendela Roman lalu buka lagi.',
       'play_error': 'Video ini tidak bisa diputar: {error}',
       'look_title': 'Subtitle & Latar Belakang',
       'look_note': 'Perubahan langsung terlihat. Terapkan membuat video jadi di videos/final/.',
@@ -131,7 +131,8 @@
       'hook_overlap': 'Hook menutupi subtitle.',
       'saved': 'Tersimpan',
       'edit_error': 'Perubahan tidak tersimpan: {error}',
-      'locked_note': 'Ini video jadi, hanya bisa ditonton. Untuk mengubahnya, pilih clip raw di halaman Proses lalu klik Proses Terpilih.',
+      'locked_title': 'Video jadi',
+      'locked_note': 'Video ini hanya bisa ditonton. Untuk mengubahnya, pilih clip raw di halaman Proses lalu klik Proses Terpilih.',
       'margin_title': 'Posisi Subtitle',
       'background_title': 'Latar Belakang',
       'group_cut': 'Bisa diatur (cut)',
@@ -140,7 +141,7 @@
       'high': 'Atas',
       'middle': 'Tengah',
       'low': 'Bawah',
-      'default': 'Default (680)',
+      'default': 'Default',
       'background_blur': 'Bar blur',
       'background_keep': 'Bar hitam',
       'background_none': 'Potong penuh layar',
@@ -164,6 +165,7 @@
     const el = $('preview-status');
     el.className = `status-chip chip-${kind}`;
     el.textContent = text;
+    el.hidden = kind === 'idle';
   }
 
   function toast(msg, kind = 'info') {
@@ -186,10 +188,12 @@
   }
 
   function applyLabels() {
-    $('preview-title').textContent = t('title');
     $('btn-refresh').innerHTML = `<span class="material-symbols-outlined text-[16px]">refresh</span>${esc(t('refresh'))}`;
     $('btn-apply').innerHTML = `<span class="material-symbols-outlined text-[18px]">check</span>${esc(t('apply'))}`;
     $('look-title').textContent = t('look_title');
+    $('look-note').textContent = t('look_note');
+    $('locked-title').textContent = t('locked_title');
+    $('locked-note').textContent = t('locked_note');
     $('captions-title').textContent = t('captions_title');
     $('hook-title').textContent = t('hook_title');
     $('hook-hint').textContent = t('hook_hint');
@@ -199,12 +203,14 @@
     $('hook-time-title').textContent = t('hook_time');
     $('hook-seconds-unit').textContent = t('hook_unit');
     $('hook-time').innerHTML = `<option value="always">${esc(t('hook_always'))}</option><option value="fade">${esc(t('hook_fade'))}</option>`;
+    $('hook-time').value = state.hook.seconds ? 'fade' : 'always';
     armReset(false);
     $('btn-reset-captions').title = t('captions_reset_hint');
     $('margin-title').textContent = t('margin_title');
     $('background-title').textContent = t('background_title');
     $('preview-background').innerHTML = ['blur', 'keep', 'none']
       .map((key) => `<option value="${key}">${esc(t(`background_${key}`))}</option>`).join('');
+    $('preview-background').value = state.background;
     for (const key of ['high', 'middle', 'low', 'default']) {
       document.querySelector(`[data-margin="preset-${key}"]`).textContent = t(key);
     }
@@ -263,10 +269,27 @@
     button.setAttribute('aria-label', button.title);
   }
 
+  function setLayout() {
+    const d = state.data;
+    const v = video();
+    const wide = d?.editable ? d.width > d.height : v.videoWidth > v.videoHeight;
+    $('preview-grid').classList.toggle('empty', !d);
+    $('preview-grid').classList.toggle('wide', !!d && wide);
+    $('preview-side').hidden = !d?.editable;
+    $('preview-locked').hidden = !d || d.editable;
+  }
+
+  function renderClips() {
+    const { clips, target } = state.data;
+    $('preview-target').innerHTML = ['cut', 'ready', 'final'].map((folder) => {
+      const items = clips.filter((c) => c.folder === folder);
+      if (!items.length) return '';
+      return `<optgroup label="${esc(t(`group_${folder}`))}">${items.map((c) => `<option value="${esc(c.id)}" ${c.id === target ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>`;
+    }).join('');
+  }
+
   function renderCaptions() {
-    const editable = !!state.data?.editable;
-    $('captions').hidden = !editable;
-    $('preview-workspace').classList.toggle('side', editable && state.data.height > state.data.width);
+    setLayout();
     $('captions-list').innerHTML = state.captions.map((c, i) => {
       const time = clock(c.start);
       return `<li class="caption-row" data-index="${i}">
@@ -698,13 +721,18 @@
     const seq = ++state.loadSeq;
     v.pause();
     setPlayable(false);
-    showPlaceholder(t('loading'));
+    if (!state.visible) return;
+    const resumeAt = state.resumeAt;
+    if (resumeAt === null) showPlaceholder(t('loading'));
     v.onloadeddata = () => {
       if (seq !== state.loadSeq) return;
       $('preview-seek').max = String(v.duration || 0);
       setPlayable(true);
+      setLayout();
+      state.resumeAt = null;
       const first = state.captions.find((c) => !c.hidden);
-      if (first) v.currentTime = (first.start + first.end) / 2;
+      if (resumeAt !== null) v.currentTime = resumeAt;
+      else if (first) v.currentTime = (first.start + first.end) / 2;
       draw();
       updateTime();
     };
@@ -734,34 +762,20 @@
     state.margin = value;
     $('preview-margin').value = String(value);
     $('preview-margin-label').textContent = String(value);
+    document.querySelectorAll('[data-margin]').forEach((btn) => btn.classList.toggle('active', marginPreset(btn.dataset.margin) === value));
     draw();
     if (state.data) warnOverlap();
   }
 
   async function loadData(target = state.target, keepLook = false) {
+    const seq = ++state.dataSeq;
     try {
       await saveEdits();
       state.dirty = { captions: false, hook: false };
       state.saving = Promise.resolve(true);
-      const boot = await apiCall('get_bootstrap');
-      state.language = boot.language === 'id' ? 'id' : 'en';
-      document.documentElement.lang = state.language;
-      document.documentElement.classList.toggle('dark', boot.theme !== 'light');
-      applyLabels();
       const d = await apiCall('get_preview_data', target);
+      if (seq !== state.dataSeq) return;
       if (d?.ok === false) throw new Error(d.error || t('load_error', { error: '' }));
-      if (d.clips?.length && (!d.video_url || !d.captions || !d.hook)) {
-        state.data = null;
-        state.captions = [];
-        renderCaptions();
-        renderHook();
-        state.loadSeq++;
-        unloadVideo();
-        setControls();
-        showPlaceholder(t('restart'));
-        setStatus(t('error'), 'failed');
-        return;
-      }
       state.data = d;
       state.captions = d.captions || [];
       state.edited = !!d.edited;
@@ -775,27 +789,23 @@
         showPlaceholder(t('no_video'));
         $('preview-target').innerHTML = '<option value="">-</option>';
         setControls();
-        setStatus(t('idle'), 'pending');
+        setStatus('', 'idle');
         return;
       }
       state.target = d.target;
-      $('preview-target').innerHTML = ['cut', 'ready', 'final'].map((folder) => {
-        const items = d.clips.filter((c) => c.folder === folder);
-        if (!items.length) return '';
-        return `<optgroup label="${esc(t(`group_${folder}`))}">${items.map((c) => `<option value="${esc(c.id)}" ${c.id === d.target ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>`;
-      }).join('');
+      renderClips();
       $('preview-margin').min = d.margin_min;
       $('preview-margin').max = d.margin_max;
-      if (!keepLook) {
+      if (!keepLook || !state.lookReady) {
+        state.lookReady = true;
         state.background = d.background;
         setMargin(d.margin_v);
       }
       $('preview-background').value = state.background;
-      $('look-note').textContent = t(d.editable ? 'look_note' : 'locked_note');
       renderCaptions();
       renderHook();
       setControls();
-      setStatus(t('idle'), 'ready');
+      setStatus('', 'idle');
       loadVideo(d.video_url);
     } catch (e) {
       setStatus(t('error'), 'failed');
@@ -825,13 +835,10 @@
       state.applying = false;
       const d = await apiCall('get_preview_data', state.target);
       if (d?.ok && !d.clips.some((c) => c.id === r.output)) throw new Error(t('load_error', { error: '' }));
-      const position = video().currentTime;
       const playing = !video().paused;
+      if (state.visible) state.resumeAt = video().currentTime;
       await loadData(state.target, true);
-      video().addEventListener('loadeddata', () => {
-        video().currentTime = position;
-        if (playing) video().play().catch(() => {});
-      }, { once: true });
+      if (playing && state.visible) video().addEventListener('loadeddata', () => video().play().catch(() => {}), { once: true });
     } catch (e) {
       toast(t('apply_error', { error: e.message || e }), 'error');
       setStatus(t('error'), 'failed');
@@ -857,7 +864,7 @@
     $('btn-mute').addEventListener('click', () => { v.muted = !v.muted; });
     $('btn-refresh').addEventListener('click', () => loadData());
     $('btn-apply').addEventListener('click', applyLook);
-    $('preview-target').addEventListener('change', (e) => loadData(e.target.value, true));
+    $('preview-target').addEventListener('change', (e) => { state.resumeAt = null; loadData(e.target.value, true); });
     $('preview-seek').addEventListener('input', (e) => {
       state.seeking = true;
       v.currentTime = Number(e.target.value);
@@ -867,27 +874,60 @@
     $('preview-background').addEventListener('change', (e) => { state.background = e.target.value; draw(); });
     document.querySelectorAll('[data-margin]').forEach((btn) => btn.addEventListener('click', () => setMargin(marginPreset(btn.dataset.margin))));
     document.addEventListener('keydown', (e) => {
-      if (e.code !== 'Space' || ['BUTTON', 'SELECT', 'INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      if (!state.visible || e.code !== 'Space' || ['BUTTON', 'SELECT', 'INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
       e.preventDefault();
       togglePlay();
     });
   }
 
-  async function boot() {
-    bind();
-    const waitApi = async () => {
-      for (let i = 0; i < 50; i++) {
-        if (window.pywebview?.api?.get_preview_data) return true;
-        await new Promise((r) => setTimeout(r, 100));
+  async function show(language) {
+    state.visible = true;
+    if (!state.bound) {
+      bind();
+      state.bound = true;
+    }
+    if (language !== state.language) {
+      state.language = language;
+      applyLabels();
+      if (state.data) {
+        renderClips();
+        renderCaptions();
+        setControls();
+        $('hook-note').textContent = '';
+        warnOverlap();
       }
-      return !!window.pywebview?.api?.get_preview_data;
-    };
-    if (!(await waitApi())) {
-      $('preview-placeholder').textContent = 'Python API is not ready.';
+    }
+    if (state.data && !video().getAttribute('src')) loadVideo(state.data.video_url);
+    if (state.applying) return;
+    if (!state.data) {
+      await loadData();
       return;
     }
-    await loadData(window.__romanPreviewTarget || '');
+    const seq = ++state.dataSeq;
+    try {
+      const d = await apiCall('get_preview_data', state.target);
+      if (seq !== state.dataSeq || state.applying) return;
+      const same = ['target', 'video_url', 'version', 'width', 'height', 'font_size'].every((key) => d[key] === state.data[key]);
+      if (!same) {
+        state.resumeAt = null;
+        await loadData(state.target, true);
+        return;
+      }
+      state.data.clips = d.clips;
+      renderClips();
+    } catch (e) {
+      toast(String(e.message || e), 'error');
+    }
   }
 
-  window.addEventListener('DOMContentLoaded', boot);
+  function leave() {
+    state.visible = false;
+    if (!state.bound) return;
+    if (state.data && !$('btn-play').disabled) state.resumeAt = video().currentTime;
+    state.loadSeq++;
+    unloadVideo();
+    saveEdits();
+  }
+
+  window.romanPreview = { show, leave };
 })();

@@ -47,6 +47,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Space+Mono&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./preview.css">
   <script src="./favicon.js"></script>
 </head>
 <body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
@@ -94,7 +95,109 @@
         <div id="page-dashboard" class="page"></div>
         <div id="page-fetch" class="page hidden"></div>
         <div id="page-process" class="page hidden"></div>
-        <div id="page-preview" class="page hidden"></div>
+        <div id="page-preview" class="page hidden">
+          <div class="panel preview-toolbar">
+            <label for="preview-target" class="field-label mb-0 shrink-0">Video</label>
+            <select id="preview-target" class="select mono"></select>
+            <span id="preview-status" class="status-chip chip-pending" role="status" hidden></span>
+            <button id="btn-refresh" type="button" class="btn-ghost shrink-0"></button>
+            <button id="btn-apply" type="button" class="btn-primary shrink-0" disabled></button>
+          </div>
+          <div id="preview-grid" class="preview-grid empty">
+            <section class="panel preview-player" aria-label="Video">
+              <div class="preview-stage">
+                <div id="preview-placeholder" class="small-note preview-placeholder"></div>
+                <canvas id="preview-canvas" class="preview-canvas hidden" aria-label="Video preview"></canvas>
+                <video id="preview-video" class="preview-source" playsinline preload="auto"></video>
+              </div>
+              <div class="preview-transport">
+                <input id="preview-seek" type="range" min="0" max="0" step="0.01" value="0" class="slider" aria-label="Position" disabled>
+                <div class="flex items-center gap-gutter-md">
+                  <button id="btn-play" type="button" class="btn-primary preview-play" disabled></button>
+                  <span id="preview-seek-label" class="small-note mono flex-1">0:00 / 0:00</span>
+                  <button id="btn-mute" type="button" class="btn-ghost"></button>
+                </div>
+              </div>
+            </section>
+            <div id="preview-side" class="preview-side" hidden>
+              <section id="captions" class="panel captions" aria-labelledby="captions-title">
+                <div class="panel-header flex items-start justify-between gap-gutter-md">
+                  <div class="min-w-0">
+                    <h2 id="captions-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
+                    <p id="captions-note" class="mt-1 small-note" role="status"></p>
+                  </div>
+                  <button id="btn-reset-captions" type="button" class="btn-ghost shrink-0"></button>
+                </div>
+                <ol id="captions-list" class="captions-list"></ol>
+              </section>
+              <div class="preview-settings">
+                <section class="panel" aria-labelledby="hook-title">
+                  <div class="panel-header">
+                    <h2 id="hook-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
+                    <p id="hook-hint" class="mt-1 small-note"></p>
+                  </div>
+                  <div class="panel-body preview-fields">
+                    <div>
+                      <div class="field-row">
+                        <label id="hook-text-title" for="hook-text" class="field-label mb-0"></label>
+                        <span id="hook-note" class="small-note" role="status"></span>
+                      </div>
+                      <textarea id="hook-text" class="textarea hook-text" rows="2" maxlength="150" spellcheck="false"></textarea>
+                    </div>
+                    <div>
+                      <div class="field-row">
+                        <label id="hook-top-title" for="hook-top" class="field-label mb-0"></label>
+                        <span id="hook-warning" class="small-note hook-warning" role="status"></span>
+                      </div>
+                      <input id="hook-top" type="range" min="40" max="1700" step="10" value="320" class="slider">
+                    </div>
+                    <div>
+                      <label id="hook-time-title" for="hook-time" class="field-label"></label>
+                      <div class="flex items-center gap-gutter-sm">
+                        <select id="hook-time" class="select flex-1 min-w-0"></select>
+                        <span id="hook-seconds-wrap" class="flex items-center gap-gutter-sm shrink-0" hidden>
+                          <input id="hook-seconds" type="number" min="0.5" max="600" step="0.5" value="2" class="input" aria-labelledby="hook-time-title hook-seconds-unit">
+                          <span id="hook-seconds-unit" class="small-note"></span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+                <section class="panel" aria-labelledby="look-title">
+                  <div class="panel-header">
+                    <h2 id="look-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
+                    <p id="look-note" class="mt-1 small-note"></p>
+                  </div>
+                  <div class="panel-body preview-fields">
+                    <div>
+                      <div class="field-row">
+                        <label id="margin-title" for="preview-margin" class="field-label mb-0"></label>
+                        <span id="preview-margin-label" class="mono text-body-sm text-light-secondary dark:text-dark-secondary">680</span>
+                      </div>
+                      <input id="preview-margin" type="range" min="40" max="1880" step="20" value="680" class="slider">
+                      <div class="preset-row" role="group" aria-labelledby="margin-title">
+                        <button type="button" class="preset-btn" data-margin="preset-high"></button>
+                        <button type="button" class="preset-btn" data-margin="preset-middle"></button>
+                        <button type="button" class="preset-btn" data-margin="preset-low"></button>
+                        <button type="button" class="preset-btn" data-margin="preset-default"></button>
+                      </div>
+                    </div>
+                    <div>
+                      <label id="background-title" class="field-label" for="preview-background"></label>
+                      <select id="preview-background" class="select"></select>
+                    </div>
+                  </div>
+                </section>
+              </div>
+            </div>
+            <section id="preview-locked" class="panel preview-locked" aria-labelledby="locked-title" hidden>
+              <div class="panel-header">
+                <h2 id="locked-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
+                <p id="locked-note" class="mt-1 small-note"></p>
+              </div>
+            </section>
+          </div>
+        </div>
         <div id="page-post" class="page hidden"></div>
         <div id="page-logs" class="page hidden"></div>
         <div id="page-settings" class="page hidden"></div>
@@ -103,6 +206,7 @@
   </div>
 
   <div id="toast-wrap" class="fixed bottom-4 right-4 flex flex-col gap-2 z-50 pointer-events-none"></div>
+  <script src="./preview.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

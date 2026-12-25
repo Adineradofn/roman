@@ -106,11 +106,6 @@
       'process.interesting_method': 'Interesting Method',
       'process.method_analysis': 'Analysis (chat / heatmap, audio fallback)',
       'process.method_audio': 'Audio activity',
-      'preview.title': 'Preview',
-      'preview.open': 'Open Preview Window',
-      'preview.open_note': 'Fix the subtitles, add a hook, set the background, then apply to create the final video.',
-      'preview.window_ready': 'Preview window opened.',
-      'preview.no_video': 'No processed video available yet.',
       'post.title': 'Ready to post',
       'post.subtitle': 'Copy the title and description, post the video yourself, then mark it as posted.',
       'post.to_post': 'To post',
@@ -252,11 +247,6 @@
       'process.interesting_method': 'Metode Bagian Menarik',
       'process.method_analysis': 'Analisis (chat / heatmap, fallback audio)',
       'process.method_audio': 'Aktivitas audio',
-      'preview.title': 'Pratinjau',
-      'preview.open': 'Buka Jendela Pratinjau',
-      'preview.open_note': 'Perbaiki subtitle, tambah hook, atur latar belakang, lalu terapkan untuk membuat video final.',
-      'preview.window_ready': 'Jendela pratinjau dibuka.',
-      'preview.no_video': 'Belum ada video yang diproses.',
       'post.title': 'Siap Diposting',
       'post.subtitle': 'Salin judul dan deskripsi, posting videonya sendiri, lalu tandai sudah diposting.',
       'post.to_post': 'Belum diposting',
@@ -455,6 +445,7 @@
       savePostText();
       $('post-video')?.pause();
     }
+    if (state.page === 'preview' && key !== 'preview') window.romanPreview.leave();
     state.page = key;
     renderNav();
     document.querySelectorAll('.page').forEach((p) => p.classList.add('hidden'));
@@ -788,49 +779,7 @@
     });
   }
   async function loadPreview() {
-    let d;
-    try {
-      d = await apiCall('get_preview_data');
-    } catch (e) {
-      $('page-preview').innerHTML = panel(t('preview.title'), null, `<p class="text-light-error dark:text-dark-error">${esc(String(e.message || e))}</p>`);
-      return;
-    }
-    state.preview = d; state.job = d.job || state.job;
-    const clips = d.clips || [];
-    const options = clips.map(c => `<option value="${esc(c.id)}" ${c.id === d.target ? 'selected' : ''}>${esc(c.id)}</option>`).join('')
-      || '<option value="">(no videos)</option>';
-    $('page-preview').innerHTML = `
-      <div class="flex items-end justify-between gap-4 mb-6">
-        <div>
-          <p class="font-display text-display-md">${esc(t('preview.title'))}</p>
-          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(t('preview.open_note'))}</p>
-        </div>
-      </div>
-      <div class="grid grid-cols-12 gap-4">
-        <div class="col-span-6">
-          ${panel(t('preview.title'), t('preview.open_note'), `
-            <div class="space-y-4">
-              <div>
-                <label class="field-label" for="preview-target">Video</label>
-                <select id="preview-target" class="select mono">${options}</select>
-              </div>
-              <button class="btn-primary justify-center" data-action="open-preview-window" ${clips.length ? '' : 'disabled'}>
-                <span class="material-symbols-outlined text-[18px]">visibility</span>${esc(t('preview.open'))}
-              </button>
-              <p class="small-note">${esc(t('preview.open_note'))}</p>
-            </div>
-          `)}
-        </div>
-      </div>`;
-    $('page-preview').querySelector('[data-action="open-preview-window"]').addEventListener('click', async () => {
-      const name = $('preview-target').value;
-      if (!name) { toast(t('preview.no_video'), 'warn'); return; }
-      try {
-        const r = await apiCall('open_preview_window', name);
-        if (r?.ok === false) toast(r.error || 'Preview failed', 'error');
-        else toast(t('preview.window_ready'), 'success');
-      } catch (e) { toast(String(e.message || e), 'error'); }
-    });
+    await window.romanPreview.show(state.language);
   }
 
   const isPosted = (clip) => clip.posts.length > 0;
@@ -1223,7 +1172,7 @@
         if (ev && ev[0] === 'done') {
           const payload = ev[1] || {};
           const ok = payload.exit_code === 0;
-          toast(ok
+          if (!String(payload.name || '').startsWith('Apply ')) toast(ok
             ? t('toast.job_done', { name: payload.name || 'Job' })
             : t('toast.job_failed', { name: payload.name || 'Job', code: payload.exit_code }), ok ? 'success' : 'error');
           await refreshCurrent();
@@ -1280,19 +1229,7 @@
     } catch (e) {
       toast('Gagal memuat bootstrap.', 'error');
     }
-    window.__romanOpenPreview = async (target) => {
-      try {
-        await apiCall('open_preview_window', target);
-      } catch (e) {
-        console.error(e);
-      }
-    };
     await goPage('dashboard');
-    if (window.__romanBootPreview) {
-      const target = window.__romanBootPreview;
-      window.__romanBootPreview = null;
-      window.__romanOpenPreview(target);
-    }
     state.pollTimer = setInterval(pollJob, 1500);
   }
 

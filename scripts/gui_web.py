@@ -338,7 +338,6 @@ class Api:
             "manual_urls_exists": MANUAL_URLS_FILE.exists(),
             "python_exists": PY.exists(),
             "ffmpeg_cache": str(WHISPER_CACHE),
-            "queued_preview_target": getattr(self, "_queued_preview_target", None),
             "nav": [
                 {"key": "dashboard", "label": "Dashboard"},
                 {"key": "fetch", "label": "Fetch"},
@@ -445,52 +444,11 @@ class Api:
             "job": self._snapshot_job(),
         }
 
-    def open_preview_window(self, target_name=None):
-        import webview
-
-        selected = (target_name or "").strip() if isinstance(target_name, str) else ""
-        name = selected or next((c["id"] for c in _preview_clips()), None)
-        self._preview_target = name
-        preview_html = (GUI_DIR / "preview.html").resolve()
-        if not preview_html.exists():
-            return {"ok": False, "error": f"Preview window tidak ditemukan: {preview_html}"}
-        api = self
-        window = webview.create_window(
-            title="Roman - Preview",
-            url=preview_html.as_uri(),
-            js_api=api,
-            width=820,
-            height=960,
-            min_size=(640, 680),
-            background_color="#101114",
-            text_select=True,
-            on_top=False,
-        )
-        try:
-            window.evaluate_js(f"window.__romanPreviewTarget = {json.dumps(name)};")
-        except Exception:
-            pass
-        if len(webview.windows) > 1:
-            return {"ok": True, "target": name, "reused": True}
-        main_win = webview.windows[0] if webview.windows else None
-        if main_win is None:
-            return {"ok": False, "error": "Main window belum siap."}
-        main_win._roman_initial_target = name
-        try:
-            main_win.evaluate_js(
-                "window.__romanOpenPreview = window.__romanOpenPreview || function(){};"
-                f"window.__romanOpenPreview({json.dumps(name)});"
-            )
-            return {"ok": True, "target": name}
-        except Exception:
-            self._queued_preview_target = name
-            return {"ok": True, "target": name, "queued": True}
-
     def get_preview_data(self, target_name=None):
         clips = _preview_clips()
         if not clips:
             return {"ok": True, "clips": [], "target": None, "job": self._snapshot_job()}
-        wanted = str(target_name or "").strip() or getattr(self, "_preview_target", None)
+        wanted = str(target_name or "").strip()
         clip = next((c for c in clips if c["id"] == wanted), clips[0])
         path = PREVIEW_FOLDERS[clip["folder"]] / clip["name"]
         data = look.read_cut(CUT_DIR, path.stem) if clip["editable"] else None
@@ -883,7 +841,7 @@ def main():
         print(f"GUI file tidak ditemukan: {index}")
         raise SystemExit(1)
 
-    main_window = webview.create_window(
+    webview.create_window(
         title="Roman - Clip Pipeline",
         url=index.resolve().as_uri(),
         js_api=api,
@@ -899,15 +857,6 @@ def main():
 
     def _on_started():
         _apply_winforms_icon()
-        queued = getattr(api, "_queued_preview_target", None) or getattr(main_window, "_roman_initial_target", None)
-        if queued:
-            api._queued_preview_target = None
-            try:
-                main_window.evaluate_js(
-                    "window.__romanBootPreview = " + json.dumps(queued) + ";"
-                )
-            except Exception:
-                pass
 
     threading.Thread(target=lambda: (time.sleep(1.5), _apply_winforms_icon()), daemon=True).start()
     webview.start(func=_on_started, debug=False, icon=icon)
