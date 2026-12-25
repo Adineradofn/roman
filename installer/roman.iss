@@ -1,0 +1,125 @@
+#ifndef AppVersion
+  #error Build with installer\build.ps1
+#endif
+
+[Setup]
+AppId={{6E0B2D3C-5B0E-4E0B-9C57-8A1F6D7E2B94}
+AppName=Roman
+AppVersion={#AppVersion}
+AppVerName=Roman {#AppVersion}
+AppPublisher=Adineradofn
+AppPublisherURL=https://github.com/Adineradofn/roman
+AppSupportURL=https://github.com/Adineradofn/roman/issues
+AppUpdatesURL=https://github.com/Adineradofn/roman/releases
+VersionInfoVersion={#AppVersion}
+DefaultDirName={localappdata}\Programs\Roman
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+RedirectionGuard=no
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.17763
+ExtraDiskSpaceRequired=1100000000
+SetupIconFile={#Stage}\app\assets\roman.ico
+UninstallDisplayIcon={app}\assets\roman.ico
+WizardStyle=modern
+Compression=lzma2/max
+SolidCompression=yes
+SetupLogging=yes
+OutputDir={#OutDir}
+OutputBaseFilename=Roman-Setup-{#AppVersion}
+
+[Messages]
+WelcomeLabel2=This will install [name/ver] on your computer.%n%nSetup includes Python and downloads the other parts Roman needs (about 200 MB, plus ffmpeg if you don't have it), so keep your internet connection on. It usually takes a few minutes.
+FinishedLabel=Roman is installed. The first time you process a clip, it also downloads the speech model (about 500 MB).
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\python"
+
+[Dirs]
+Name: "{app}\videos\raw"; Flags: uninsneveruninstall
+Name: "{app}\videos\ready"; Flags: uninsneveruninstall
+Name: "{app}\videos\final"; Flags: uninsneveruninstall
+Name: "{app}\data"; Flags: uninsneveruninstall
+
+[Files]
+Source: "{#Stage}\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+Source: "{#Stage}\python\*"; DestDir: "{app}\python"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{autoprograms}\Roman"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\scripts\gui_web.py"""; WorkingDir: "{app}"; IconFilename: "{app}\assets\roman.ico"
+Name: "{autodesktop}\Roman"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\scripts\gui_web.py"""; WorkingDir: "{app}"; IconFilename: "{app}\assets\roman.ico"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\scripts\gui_web.py"""; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,Roman}"; Flags: nowait postinstall skipifsilent; Check: PartsInstalled
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\.venv"
+Type: filesandordirs; Name: "{app}\python"
+Type: filesandordirs; Name: "{app}\scripts\__pycache__"
+Type: filesandordirs; Name: "{app}\logs"
+Type: files; Name: "{app}\Roman.lnk"
+
+[Code]
+var
+  PartsPage: TOutputMarqueeProgressWizardPage;
+  PartsCode: Integer;
+
+function PartsInstalled: Boolean;
+begin
+  Result := (PartsCode = 0) or (PartsCode = 2);
+end;
+
+procedure InitializeWizard;
+begin
+  PartsPage := CreateOutputMarqueeProgressPage('Downloading what Roman needs', 'This usually takes a few minutes. Windows may ask for permission once.');
+end;
+
+procedure ShowOutput(const S: String; const Error, FirstLine: Boolean);
+begin
+  Log(S);
+  if Trim(S) <> '' then
+    PartsPage.SetText('Installing Python packages and checking ffmpeg...', Copy(Trim(S), 1, 90));
+  PartsPage.Animate;
+end;
+
+function HasWebView2: Boolean;
+var
+  Version, Key: String;
+begin
+  Key := 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+  Result := (RegQueryStringValue(HKLM32, 'SOFTWARE\' + Key, 'pv', Version) or RegQueryStringValue(HKCU, 'Software\' + Key, 'pv', Version))
+    and (Version <> '') and (Version <> '0.0.0.0');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep <> ssPostInstall then
+    Exit;
+  PartsCode := 1;
+  PartsPage.SetText('Installing Python packages and checking ffmpeg...', '');
+  PartsPage.Show;
+  try
+    if not ExecAndLogOutput(ExpandConstant('{cmd}'), '/d /c ".\setup.bat /auto"', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, PartsCode, @ShowOutput) then
+      PartsCode := 1;
+  finally
+    PartsPage.Hide;
+  end;
+  if PartsCode = 2 then
+    SuppressibleMsgBox('Roman is installed, but ffmpeg or the Visual C++ runtime is still missing.' + #13#10#13#10 + 'Open this folder and run setup.bat to see what to do:' + #13#10 + ExpandConstant('{app}'), mbInformation, MB_OK, IDOK)
+  else if PartsCode <> 0 then
+    SuppressibleMsgBox('Some parts of Roman could not be downloaded.' + #13#10#13#10 + 'Check your internet connection, then open this folder and run setup.bat:' + #13#10 + ExpandConstant('{app}'), mbError, MB_OK, IDOK);
+  if not HasWebView2 then
+    SuppressibleMsgBox('Roman also needs the Microsoft WebView2 Runtime to show its window. Get it from:' + #13#10#13#10 + 'https://developer.microsoft.com/microsoft-edge/webview2/', mbInformation, MB_OK, IDOK);
+end;
+
+function GetCustomSetupExitCode: Integer;
+begin
+  if PartsInstalled then
+    Result := 0
+  else
+    Result := 20;
+end;

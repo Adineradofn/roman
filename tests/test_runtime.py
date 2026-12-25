@@ -45,6 +45,10 @@ class RuntimeTests(unittest.TestCase):
         with mock.patch.object(runtime, "PREFERRED_WHISPER_HOME", blocked / "whisper"):
             self.assertEqual(runtime.whisper_home(), self.tmp / "local" / "Roman" / "whisper")
 
+    def test_missing_speech_runtime_is_reported(self):
+        with mock.patch.object(runtime.ctypes, "CDLL", side_effect=OSError):
+            self.assertFalse(runtime.speech_runtime_ready())
+
 
 if __name__ == "__main__":
     unittest.main()

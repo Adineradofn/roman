@@ -1,8 +1,10 @@
 """Find ffmpeg and the speech model folder on any PC.
 
-Run directly, it reports whether ffmpeg is available (used by setup.bat).
+Run directly, it reports whether ffmpeg is available, or with "speech"
+whether the Visual C++ runtime is installed (both used by setup.bat).
 """
 
+import ctypes
 import os
 import shutil
 import sys
@@ -54,6 +56,16 @@ def add_ffmpeg_to_path():
     return True
 
 
+def speech_runtime_ready():
+    """The speech engine needs the Visual C++ runtime, which a new PC may not have."""
+    try:
+        for name in ("msvcp140.dll", "msvcp140_1.dll"):
+            ctypes.CDLL(name)
+    except OSError:
+        return False
+    return True
+
+
 def whisper_home():
     """Use D:\\data\\whisper when it can be used, otherwise the user's app data."""
     fallback = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Roman" / "whisper"
@@ -70,6 +82,8 @@ def whisper_home():
 FFMPEG_READY = add_ffmpeg_to_path()
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["speech"]:
+        sys.exit(0 if speech_runtime_ready() else 1)
     if FFMPEG_READY:
         print(f"ffmpeg found: {shutil.which('ffmpeg')}")
     else:

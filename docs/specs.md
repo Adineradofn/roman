@@ -7,7 +7,8 @@
 - Whisper cache: `D:\data\whisper` when a writable D: drive exists, otherwise `%LOCALAPPDATA%\Roman\whisper` (`HF_HOME`, `HUGGINGFACE_HUB_CACHE`).
 
 ## Install
-- Create env, install deps, check ffmpeg: `setup.bat` (uses `requirements.txt`).
+- Create env, install deps, check ffmpeg and the Visual C++ runtime: `setup.bat` (uses `requirements.txt`; `/auto` installs missing parts without asking).
+- Release files: `installer\build.ps1 -Version <x.y.z> -Iscc <path to ISCC.exe>` writes `Roman-Setup-<version>.exe` and `Roman-<version>.zip` to `dist/`. The installer adds Python to the app folder and runs `setup.bat /auto`; Python packages and ffmpeg are downloaded, not redistributed.
 - Pinned dependencies: `requirements.txt` (source of truth for installs).
 - Project metadata: `pyproject.toml` (informational; does not replace `requirements.txt`).
 

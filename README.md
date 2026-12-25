@@ -37,6 +37,7 @@ roman/                      (portable release root)
 ├─ assets/                  Icons
 ├─ config/
 │  └─ config.example.json   setup.bat copies it to config.json for local settings
+├─ installer/               Builds the release files (Inno Setup)
 ├─ gui/                     App pages (HTML, CSS, JavaScript)
 ├─ scripts/                 Pipeline + app source
 ├─ docs/                    Notes
@@ -50,9 +51,18 @@ Runtime/local folders (created on use, ignored by git): `.venv/`, `data/`, `logs
 
 ## Setup
 
+### Installer (easiest)
+
+1. Download `Roman-Setup-<version>.exe` from the [Releases page](https://github.com/Adineradofn/roman/releases/latest) and run it.
+2. Open Roman from the Start menu.
+
+The installer includes Python and downloads the other parts Roman needs, including ffmpeg if you don't have it. It is not signed, so Windows may show "Windows protected your PC": choose **More info → Run anyway**. Uninstalling keeps your videos, settings and history.
+
+### ZIP or source code
+
 1. **Install Python 3.13** from [python.org](https://www.python.org/downloads/) and tick **Add python.exe to PATH**. Versions 3.12 and 3.14 also work; 3.11 and older do not.
-2. **Get Roman.** On GitHub, choose **Code → Download ZIP** and extract it, or clone the repository.
-3. **Run `setup.bat`.** It creates `.venv`, installs the Python packages, and checks for ffmpeg. If ffmpeg is missing, it offers to install it with `winget`.
+2. **Get Roman.** Download `Roman-<version>.zip` from the Releases page and extract it, or clone the repository.
+3. **Run `setup.bat`.** It creates `.venv`, installs the Python packages, and checks for ffmpeg and the Visual C++ runtime. If one is missing, it offers to install it with `winget`.
 4. **Open Roman** with `roman.vbs`. It also creates a `Roman.lnk` shortcut in the folder.
 
 Things to know:
@@ -80,6 +90,7 @@ Things to know:
 
 - Windows 10 or 11.
 - Python 3.12–3.14, with the packages pinned in `requirements.txt` (installed by `setup.bat`).
+- Microsoft Visual C++ runtime (x64), for speech transcription.
 - ffmpeg and ffprobe: on PATH, in `bin/`, or installed by `setup.bat`.
 - See `docs/specs.md` for runtime details.
 
@@ -101,7 +112,7 @@ Things to know:
 
 1. **AI-powered clip selection & scoring** — local or cloud models (vision + audio + transcription context) to rank moments, judge "does this cut feel right?", and auto-cut with context awareness. Think of a netrunner scanning braindances for the perfect fragment.
 2. **UI polish** — further refine layout, feedback, and accessibility; smoother controls and better progress visibility.
-3. **Standalone EXE** — package the GUI and pipeline into a single Windows executable so users can run it without Python setup.
+3. **Signed installer** — sign the setup file so Windows no longer warns about it.
 4. **Program icon** — design a distinct app icon (Neon / Night City inspired) for the EXE, window title bar, and launchers.
 5. **Subtitle-only mode** — add a separate function that burns subtitles onto a video **without cutting it** (reverse pipeline: full-length clip + punchy captions), with configurable styles and no trim.
 
