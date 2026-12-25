@@ -2,54 +2,41 @@
   <img src="assets/roman.png" width="180" alt="Roman icon">
 </p>
 
-# Roman — Night City Clip Pipeline
+<h1 align="center">ROMAN</h1>
 
-> _"Keep filming. Even when the city burns."_ — inspired by Roman Carax, _Cyberpunk: Edgerunners 2_
+<p align="center"><b>The auto-editor for any video. Built for the streets of Night City.</b></p>
 
-**Roman** is a local-first Twitch clip pipeline that turns raw video into punchy, vertical shorts — fetch, process, preview, and post. The name is a nod to **Roman Carax**, the young filmmaker at the heart of _Cyberpunk: Edgerunners 2_ who documents unfiltered truth in Night City with an old 35mm camera. Like Roman, this tool cares about capturing the right moment and cutting it with intent — except our braindances are clips and our editing deck is ffmpeg.
+<p align="center">
+  <a href="https://github.com/Adineradofn/roman/releases/latest"><img src="https://img.shields.io/github/v/release/Adineradofn/roman?style=for-the-badge&color=FCEE0A&labelColor=0B0B0F" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-00F0FF?style=for-the-badge&labelColor=0B0B0F" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/runs-locally-FF003C?style=for-the-badge&labelColor=0B0B0F" alt="Runs locally">
+</p>
 
----
+> _"Wake the f\*\*\* up, Samurai. We have a city to burn."_ — Johnny Silverhand, _Cyberpunk 2077_
 
-## About
+Got raw footage, choom? Jack it in. **Roman** cuts the dead air, writes the subtitles, adds a hook and renders a video that's ready to post.
 
-This project automates the boring parts of short-form clip production so you can focus on choosing the moments that matter. It runs on Windows with a Python virtual environment, ffmpeg, faster-whisper, and a desktop window (pywebview) — no console windows, no manual command lines needed for day-to-day use.
-
-The pipeline follows four stages:
-
-1. **Fetch** — discover clips from Twitch (manual URL list fallback; live scraping is HTTP 403) and download to `videos/raw/`. For Twitch VOD/YouTube URLs, Roman detects highlight candidates (`data/candidates.json`) and downloads only selected sections (`yt-dlp --download-sections`, no full-VOD fallback).
-2. **Process** — cut the clip (`cut_mode`), transcribe with faster-whisper into 2–4 word subtitle bursts, and save a clean video plus its subtitle text in `videos/cut/`.
-3. **Preview** — play the clip, fix or remove subtitle lines (saved as you type, kept apart from the original transcription), add a hook (drag it on the video to move it; keep it until the end or fade it out after a set time), set subtitle position and background (blurred bars, black bars, or crop to fill) live, then Apply to render everything in one pass into `videos/final/` (1080x1920, 9:16). `scripts/run.bat` and the CLI menu instead render to `videos/ready/` with the last saved Preview settings and add the hook as a separate step; `scripts/process.py --cut-only` stops before it.
-4. **Ready to post** — copy a suggested title and description (from the hook or the Twitch title, streamer and game), post the video yourself, then mark it as posted. History is kept in `data/posts/`. `scripts/upload.py` can still send videos to the YouTube Data API v3 from the command line.
-
-The app window (`scripts/gui_web.py`, pages in `gui/`) covers all four stages, with a dark and a light theme and English or Indonesian labels.
+It works with **your own videos**: vlogs, gameplay, podcasts, tutorials, phone recordings. It can also pull clips from **Twitch** and **YouTube**. Editing runs on your own PC, and your videos are never uploaded for it. No corpo cloud, no subscription, no watermark.
 
 ---
 
-## Folder Structure
+## The Chrome — what it does
 
-```
-roman/                      (portable release root)
-├─ roman.bat                Launcher (GUI default)
-├─ roman.vbs                No-console GUI launcher
-├─ setup.bat                One-time setup (Python packages + ffmpeg)
-├─ requirements.txt         Python dependencies
-├─ README.md
-├─ assets/                  Icons
-├─ config/
-│  └─ config.example.json   setup.bat copies it to config.json for local settings
-├─ installer/               Builds the release files (Inno Setup)
-├─ gui/                     App pages (HTML, CSS, JavaScript)
-├─ scripts/                 Pipeline + app source
-├─ docs/                    Notes
-├─ tests/
-└─ videos/                  Runtime media (raw/cut/ready/final) — Night City’s raw footage, analog glitch and all, as if Roman Carax shot it on burnt 35mm in Edgerunners 2
-```
+| Implant | What you get |
+|---|---|
+| **Auto-cut** | Removes silent parts, or keeps only the most active part of a long video. |
+| **Auto-subtitles** | Listens to the speech and writes short, timed subtitles. Other languages are translated to English. |
+| **Live preview** | Fix or remove subtitle lines, move them, and see every change before you render. |
+| **Hook** | Opening text with emoji support. Drag it into place, then keep it on screen or fade it out after a few seconds. |
+| **Background** | Blurred bars, black bars, or crop to fill. |
+| **Format** | Vertical 9:16 (1080x1920) for Shorts, Reels and TikTok, or horizontal 16:9 (1920x1080). |
+| **Ready to post** | Suggests a title and description to copy, and remembers where you posted. |
 
-Runtime/local folders (created on use, ignored by git): `.venv/`, `data/`, `logs/`, `videos/*`, `config/config.json`, `Roman.lnk`.
+The app comes in English and Indonesian, with a dark and a light theme.
 
 ---
 
-## Setup
+## Jack In — install
 
 ### Installer (easiest)
 
@@ -72,58 +59,131 @@ Things to know:
 - To install ffmpeg yourself, run `winget install Gyan.FFmpeg`, or put `ffmpeg.exe` and `ffprobe.exe` in a `bin/` folder inside Roman.
 - On Windows 10, the window may need the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows 11 already includes it.
 
-## Your First Video
+---
 
-1. **Fetch** — paste a Twitch clip link and download it.
-2. **Process** — select the clip and choose **Process Selected**.
-3. **Preview** — fix the subtitles, add a hook, then choose **Apply / Render**.
-4. **Ready to post** — copy the title and description, post the video, then choose **Mark as posted**.
+## First Gig — make a video
 
-## Command Line
+### 1. Load the footage
+
+**Your own video:** on the **Fetch** page, choose **Open raw folder** and copy your video into it.
+
+- The file must be an `.mp4`.
+- Use only letters, numbers, `-` and `_` in the file name, such as `my-holiday-video.mp4`. Names with spaces or other symbols fail in later steps.
+
+**Twitch or YouTube:** paste the link on the **Fetch** page and choose **Fetch Links**.
+
+- Twitch clips are downloaded whole.
+- For full Twitch streams (VODs) and YouTube videos, Roman looks for highlights and downloads only those parts.
+
+### 2. Process — the ripperdoc's chair
+
+Pick a **Cut Mode**, select your video, then choose **Process Selected**.
+
+| Cut Mode | Best for |
+|---|---|
+| **Leave as is** | Videos that are already edited. Only quiet time before the first and after the last words is trimmed. |
+| **Cut silent parts** | Vlogs, podcasts, tutorials and anything with long pauses. |
+| **Cut to interesting part** | Long videos. Keeps about 30 seconds where the most is happening. |
+
+### 3. Preview — your braindance editor
+
+Play the video, fix the subtitles, add a hook, and set the background. Edits save as you go. Choose **Apply / Render** to create the finished video in `videos/final/`.
+
+### 4. Ready to post — meet the fixer
+
+Copy the title and description, post the video yourself, then choose **Mark as posted**. Roman never posts from the app on its own.
+
+### Known glitches
+
+- Videos with sound but almost no speech, such as music only, are skipped. Videos with no audio track work, without subtitles.
+- Subtitles are always in English, whatever language is spoken.
+- The suggested description ends with `#twitchclips`, even for your own videos. Remove it before you post.
+
+---
+
+## Netrunner Access — command line
 
 - App window: `roman.vbs` (no console) or `roman.bat`.
-- Full automatic pipeline: `scripts\run.bat`.
 - Text menu: `roman.bat cli`.
+- Full automatic pipeline: `scripts\run.bat`. It fetches, processes and renders to `videos/ready/` with your last Preview settings, without a hook. It uploads to YouTube only if you add your own upload keys and set `upload_review_only` to `false` in `config/config.json`.
 - Run Python scripts from the Roman folder with `.venv\Scripts\python.exe`.
 
-## Requirements
+## System Requirements
 
-- Windows 10 or 11.
-- Python 3.12–3.14, with the packages pinned in `requirements.txt` (installed by `setup.bat`).
+- 64-bit Windows 10 or 11.
+- Python 3.12–3.14, with the packages pinned in `requirements.txt`. The installer includes Python; `setup.bat` installs the packages.
 - Microsoft Visual C++ runtime (x64), for speech transcription.
 - ffmpeg and ffprobe: on PATH, in `bin/`, or installed by `setup.bat`.
-- See `docs/specs.md` for runtime details.
+- No graphics card needed. Speech transcription runs on the processor by default.
+
+See `docs/specs.md` for runtime details.
 
 ---
 
-## Design Notes
+## Cyberdeck Schematics — folders
 
-- **Subtitle bursts** are stored as 2–4 words with exact word timing. When shown (Preview and render), each caption still starts with the voice but is held long enough to read, and captions in fast speech are joined up to 42 characters (`readable_bursts` in `scripts/render_look.py`).
-- **Hook text** wraps to the frame width and supports emoji (Segoe UI Emoji). `scripts/hook_image.py` draws it for Preview, the final render and `scripts/add_hook.py`, so all three look the same.
-- **Theme and language** are switched in the window header and saved as `ui_theme` and `ui_language` in `config/config.json`.
-- **Idempotency**: clips whose ready or final video still exists are skipped; saved cuts in `videos/cut/` are reused instead of transcribing again; failed state entries do not block retries.
-- **Speech model folder**: `D:\data\whisper` when there is a writable D: drive, otherwise `%LOCALAPPDATA%\Roman\whisper` (`scripts/runtime.py`).
+```
+roman/
+├─ roman.vbs                Opens the app (no console)
+├─ roman.bat                Opens the app, or the text menu with "cli"
+├─ setup.bat                One-time setup (Python packages + ffmpeg)
+├─ requirements.txt         Python dependencies
+├─ assets/                  Icons
+├─ config/
+│  └─ config.example.json   setup.bat copies it to config.json for local settings
+├─ docs/                    Notes
+├─ gui/                     App pages (HTML, CSS, JavaScript)
+├─ installer/               Builds the release files (Inno Setup)
+├─ scripts/                 Pipeline + app source
+├─ tests/
+└─ videos/
+   ├─ raw/                  Your footage goes in here
+   ├─ cut/                  Cut videos and their subtitle text
+   ├─ ready/                Videos from the automatic pipeline
+   └─ final/                Finished videos from Preview
+```
+
+Created on use and ignored by git: `.venv/`, `data/`, `logs/`, `videos/*`, `config/config.json`, `Roman.lnk`.
+
+### Under the hood
+
+- **Tools:** ffmpeg cuts and renders, faster-whisper transcribes, yt-dlp downloads, Pillow draws the hook, and pywebview shows the window.
+- **Subtitles** are stored in bursts of 2–4 words with exact timing. On screen, each caption starts with the voice and stays long enough to read (`readable_bursts` in `scripts/render_look.py`).
+- **Your edits are kept apart** from the original transcription, so you can always reset them.
+- **Nothing is done twice:** finished videos are skipped, and saved cuts are reused.
+- **Speech model folder:** `D:\data\whisper` when there is a writable D: drive, otherwise `%LOCALAPPDATA%\Roman\whisper`.
 
 ---
 
-## Future Goals
+## Upcoming Gigs
 
-> _"The city doesn't care about your dream. Make it care."_
-
-1. **AI-powered clip selection & scoring** — local or cloud models (vision + audio + transcription context) to rank moments, judge "does this cut feel right?", and auto-cut with context awareness. Think of a netrunner scanning braindances for the perfect fragment.
-2. **UI polish** — further refine layout, feedback, and accessibility; smoother controls and better progress visibility.
-3. **Signed installer** — sign the setup file so Windows no longer warns about it.
-4. **Program icon** — design a distinct app icon (Neon / Night City inspired) for the EXE, window title bar, and launchers.
-5. **Subtitle-only mode** — add a separate function that burns subtitles onto a video **without cutting it** (reverse pipeline: full-length clip + punchy captions), with configurable styles and no trim.
+1. **Smarter moment picking** — use AI on the picture, sound and speech to rank moments and cut with context.
+2. **Subtitle-only mode** — add subtitles to a full-length video without trimming anything.
+3. **UI polish** — smoother controls, better progress display and accessibility.
+4. **Signed installer** — so Windows no longer warns about it.
+5. **New app icon** — more neon, more Night City.
 
 ---
 
-## Reference
+## Who's Roman?
 
-- _Cyberpunk: Edgerunners_ — CD Projekt Red & Studio Trigger, Netflix, 2022. Standalone sequel _Cyberpunk: Edgerunners 2_ — a 2026 anime series directed by Yoh Yoshinari, written by Bartosz Sztybor, with character design by Yuto Suzuki — released October 20, 2026. Its story follows **Roman Carax**, a young filmmaker from the Badlands who documents raw, unfiltered truth in Night City with a 35mm camera. Themes: authentic storytelling, cyberware, high-speed action, and the cost of chasing a dream. [Wikipedia](https://en.wikipedia.org/wiki/Cyberpunk:_Edgerunners_2)
+The name comes from **Roman Carax** in [_Cyberpunk: Edgerunners 2_](https://en.wikipedia.org/wiki/Cyberpunk:_Edgerunners_2) (Studio Trigger and CD PROJEKT RED, Netflix, 2026): a young aspiring filmmaker obsessed with documenting the unfiltered truth of Night City. This Roman has the same job. You find the moment, and it makes the cut.
+
+New to Night City? A quick shard:
+
+| Slang | In _Cyberpunk 2077_ | In Roman |
+|---|---|---|
+| **Choom** | A friend | You |
+| **Chrome** | Cybernetic implants | The features |
+| **Ripperdoc** | Installs and removes implants | The Process page |
+| **Braindance** | A recorded experience you can replay and edit | The Preview page |
+| **Fixer** | Connects mercs with jobs | The Ready to post page |
+| **Netrunner** | A hacker | Anyone using the command line |
 
 ---
 
-## License
+## Legal Shard
 
-Personal project. Use responsibly; respect Twitch and YouTube terms of service.
+Roman is an unofficial fan-inspired project and is not approved/endorsed by CD PROJEKT RED. _Cyberpunk 2077_ and _Cyberpunk: Edgerunners_ belong to their respective owners.
+
+This is a personal project. Only edit and post videos you have the right to use, and respect the terms of service of Twitch, YouTube and wherever you post.
