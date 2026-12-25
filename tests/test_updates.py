@@ -107,13 +107,14 @@ class RomanUpdateTests(unittest.TestCase):
 
 
 class DownloaderTests(unittest.TestCase):
-    def update(self, versions, pip):
-        with mock.patch.object(updates, "downloader_version", side_effect=versions), mock.patch.object(updates, "_pip", side_effect=pip) as calls:
+    def update(self, versions, pip, newest="2026.12.6"):
+        with mock.patch.object(updates, "_newest_downloader", side_effect=[newest]), mock.patch.object(updates, "downloader_version", side_effect=versions), mock.patch.object(updates, "_pip", side_effect=pip) as calls:
             return updates.update_downloader(), [call.args for call in calls.call_args_list]
 
     def test_results(self):
         self.assertEqual(self.update(["1", "2"], [True]), (("updated", "2"), [("--upgrade", "yt-dlp")]))
-        self.assertEqual(self.update(["2", "2"], [True])[0], ("current", "2"))
+        self.assertEqual(self.update(["2026.12.06"], []), (("current", "2026.12.06"), []))
+        self.assertEqual(self.update(["1"], [], OSError("offline")), (("failed", "1"), []))
         self.assertEqual(self.update(["1", "1"], [False])[0], ("failed", "1"))
         self.assertEqual(self.update([None, "2"], [True]), (("updated", "2"), [("--upgrade", "--force-reinstall", "yt-dlp")]))
 

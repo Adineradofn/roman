@@ -26,6 +26,7 @@ except ImportError:
 LATEST_URL = "https://api.github.com/repos/Adineradofn/roman/releases/latest"
 PAGE_URL = "https://github.com/Adineradofn/roman/releases/latest"
 DOWNLOADS = "https://github.com/Adineradofn/roman/releases/download/"
+DOWNLOADER_URL = "https://pypi.org/pypi/yt-dlp/json"
 UPDATE_DIR = fetch.BASE_DIR / "data" / "update"
 PIP_TIMEOUT = 300
 
@@ -141,18 +142,34 @@ def _pip(*args):
     return code == 0
 
 
+def _newest_downloader():
+    response = requests.get(DOWNLOADER_URL, headers={"User-Agent": "Roman"}, timeout=15)
+    response.raise_for_status()
+    return response.json()["info"]["version"]
+
+
 def update_downloader():
-    """Return (status, version). status: updated, current, restored or failed."""
+    """Return (status, version). status: updated, current, restored or failed.
+
+    pip also reports success without internet, so PyPI is asked first.
+    """
     before = downloader_version()
+    try:
+        newest = _newest_downloader()
+        if before and not is_newer(newest, before):
+            return "current", before
+    except (OSError, ValueError, KeyError) as exc:
+        fetch.log(f"ERROR: could not look for a new yt-dlp: {exc}")
+        return "failed", before
     installed = _pip("--upgrade", *([] if before else ["--force-reinstall"]), "yt-dlp")
     after = downloader_version()
     if after is None and before:
         _pip("--force-reinstall", "--no-deps", f"yt-dlp=={before}")
         after = downloader_version()
         return ("restored" if after else "failed"), after
-    if not installed or after is None:
+    if not installed or after is None or after == before:
         return "failed", after
-    return ("current" if after == before else "updated"), after
+    return "updated", after
 
 
 def main(argv):
