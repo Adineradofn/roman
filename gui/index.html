@@ -179,6 +179,26 @@
                     </div>
                   </div>
                 </section>
+                <section class="panel" aria-labelledby="face-title">
+                  <div class="panel-header">
+                    <h2 id="face-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
+                    <p id="face-hint" class="mt-1 small-note"></p>
+                  </div>
+                  <div class="panel-body preview-fields">
+                    <div class="flex items-center gap-gutter-sm">
+                      <div class="preset-row outline-row flex-1" role="group" aria-labelledby="face-title">
+                        <button type="button" class="preset-btn" data-face="off"></button>
+                        <button type="button" class="preset-btn" data-face="on"></button>
+                      </div>
+                      <button id="btn-face" type="button" class="btn-ghost shrink-0"></button>
+                    </div>
+                    <div id="face-game-wrap">
+                      <label id="face-game-title" for="face-game" class="field-label"></label>
+                      <input id="face-game" type="range" min="0" max="100" step="1" value="50" class="slider">
+                    </div>
+                    <p id="face-note" class="small-note" role="status"></p>
+                  </div>
+                </section>
                 <section class="panel" aria-labelledby="look-title">
                   <div class="panel-header">
                     <h2 id="look-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
@@ -238,6 +258,7 @@
                     <div>
                       <label id="background-title" class="field-label" for="preview-background"></label>
                       <select id="preview-background" class="select"></select>
+                      <p id="background-note" class="mt-1 small-note"></p>
                     </div>
                   </div>
                 </section>
@@ -258,6 +279,22 @@
     </div>
   </div>
 
+  <dialog id="face-dialog" class="panel make-dialog face-dialog" aria-labelledby="face-dialog-title">
+    <div class="panel-header">
+      <h2 id="face-dialog-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
+      <p id="face-dialog-note" class="mt-1 small-note"></p>
+    </div>
+    <canvas id="face-canvas" class="face-canvas"></canvas>
+    <div class="face-seek">
+      <label id="face-seek-title" for="face-seek" class="small-note shrink-0"></label>
+      <input id="face-seek" type="range" min="0" max="0" step="0.1" value="0" class="slider">
+    </div>
+    <div class="make-actions">
+      <span class="flex-1"></span>
+      <button id="face-cancel" type="button" class="btn-ghost"></button>
+      <button id="face-use" type="button" class="btn-primary"></button>
+    </div>
+  </dialog>
   <dialog id="make-dialog" class="panel make-dialog" aria-labelledby="make-title">
     <div class="panel-header">
       <h2 id="make-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>

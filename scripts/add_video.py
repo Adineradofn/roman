@@ -38,7 +38,10 @@ STAGE_PREFIX = "ROMAN_STAGE"
 MOMENTS_DIR = fetch.BASE_DIR / "data" / "moments"
 AUTO_SOUND_MB = 100
 WHOLE_SECONDS = 60
-VIDEO_EXTENSIONS = (".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".wmv", ".flv", ".ts", ".mts", ".m2ts", ".mpg", ".mpeg", ".3gp")
+VIDEO_EXTENSIONS = (
+    ".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".wmv", ".flv", ".ts", ".mts", ".m2ts", ".mpg", ".mpeg", ".3gp",
+    ".3g2", ".asf", ".divx", ".dv", ".f4v", ".gif", ".m2v", ".mod", ".mxf", ".ogv", ".rm", ".rmvb", ".vob", ".wtv",
+)
 MIN_SECONDS = 0.5
 MAX_ID_LENGTH = 60
 RESERVED_NAMES = {"con", "prn", "aux", "nul"} | {f"{name}{n}" for name in ("com", "lpt") for n in range(1, 10)}

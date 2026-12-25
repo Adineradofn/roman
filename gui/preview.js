@@ -27,7 +27,10 @@
     recutting: false,
     making: false,
     makeClips: [],
-    dirty: { captions: false, hook: false },
+    dirty: { captions: false, hook: false, face: false },
+    face: { on: false, box: null, game: 50 },
+    faceBox: null,
+    faceStart: null,
     hook: { text: '', top: 320, seconds: 0 },
     hookImage: null,
     hookDraw: 0,
@@ -104,6 +107,24 @@
       'edit_error': 'Your change was not saved: {error}',
       'locked_title': 'Finished video',
       'locked_note': 'You can only watch this one. To adjust it, choose it on the Process page and click Process this video.',
+      'face_title': 'Face cam',
+      'face_hint': 'For streams: the face on top, the game below. Only for this video.',
+      'face_off': 'Off',
+      'face_on': 'On',
+      'face_choose': 'Choose the face',
+      'face_change': 'Change the face',
+      'face_game': 'Game: move left or right',
+      'face_known': 'Roman remembers where the face of {name} is. Click On to use it.',
+      'face_known_plain': 'Roman remembers where the face is in this stream. Click On to use it.',
+      'face_vertical': 'This works only for vertical videos. You can change that on the Add video page.',
+      'face_background': 'Not used while Face cam is on.',
+      'face_dialog': 'Where is the face?',
+      'face_dialog_note': 'Drag a box around the face cam. Everything inside the box goes on top of the video.',
+      'face_seek': 'No face here? Go to another moment:',
+      'face_cancel': 'Cancel',
+      'face_use': 'Use this box',
+      'face_covered': 'The hook covers the face. Drag it down.',
+      'make_face': 'With face cam',
       'margin_title': 'Subtitle Position',
       'background_title': 'Background',
       'font_title': 'Subtitle font',
@@ -216,6 +237,24 @@
       'edit_error': 'Perubahan tidak tersimpan: {error}',
       'locked_title': 'Video jadi',
       'locked_note': 'Video ini hanya bisa ditonton. Untuk mengubahnya, pilih videonya di halaman Proses lalu klik Proses video ini.',
+      'face_title': 'Kamera wajah',
+      'face_hint': 'Untuk stream: wajah di atas, game di bawah. Hanya untuk video ini.',
+      'face_off': 'Mati',
+      'face_on': 'Nyala',
+      'face_choose': 'Pilih wajahnya',
+      'face_change': 'Ubah wajahnya',
+      'face_game': 'Game: geser ke kiri atau kanan',
+      'face_known': 'Roman ingat letak wajah {name}. Klik Nyala untuk memakainya.',
+      'face_known_plain': 'Roman ingat letak wajah di stream ini. Klik Nyala untuk memakainya.',
+      'face_vertical': 'Ini hanya bisa untuk video vertikal. Kamu bisa mengubahnya di halaman Tambah Video.',
+      'face_background': 'Tidak dipakai selama Kamera wajah menyala.',
+      'face_dialog': 'Di mana wajahnya?',
+      'face_dialog_note': 'Tarik kotak di sekeliling kamera wajah. Semua di dalam kotak akan ada di bagian atas video.',
+      'face_seek': 'Wajahnya tidak ada? Pindah ke bagian lain:',
+      'face_cancel': 'Batal',
+      'face_use': 'Pakai kotak ini',
+      'face_covered': 'Hook menutupi wajah. Tarik hook ke bawah.',
+      'make_face': 'Dengan kamera wajah',
       'margin_title': 'Posisi Subtitle',
       'background_title': 'Latar Belakang',
       'font_title': 'Font subtitle',
@@ -346,6 +385,16 @@
     $('btn-again').textContent = t('again');
     document.querySelectorAll('[data-outline]').forEach((btn) => { btn.textContent = t(`outline_${btn.dataset.outline}`); });
     renderColors();
+    $('face-title').textContent = t('face_title');
+    $('face-hint').textContent = t('face_hint');
+    $('face-game-title').textContent = t('face_game');
+    $('face-dialog-title').textContent = t('face_dialog');
+    $('face-dialog-note').textContent = t('face_dialog_note');
+    $('face-seek-title').textContent = t('face_seek');
+    $('face-cancel').textContent = t('face_cancel');
+    $('face-use').textContent = t('face_use');
+    document.querySelectorAll('[data-face]').forEach((btn) => { btn.textContent = t(`face_${btn.dataset.face}`); });
+    renderFace();
     $('background-title').textContent = t('background_title');
     $('preview-background').innerHTML = ['blur', 'keep', 'none']
       .map((key) => `<option value="${key}">${esc(t(`background_${key}`))}</option>`).join('');
@@ -604,12 +653,13 @@
   function saveEdits() {
     clearTimeout(state.saveTimer);
     const dirty = state.dirty;
-    if (!state.data || (!dirty.captions && !dirty.hook)) return state.saving;
-    state.dirty = { captions: false, hook: false };
+    if (!state.data || (!dirty.captions && !dirty.hook && !dirty.face)) return state.saving;
+    state.dirty = { captions: false, hook: false, face: false };
     const { target, version } = state.data;
     const jobs = [];
     if (dirty.captions) jobs.push(['captions', 'save_captions', state.captions.map((c) => ({ text: c.text, hidden: !!c.hidden }))]);
     if (dirty.hook) jobs.push(['hook', 'save_hook', { ...state.hook }]);
+    if (dirty.face) jobs.push(['face', 'save_face', { ...state.face }]);
     state.saving = state.saving.then(async () => {
       let saved = true;
       for (const job of jobs) saved = (await saveEdit(target, version, ...job)) && saved;
@@ -619,7 +669,7 @@
   }
 
   async function saveEdit(target, version, kind, method, value) {
-    const note = kind === 'hook' ? (text) => { $('hook-note').textContent = text; } : captionsNote;
+    const note = kind === 'captions' ? captionsNote : (text) => { $(`${kind}-note`).textContent = text; };
     let error = '';
     try {
       const r = await apiCall(method, target, version, value);
@@ -630,7 +680,7 @@
             r.captions.forEach((c, i) => { if (state.captions[i]?.text === c.text) state.captions[i].words = c.words; });
             draw();
           }
-          if (!state.dirty[kind]) note(t(kind === 'hook' ? 'saved' : 'captions_saved'));
+          if (!state.dirty[kind]) note(t(kind === 'captions' ? 'captions_saved' : 'saved'));
           setControls();
         }
         return true;
@@ -669,6 +719,132 @@
     ctx.globalAlpha = 1;
   }
 
+  function faceUsable() {
+    return !!state.data?.editable && state.data.height > state.data.width;
+  }
+
+  function cropTo([x, y, w, h], ratio, side = 0.5) {
+    const crop = w / h > ratio ? [x + (w - h * ratio) * side, y, h * ratio, h] : [x, y + (h - w / ratio) / 2, w, w / ratio];
+    return crop.map((value) => 2 * Math.floor(value / 2));
+  }
+
+  function faceLayout() {
+    const { on, box, game } = state.face;
+    if (!on || !box || !faceUsable()) return null;
+    const { width, height, face_limits: [least, most] } = state.data;
+    const { videoWidth: sourceW, videoHeight: sourceH } = video();
+    const face = [box[0] * sourceW, box[1] * sourceH, box[2] * sourceW, box[3] * sourceH];
+    const top = 2 * Math.floor(Math.max(least * height, Math.min(most * height, width * face[3] / face[2])) / 2);
+    return { top, face: cropTo(face, width / top), game: cropTo([0, 0, sourceW, sourceH], width / (height - top), game / 100) };
+  }
+
+  function renderFace() {
+    const usable = faceUsable();
+    const { on, box, game } = state.face;
+    const name = state.data?.streamer || '';
+    document.querySelectorAll('[data-face]').forEach((btn) => {
+      const active = (btn.dataset.face === 'on') === (on && usable);
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    $('btn-face').textContent = t(box ? 'face_change' : 'face_choose');
+    $('btn-face').hidden = !on || !usable;
+    $('face-game-wrap').hidden = !on || !usable;
+    $('face-game').value = String(game);
+    $('background-note').textContent = on && usable ? t('face_background') : '';
+    $('face-note').textContent = !usable ? t('face_vertical') : box && !on ? t(/^v\d+$/.test(name) || !name ? 'face_known_plain' : 'face_known', { name }) : '';
+  }
+
+  function faceChanged(delay = 0) {
+    state.dirty.face = true;
+    renderFace();
+    $('face-note').textContent = t('captions_saving');
+    setControls();
+    draw();
+    warnOverlap();
+    queueSave(delay);
+  }
+
+  function drawFaceDialog() {
+    const v = video();
+    const canvas = $('face-canvas');
+    canvas.width = 960;
+    canvas.height = Math.round(960 * v.videoHeight / v.videoWidth);
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+    $('face-use').disabled = !state.faceBox;
+    if (!state.faceBox) return;
+    const [x, y, w, h] = state.faceBox.map((value, i) => value * (i % 2 ? canvas.height : canvas.width));
+    ctx.fillStyle = 'rgb(0 0 0 / 0.55)';
+    ctx.beginPath();
+    ctx.rect(0, 0, canvas.width, canvas.height);
+    ctx.rect(x, y, w, h);
+    ctx.fill('evenodd');
+    ctx.strokeStyle = '#fcee0a';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x, y, w, h);
+  }
+
+  function openFaceDialog() {
+    const v = video();
+    if ($('btn-play').disabled) return;
+    v.pause();
+    state.faceBox = state.face.box;
+    state.faceStart = null;
+    $('face-seek').max = String(v.duration || 0);
+    $('face-seek').value = String(v.currentTime);
+    drawFaceDialog();
+    $('face-dialog').showModal();
+  }
+
+  function bindFace() {
+    const canvas = $('face-canvas');
+    const point = (e) => {
+      const rect = canvas.getBoundingClientRect();
+      return [(e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height].map((value) => Math.max(0, Math.min(1, value)));
+    };
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      state.faceStart = point(e);
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!state.faceStart) return;
+      const [x, y] = point(e);
+      const [fromX, fromY] = state.faceStart;
+      const box = [Math.min(x, fromX), Math.min(y, fromY), Math.abs(x - fromX), Math.abs(y - fromY)];
+      if (Math.min(box[2], box[3]) < state.data.face_limits[2]) return;
+      state.faceBox = box;
+      drawFaceDialog();
+    });
+    const release = () => { state.faceStart = null; };
+    canvas.addEventListener('pointerup', release);
+    canvas.addEventListener('pointercancel', release);
+    $('face-seek').addEventListener('input', (e) => { video().currentTime = Number(e.target.value); });
+    video().addEventListener('seeked', () => { if ($('face-dialog').open) drawFaceDialog(); });
+    $('face-cancel').addEventListener('click', () => $('face-dialog').close());
+    $('face-use').addEventListener('click', () => {
+      state.face = { ...state.face, on: true, box: state.faceBox };
+      $('face-dialog').close();
+      faceChanged();
+    });
+    $('btn-face').addEventListener('click', openFaceDialog);
+    $('face-game').addEventListener('input', (e) => {
+      state.face.game = Number(e.target.value);
+      faceChanged(400);
+    });
+    document.querySelectorAll('[data-face]').forEach((btn) => btn.addEventListener('click', () => {
+      const on = btn.dataset.face === 'on';
+      if (on === state.face.on) return;
+      if (on && !state.face.box) {
+        openFaceDialog();
+        return;
+      }
+      state.face.on = on;
+      faceChanged();
+    }));
+  }
+
   function warnOverlap() {
     const box = hookBox();
     const d = state.data;
@@ -677,7 +853,9 @@
       const bottom = d.height - state.margin * d.height / FRAME_HEIGHT;
       overlap = box.y < bottom && box.y + box.h > bottom - d.font_size;
     }
-    $('hook-warning').textContent = overlap ? t('hook_overlap') : '';
+    const face = box && faceLayout();
+    const covered = !!face && box.y < face.top && box.y + box.h > 0;
+    $('hook-warning').textContent = overlap ? t('hook_overlap') : covered ? t('face_covered') : '';
   }
 
   async function redrawHook() {
@@ -1028,7 +1206,12 @@
     ctx.filter = 'none';
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, width, height);
-    if (!d.editable) {
+    const layout = faceLayout();
+    if (layout) {
+      const top = layout.top * scale;
+      ctx.drawImage(v, ...layout.face, 0, 0, width, top);
+      ctx.drawImage(v, ...layout.game, 0, top, width, height - top);
+    } else if (!d.editable) {
       place(fit);
     } else if (state.background === 'none') {
       place(fill);
@@ -1102,6 +1285,7 @@
       $('preview-seek').max = String(v.duration || 0);
       setPlayable(true);
       setLayout();
+      warnOverlap();
       state.resumeAt = null;
       const first = state.captions.find((c) => !c.hidden);
       if (resumeAt !== null) v.currentTime = resumeAt;
@@ -1126,7 +1310,10 @@
     $('btn-again').disabled = locked;
     document.querySelectorAll('[data-color] button, [data-color] input, [data-outline]').forEach((el) => { el.disabled = locked; });
     $('preview-margin').disabled = locked;
-    $('preview-background').disabled = locked;
+    $('preview-background').disabled = locked || (state.face.on && faceUsable());
+    $('btn-face').disabled = locked;
+    $('face-game').disabled = locked;
+    document.querySelectorAll('[data-face]').forEach((btn) => { btn.disabled = locked || !faceUsable(); });
     document.querySelectorAll('[data-font], [data-fall]').forEach((el) => { el.disabled = locked; });
     for (const id of ['hook-text', 'hook-top', 'hook-time', 'hook-seconds']) $(id).disabled = locked;
     $('btn-apply').disabled = locked;
@@ -1151,7 +1338,7 @@
     const seq = ++state.dataSeq;
     try {
       await saveEdits();
-      state.dirty = { captions: false, hook: false };
+      state.dirty = { captions: false, hook: false, face: false };
       state.saving = Promise.resolve(true);
       const d = await apiCall('get_preview_data', target);
       if (seq !== state.dataSeq) return;
@@ -1189,8 +1376,10 @@
       renderColors();
       loadFont(state.style.font);
       $('preview-background').value = state.background;
+      state.face = d.face;
       renderCaptions();
       renderHook();
+      renderFace();
       setControls();
       setStatus('', 'idle');
       loadVideo(d.video_url);
@@ -1238,7 +1427,7 @@
   function renderMakeList() {
     $('make-list').innerHTML = state.makeClips.map((c, i) => `<li><label>
       <input type="checkbox" data-index="${i}" ${c.chosen ? 'checked' : ''}>
-      <span><span class="block font-semibold">${esc(c.label)}</span><span class="small-note block">${esc(t(`make_${c.state}`))}</span>${c.no_words && state.style.highlight ? `<span class="small-note hook-warning block">${esc(t('make_no_words'))}</span>` : ''}</span>
+      <span><span class="block font-semibold">${esc(c.label)}</span><span class="small-note block">${esc([t(`make_${c.state}`), c.face && t('make_face')].filter(Boolean).join(' · '))}</span>${c.no_words && state.style.highlight ? `<span class="small-note hook-warning block">${esc(t('make_no_words'))}</span>` : ''}</span>
     </label></li>`).join('');
     renderMakeButtons();
   }
@@ -1300,6 +1489,7 @@
   function bind() {
     bindMake();
     bindColors();
+    bindFace();
     const v = video();
     bindCaptions();
     bindHook();

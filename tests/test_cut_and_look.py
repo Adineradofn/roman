@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -134,6 +135,26 @@ class CaptionEditTests(unittest.TestCase):
         data = look.read_cut(self.tmp, "a")
         self.assertEqual(data["hook"], {"text": "Wait for it\nnow", "top": look.HOOK_TOP_MAX, "seconds": 2})
         self.assertEqual(data["captions"][0]["text"], "x")
+
+    def test_the_face_cam_is_kept_apart_from_other_edits(self):
+        look.save_face(self.tmp, "a", "v1", {"on": True, "box": [0.9, -1, 0.5, 0.4], "game": 500})
+        self.edit("x", "bad line", "last")
+        data = look.read_cut(self.tmp, "a")
+        self.assertEqual(data["face"], {"on": True, "box": [0.9, 0.0, 0.1, 0.4], "game": 100})
+        self.assertEqual(data["captions"][0]["text"], "x")
+
+    def test_bad_face_values_fall_back(self):
+        off = {"on": False, "box": None, "game": 50}
+        for face in (None, {"on": True}, {"on": True, "box": [0, 0, 0.01, 1]}, {"on": True, "box": "abcd", "game": "x"}, {"on": True, "box": [0, 0, float("nan"), 1]}):
+            self.assertEqual(look.clean_face(face), off)
+        self.assertEqual(look.clean_face(None, [0, 0, 0.5, 0.5], 20), {"on": False, "box": [0, 0, 0.5, 0.5], "game": 20})
+
+    def test_the_face_part_follows_the_shape_of_the_box(self):
+        sizes = [look.face_layout({"box": [0, 0, w, h], "game": 0}, 1920, 1080, 1080, 1920) for w, h in ((0.25, 0.25), (0.5, 0.1), (0.1, 0.9))]
+        self.assertEqual([size["top"] for size in sizes], [606, 576, 864])
+        self.assertEqual(sizes[0]["game"], [0, 0, 886, 1080])
+        for size in sizes:
+            self.assertAlmostEqual(size["face"][2] / size["face"][3], 1080 / size["top"], delta=0.03)
 
     def test_bad_hook_values_fall_back(self):
         self.assertEqual(look.clean_hook({"text": None, "top": "x", "seconds": "nan"}), {"text": "", "top": look.HOOK_TOP, "seconds": 0})
@@ -329,11 +350,58 @@ class FfmpegTests(unittest.TestCase):
             data, _, _, _ = self.cut(self.quiet_source(volume), "t", self.WORDS, mode="none")
             self.assertAlmostEqual(data["duration"], length, delta=0.2)
 
+    @unittest.skipUnless(os.name == "nt", "needs Windows file locks")
+    def test_a_clip_that_is_open_elsewhere_keeps_its_edits(self):
+        self.cut(self.source, words=[(0, "one two three four"), (2, "five six")])
+        folder = self.tmp / "videos" / "cut"
+        data = look.read_cut(folder, "a")
+        look.save_hook(folder, "a", data["created_at"], {"text": "Mine"})
+        look.save_face(folder, "a", data["created_at"], {"on": True, "box": [0, 0, 0.5, 0.5]})
+        before = (folder / "a.json").read_bytes()
+        with (folder / "a.mp4").open("rb"), self.assertRaises(AssertionError):
+            self.cut(self.source, words=[(0, "one two three four"), (2, "five six")])
+        self.assertEqual((folder / "a.json").read_bytes(), before)
+        self.assertEqual(sorted(path.name for path in folder.iterdir()), ["a.json", "a.mp4"])
+        again = self.cut(self.source, words=[(0, "one two three four"), (2, "five six")])[0]
+        self.assertEqual((again["hook"]["text"], again["face"]["on"]), ("Mine", True))
+        self.assertEqual(sorted(path.name for path in folder.iterdir()), ["a.json", "a.mp4"])
+
     def test_joined_segments_keep_their_full_length(self):
         output = self.tmp / "cut.part"
         ok = process.write_cut_video("ffmpeg", self.source, [(0, 1.5), (2, 3), (3.5, 4)], Fraction(30), True, output)
         self.assertTrue(ok)
         self.assertAlmostEqual(process.get_media_duration("ffprobe", output), 3.0, delta=0.05)
+
+    def make(self, name, *options):
+        path = self.tmp / name
+        subprocess.run(["ffmpeg", "-v", "error", "-y", *options, str(path)], check=True)
+        return path
+
+    def test_sound_that_starts_late_stays_late(self):
+        source = self.make(
+            "late.mkv", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=30:d=3", "-itsoffset", "1", "-f", "lavfi", "-i", "sine=d=2",
+            "-c:v", "libx264", "-c:a", "pcm_s16le",
+        )
+        output = self.tmp / "late.part"
+        self.assertTrue(process.write_cut_video("ffmpeg", source, [(0, 3)], Fraction(30), True, output))
+        for path in (source, output):
+            sound = abs(process.decode_audio(path))
+            self.assertAlmostEqual(int((sound > 0.02).argmax()) / 16000, 1, delta=0.05)
+
+    def test_hdr_gets_normal_colors(self):
+        gray = "zscale=pin=bt709:tin=bt709:min=bt709:rin=tv:t=linear:npl=203,format=gbrpf32le,zscale=p=bt2020:t=arib-std-b67:m=bt2020nc:r=tv:npl=203,format=yuv420p10le"
+        source = self.make(
+            "hdr.mov", "-f", "lavfi", "-i", "color=0x808080:s=160x90:r=30:d=1", "-vf", f"format=yuv420p,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709,{gray}", "-c:v", "libx265",
+            "-x265-params", "log-level=error", "-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc",
+        )
+        output = self.tmp / "hdr.part"
+        self.assertTrue(process.write_cut_video("ffmpeg", source, [(0, 1)], Fraction(30), False, output))
+        picture = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", str(output), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True,
+        ).stdout
+        self.assertAlmostEqual(sum(picture) / len(picture), 128, delta=6)
+        self.assertEqual(process.picture_fixes("ffmpeg", "ffprobe", output), "")
+        self.assertEqual(process.picture_fixes("ffmpeg", "ffprobe", self.source), "")
 
     def test_more_parts_than_fit_on_one_command_stay_in_sync(self):
         segments = process.snap_segments([(i * 0.03, i * 0.03 + 0.1) for i in range(120)], Fraction(30), 4)
@@ -356,6 +424,30 @@ class FfmpegTests(unittest.TestCase):
                 frames.append(subprocess.run(["ffmpeg", "-v", "error", "-ss", "1", "-i", str(output), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout)
         self.assertNotEqual(frames[0], frames[1])
         self.assertEqual(frames[0], frames[2])
+
+    def test_the_face_is_on_top_and_the_game_below(self):
+        source = self.tmp / "stream.mp4"
+        subprocess.run([
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=blue:s=640x360:r=30:d=1", "-vf",
+            "drawbox=x=0:y=0:w=160:h=90:color=red:t=fill,drawbox=x=480:y=0:w=160:h=360:color=lime:t=fill", "-c:v", "libx264", str(source),
+        ], check=True)
+
+        def colors(face, orientation="vertical"):
+            output = self.tmp / "face.mp4"
+            ok, error = look.render_look(source, [], output, background="keep", margin_v=680, font_size=42, orientation=orientation, face=face)
+            self.assertTrue(ok, error)
+            size = look.target_dimensions(orientation)
+            raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(output), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout
+            self.assertEqual(len(raw), size[0] * size[1] * 3)
+            names = {(True, False, False): "red", (False, True, False): "green", (False, False, True): "blue", (False, False, False): "black"}
+            return [names[tuple(value > 128 for value in raw[3 * (y * size[0] + x):][:3])] for x, y in ((5, 5), (1070, 590), (5, 620), (1070, 1070))]
+
+        box = [0, 0, 0.25, 0.25]
+        self.assertEqual(colors({"on": True, "box": box, "game": 50}), ["red", "red", "blue", "blue"])
+        self.assertEqual(colors({"on": True, "box": box, "game": 100}), ["red", "red", "blue", "green"])
+        self.assertEqual(colors({"on": False, "box": box}), ["black", "black", "black", "green"])
+        self.assertEqual(colors({"on": True, "box": box}, "horizontal")[0], "red")
+        self.assertEqual(colors({"on": True, "box": box}, "horizontal")[2], "blue")
 
     def test_every_background_renders_and_cleans_up(self):
         bursts = [{"start": 0, "end": 2, "text": "hello"}]

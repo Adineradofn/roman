@@ -47,12 +47,13 @@ except Exception:
 
 try:
     import add_video
+    import faces
     import finish
     import fonts
     import speech_model
     import updates
 except ImportError:
-    from scripts import add_video, finish, fonts, speech_model, updates
+    from scripts import add_video, faces, finish, fonts, speech_model, updates
 
 SCRIPTS_DIR = BASE_DIR / "scripts"
 CONFIG_FILE = BASE_DIR / "config" / "config.json"
@@ -116,11 +117,21 @@ def _counts():
     }
 
 
-def _clip_title(clip_id):
+def _source_detail(clip_id, key):
     try:
-        return str((posting.read_record(clip_id).get("source") or {}).get("title") or "")
+        return str((posting.read_record(clip_id).get("source") or {}).get(key) or "")
     except (OSError, ValueError):
         return ""
+
+
+def _clip_title(clip_id):
+    return _source_detail(clip_id, "title")
+
+
+def _streamer(clip_id):
+    """Who made the video. Moments of one Twitch stream have no name, but share the number of the stream."""
+    moment = re.match(r"(v\d+)_", clip_id)
+    return _source_detail(clip_id, "streamer") or (moment.group(1) if moment else "")
 
 
 def _clock(seconds):
@@ -642,6 +653,9 @@ class Api:
                 _load_int_config_value("hook_safe_zone_top", look.HOOK_TOP, look.HOOK_TOP_MIN, look.HOOK_TOP_MAX),
                 _load_config_value("hook_seconds", "0"),
             ),
+            "face": look.clean_face(data.get("face"), **(faces.remembered(_streamer(path.stem)) or {})) if data else look.clean_face(None),
+            "streamer": _streamer(path.stem),
+            "face_limits": [look.FACE_MIN, look.FACE_MAX, look.FACE_BOX_MIN],
             "hook_top_min": look.HOOK_TOP_MIN,
             "hook_top_max": look.HOOK_TOP_MAX,
             "hook_fade": look.HOOK_FADE,
@@ -677,6 +691,19 @@ class Api:
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
         return {"ok": True, "hook": data["hook"]}
+
+    def save_face(self, target_name, version, face):
+        """Save the face cam of a clip, and remember it for other clips of the same streamer."""
+        folder, _, name = str(target_name or "").partition("/")
+        if folder != "cut" or Path(name).name != name:
+            return {"ok": False, "error": NOT_EDITABLE}
+        try:
+            saved = look.save_face(CUT_DIR, Path(name).stem, version, face)["face"]
+            if saved["on"]:
+                faces.remember(_streamer(Path(name).stem), saved)
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, "face": saved}
 
     def answer_silence(self, target_name, version, answer):
         """Remember whether to cut the silent parts of a clip, and cut it again if that changes it."""
@@ -767,6 +794,7 @@ class Api:
             {
                 "id": path.stem, "label": _clip_label(path.stem),
                 "state": finish.clip_state(path.stem, processed.get(find_state_key(processed, path.stem) or "")),
+                "face": look.clean_face(data.get("face"))["on"],
                 "no_words": bool(data["bursts"]) and not look.has_word_times(data),
             }
             for path in _list_cuts() for data in [look.read_cut(CUT_DIR, path.stem)] if data

@@ -49,6 +49,7 @@
 - `subtitle_font`, `hook_font`: file name of an added font in `data/fonts/`; empty means Arial Bold. `scripts/fonts.py` checks and copies the file. The font is written into the `[Fonts]` section of the `.ass` file under the name `RomanCaption`, so an installed font with the same name is never used instead. It is scaled to the same letter size as Arial.
 - `subtitle_fall_in`, `subtitle_fall_out`: `none` (default), `fast` (0.15 s) or `slow` (0.4 s). Each takes at most a quarter of the subtitle's time.
 - `subtitle_color`: text color as `#rrggbb` (default `#ffffff`). `subtitle_outline`: `thin` (default, 2 px), `medium` (4 px) or `thick` (7 px). `subtitle_highlight`: color of the word being spoken, or empty for none.
+- Face cam (not a config key): `face` in `videos/cut/<clip_id>.json` holds `on`, `box` (x, y, width, height as parts of the picture) and `game` (0 left to 100 right). `data/faces.json` remembers the last box per streamer.
 - `subtitle_margin_v`: distance of the subtitles from the bottom (ASS `MarginV`, default 680; a higher value moves them up).
 - `layout`: `blurred_fill` (default, 16:9 foreground + blurred background, 9:16) or `center_crop`.
 
@@ -56,6 +57,8 @@
 - `scripts/add_video.py files|links <list.txt>` is what the Add video page runs. Each item prints one `ROMAN_RESULT {json}` line (`name`, `status`: added/duplicate/failed, `reason`, `detail`).
 - Files: checked with ffprobe, then copied (`.mp4`), rewrapped without re-encoding, or converted to H.264/AAC when the format needs it. The id is made from the file name (`A-Z a-z 0-9 -`) and is never reused. State entries get `source: "local"`, `source_name` and `source_size`, which also detect files that were already added.
 - Links: Twitch clips are downloaded whole. Long videos (Twitch VOD, YouTube) go through the moment search below; videos up to 60 seconds are saved whole.
+
+- Cutting always makes H.264 with normal colors: HDR (PQ and HLG) is converted (`HDR_TO_NORMAL` in `scripts/process.py`, needs an ffmpeg with `zscale`), interlaced video becomes whole frames, and sound or picture that starts late keeps its delay. Only the first audio track is used.
 
 ## Moments in long videos (never a full download)
 - `scripts/moments.py` finds them. YouTube's most-replayed graph is used alone when its steps are at most 40 seconds. With longer steps the sound narrows each part down, and without a graph the sound decides. The sound is fetched into `data/scan/`, measured, and always deleted.

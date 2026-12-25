@@ -90,7 +90,7 @@ def finish_clip(clip_id, settings):
     processed = processed if isinstance(processed, dict) else {}
     output = _output_for(clip_id, processed.get(find_state_key(processed, clip_id) or ""))
     hook = look.clean_hook(data.get("hook"))
-    ok, error = look.render_look(look.cut_paths(CUT_DIR, clip_id)[0], look.shown_captions(data), output, hook=hook, **settings)
+    ok, error = look.render_look(look.cut_paths(CUT_DIR, clip_id)[0], look.shown_captions(data), output, hook=hook, face=data.get("face"), **settings)
     if not ok:
         raise RuntimeError(error)
     state = load_state()

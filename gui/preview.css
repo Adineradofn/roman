@@ -96,3 +96,6 @@ html:not(.dark) .swatch.none, html:not(.dark) .swatch.custom { color: #5E6268; b
 html:not(.dark) .swatch.custom.active { background: var(--swatch); color: transparent; }
 html:not(.dark) .swatch.active { outline-color: #17181A; }
 html:not(.dark) .highlight-help { border-left-color: #D9C900; }
+.face-dialog { width: min(960px, calc(100vw - 48px), calc((100vh - 330px) * 1.7778 + 32px)); }
+.face-canvas { display: block; width: calc(100% - 32px); margin: 16px 16px 0; background: #101114; cursor: crosshair; touch-action: none; }
+.face-seek { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }

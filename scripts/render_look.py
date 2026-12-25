@@ -2,6 +2,7 @@
 
 import difflib
 import json
+import math
 import os
 import re
 import shutil
@@ -45,6 +46,7 @@ STYLE_KEYS = {
 }
 OUTLINES = {"thin": 2, "medium": 4, "thick": 7}
 WHITE = "#ffffff"
+FACE_MIN, FACE_MAX, FACE_BOX_MIN = 0.3, 0.45, 0.03
 _cut_data_lock = threading.Lock()
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
@@ -101,6 +103,53 @@ def clean_hook(hook, top=HOOK_TOP, seconds=0):
         "top": max(HOOK_TOP_MIN, min(HOOK_TOP_MAX, top)),
         "seconds": round(max(HOOK_SECONDS_MIN, min(HOOK_SECONDS_MAX, seconds)), 2) if seconds else 0,
     }
+
+
+def clean_face(face, box=None, game=50):
+    """Return a valid face cam choice. box is [x, y, width, height] as parts of the picture, or None."""
+    face = face if isinstance(face, dict) else {}
+    try:
+        x, y, w, h = (float(value) for value in (face.get("box") or box))
+        x, y = max(0.0, x), max(0.0, y)
+        w, h = min(w, 1 - x), min(h, 1 - y)
+        box = [round(value, 4) for value in (x, y, w, h)] if min(w, h) >= FACE_BOX_MIN else None
+    except (TypeError, ValueError):
+        box = None
+    try:
+        game = max(0, min(100, int(face.get("game", game))))
+    except (TypeError, ValueError, OverflowError):
+        game = 50
+    return {"on": bool(face.get("on")) and box is not None, "box": box, "game": game}
+
+
+def _crop(x, y, w, h, ratio, side=0.5):
+    """The largest part of a rectangle with this shape, in even pixels. side moves it from left (0) to right (1)."""
+    if w / h > ratio:
+        x, w = x + (w - h * ratio) * side, h * ratio
+    else:
+        y, h = y + (h - w / ratio) / 2, w / ratio
+    return [2 * math.floor(value / 2) for value in (x, y, w, h)]
+
+
+def face_layout(face, source_width, source_height, width, height):
+    """Where the face and the game come from, and how tall the face is at the top of the video."""
+    x, y, w, h = (part * side for part, side in zip(face["box"], (source_width, source_height) * 2))
+    top = 2 * math.floor(max(FACE_MIN * height, min(FACE_MAX * height, width * h / w)) / 2)
+    return {
+        "top": top,
+        "face": _crop(x, y, w, h, width / top),
+        "game": _crop(0, 0, source_width, source_height, width / (height - top), face["game"] / 100),
+    }
+
+
+def picture_size(source):
+    ffprobe = shutil.which("ffprobe") or "ffprobe"
+    result = subprocess.run(
+        [ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", str(source)],
+        capture_output=True, text=True, timeout=60, creationflags=CREATE_NO_WINDOW,
+    )
+    width, height = result.stdout.split()[0].split(",")[:2]
+    return int(width), int(height)
 
 
 def clean_style(style=None):
@@ -344,11 +393,17 @@ def build_ass(bursts, font_size, margin_v, width, height, style=None):
     return "\n".join(lines) + "\n"
 
 
-def build_filter(background, width, height, ass_name=None, hook=None):
+def build_filter(background, width, height, ass_name=None, hook=None, layout=None):
     """Return the filter graph that places the clip on the target frame."""
     fit = f"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2"
     fill = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
-    if background == BACKGROUND_BLUR:
+    if layout:
+        parts = [
+            f"crop={w}:{h}:{x}:{y},scale={width}:{tall},setsar=1"
+            for (x, y, w, h), tall in ((layout["face"], layout["top"]), (layout["game"], height - layout["top"]))
+        ]
+        graph = f"[0:v]split=2[a][b];[a]{parts[0]}[face];[b]{parts[1]}[game];[face][game]vstack"
+    elif background == BACKGROUND_BLUR:
         small_w, small_h = width // 4, height // 4
         graph = (
             f"[0:v]split=2[a][b];"
@@ -374,8 +429,8 @@ def build_filter(background, width, height, ass_name=None, hook=None):
     )
 
 
-def render_look(source, bursts, output, *, background, margin_v, font_size, orientation, encoder="libx264", hook=None, hook_font_size=HOOK_FONT_SIZE, style=None):
-    """Render source with subtitles, background and hook. Returns (ok, error)."""
+def render_look(source, bursts, output, *, background, margin_v, font_size, orientation, encoder="libx264", hook=None, hook_font_size=HOOK_FONT_SIZE, style=None, face=None):
+    """Render source with subtitles, background or face cam, and hook. Returns (ok, error)."""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         return False, "ffmpeg was not found. Run setup.bat to install it, then open Roman again."
@@ -388,8 +443,10 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
     hook_path = output.parent / f"_roman_{os.getpid()}.png"
     background = resolve_background(background)
     style = clean_style(style)
+    face = clean_face(face)
     error = "no output"
     try:
+        layout = face_layout(face, *picture_size(source), width, height) if face["on"] and height > width else None
         if bursts:
             ass_path.write_text(build_ass(bursts, font_size, margin_v, width, height, style), encoding="utf-8")
         hook = clean_hook(hook)
@@ -401,7 +458,7 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
                 hook_input = ["-loop", "1", "-framerate", "60", "-t", str(hook["seconds"] + HOOK_FADE)]
             hook_input += ["-i", hook_path.name]
         graph = build_filter(
-            background, width, height, ass_path.name if bursts else None, hook if hook_image is not None else None,
+            background, width, height, ass_path.name if bursts else None, hook if hook_image is not None else None, layout,
         )
         for name in dict.fromkeys((encoder, "libx264")):
             command = [
@@ -426,7 +483,7 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
             detail = (result.stderr or "").strip().splitlines()
             error = " | ".join(detail[-3:]) if detail else "no output"
         return False, error
-    except (OSError, fonts.FontError) as exc:
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired) as exc:
         return False, str(exc)
     finally:
         for path in (ass_path, part_path, hook_path):
@@ -495,6 +552,10 @@ def save_captions(cut_dir, clip_id, version, edits):
 
 def save_hook(cut_dir, clip_id, version, hook):
     return _update_cut(cut_dir, clip_id, version, lambda data: data.update(hook=clean_hook(hook)))
+
+
+def save_face(cut_dir, clip_id, version, face):
+    return _update_cut(cut_dir, clip_id, version, lambda data: data.update(face=clean_face(face)))
 
 
 def silence_question(data):

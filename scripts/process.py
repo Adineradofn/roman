@@ -74,6 +74,13 @@ DEFAULT_MODEL_DIR = WHISPER_HOME
 DEFAULT_DEVICE = "cpu"
 DEFAULT_COMPUTE_TYPE = "int8"
 DEFAULT_ENCODER = "libx264"
+SOUND_FROM_START = "aresample=async=1:first_pts=0"
+HDR_TRANSFERS = ("smpte2084", "arib-std-b67")
+HDR_TO_NORMAL = (
+    "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:param=0.7:desat=0,"
+    "zscale=t=bt709:m=bt709:r=tv,"
+)
+DEINTERLACE = "bwdif=mode=send_frame,"
 DEFAULT_FONT_SIZE = look.DEFAULT_FONT_SIZE
 
 CAPTION_MARGIN_V = look.CAPTION_MARGIN_V
@@ -408,7 +415,8 @@ def decode_audio(video_path):
         "-hide_banner",
         "-loglevel", "error",
         "-i", str(video_path),
-        "-vn",
+        "-map", "0:a:0",
+        "-af", SOUND_FROM_START,
         "-ac", "1",
         "-ar", "16000",
         "-f", "s16le",
@@ -577,8 +585,8 @@ def fit_bursts(bursts, start, duration):
 
 def _run_silencedetect(ffmpeg, video_path):
     command = [
-        ffmpeg, "-hide_banner", "-nostats", "-i", str(video_path), "-vn",
-        "-af", f"silencedetect=noise={SILENCE_NOISE_DB}dB:d={SILENCE_MIN_DURATION}",
+        ffmpeg, "-hide_banner", "-nostats", "-i", str(video_path), "-map", "0:a:0",
+        "-af", f"{SOUND_FROM_START},silencedetect=noise={SILENCE_NOISE_DB}dB:d={SILENCE_MIN_DURATION}",
         "-f", "null", "-",
     ]
     try:
@@ -655,6 +663,26 @@ def get_frame_rate(ffprobe, video_path):
     return min(rate, Fraction(60)) if rate >= 1 else Fraction(30)
 
 
+def picture_fixes(ffmpeg, ffprobe, video_path):
+    """Filters that turn HDR into normal colors and interlaced video into whole frames."""
+    result = subprocess.run(
+        [ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_transfer,field_order", "-of", "json", str(video_path)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    try:
+        stream = json.loads(result.stdout or "{}")["streams"][0]
+    except (ValueError, KeyError, IndexError):
+        return ""
+    fixes = DEINTERLACE if stream.get("field_order") in ("tt", "bb", "tb", "bt") else ""
+    if stream.get("color_transfer") in HDR_TRANSFERS:
+        filters = subprocess.run([ffmpeg, "-hide_banner", "-filters"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout or ""
+        if " zscale " in filters and " tonemap " in filters:
+            fixes += HDR_TO_NORMAL
+        else:
+            log("WARNING: this ffmpeg can't convert HDR colors, so the video may look pale.")
+    return fixes
+
+
 def snap_segments(segments, rate, media_duration):
     """Align segments to whole frames so cut points never drift from the audio."""
     fps = float(rate)
@@ -705,7 +733,7 @@ def _run_cut(command, output_path):
     return True
 
 
-def _join_segments(ffmpeg, video_path, segments, rate, with_audio, output_path, audio_flags, container):
+def _join_segments(ffmpeg, video_path, segments, rate, with_audio, output_path, audio_flags, container, fixes=""):
     inputs = []
     graph = []
     labels = []
@@ -715,13 +743,13 @@ def _join_segments(ffmpeg, video_path, segments, rate, with_audio, output_path, 
         frames = max(1, int(round(duration * fps)))
         inputs.extend(["-ss", f"{start:.6f}", "-t", f"{duration + 0.1:.6f}", "-i", str(video_path)])
         graph.append(
-            f"[{idx}:v]scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1,fps={rate},format=yuv420p,"
+            f"[{idx}:v]{fixes}scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1,fps=fps={rate}:start_time=0,format=yuv420p,"
             f"tpad=stop=8:stop_mode=clone,trim=end_frame={frames},setpts=PTS-STARTPTS[v{idx}]"
         )
         labels.append(f"[v{idx}]")
         if with_audio:
             graph.append(
-                f"[{idx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+                f"[{idx}:a]{SOUND_FROM_START},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
                 f"apad,atrim=end={frames / fps:.6f},asetpts=PTS-STARTPTS[a{idx}]"
             )
             labels.append(f"[a{idx}]")
@@ -743,14 +771,15 @@ def write_cut_video(ffmpeg, video_path, segments, rate, with_audio, output_path)
     """
     final_audio = ["-c:a", "aac", "-b:a", "160k"]
     final_container = ["-movflags", "+faststart", "-f", "mp4"]
+    fixes = picture_fixes(ffmpeg, find_ffmpeg()[1] or "ffprobe", video_path)
     if len(segments) <= CUT_BATCH:
-        return _join_segments(ffmpeg, video_path, segments, rate, with_audio, output_path, final_audio, final_container)
+        return _join_segments(ffmpeg, video_path, segments, rate, with_audio, output_path, final_audio, final_container, fixes)
     with tempfile.TemporaryDirectory(prefix="_cut_", dir=output_path.parent, ignore_cleanup_errors=True) as folder:
         batches = [segments[i:i + CUT_BATCH] for i in range(0, len(segments), CUT_BATCH)]
         for number, batch in enumerate(batches):
             log(f"Cutting part {number + 1} of {len(batches)}...")
             part = Path(folder) / f"{number}.mov"
-            if not _join_segments(ffmpeg, video_path, batch, rate, with_audio, part, ["-c:a", "pcm_s16le"], ["-f", "mov"]):
+            if not _join_segments(ffmpeg, video_path, batch, rate, with_audio, part, ["-c:a", "pcm_s16le"], ["-f", "mov"], fixes):
                 return False
         listing = Path(folder) / "list.txt"
         listing.write_text("".join(f"file {number}.mov\n" for number in range(len(batches))), encoding="ascii")
@@ -1261,6 +1290,7 @@ def cut_clip(get_model, clip_path, entry, state, options, args=None):
     had_edits = "captions" in previous
     part_video = CUT_DIR / f"_{clip_id}.part"
     part_data = CUT_DIR / f"_{clip_id}.json.part"
+    old_data = CUT_DIR / f"_{clip_id}.old.json"
     data = {
         "clip_id": clip_id,
         "duration": round(duration, 3),
@@ -1273,8 +1303,7 @@ def cut_clip(get_model, clip_path, entry, state, options, args=None):
         data["silence"] = silence
     if no_speech:
         data["no_speech"] = True
-    if isinstance(previous.get("hook"), dict):
-        data["hook"] = previous["hook"]
+    data.update((key, previous[key]) for key in ("hook", "face") if isinstance(previous.get(key), dict))
     try:
         log("Writing the cut video...")
         if not write_cut_video(ffmpeg, clip_path, segments, rate, with_audio, part_video):
@@ -1284,15 +1313,23 @@ def cut_clip(get_model, clip_path, entry, state, options, args=None):
             log(f"ERROR: cut video is {actual:.1f}s but should be {duration:.1f}s; discarded.")
             return False
         part_data.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        data_path.unlink(missing_ok=True)
-        os.replace(part_video, video_path)
+        if data_path.exists():
+            os.replace(data_path, old_data)
+        try:
+            os.replace(part_video, video_path)
+        except OSError:
+            if old_data.exists():
+                os.replace(old_data, data_path)
+            raise
         os.replace(part_data, data_path)
     except OSError as exc:
-        log(f"ERROR: could not save the cut for {clip_id} ({exc}). If it is open in Preview, close it and retry.")
+        log(f"ERROR: could not save the cut for {clip_id} ({exc}). The clip was not changed. If it is open in another program, close it and try again.")
         return False
     finally:
         part_video.unlink(missing_ok=True)
         part_data.unlink(missing_ok=True)
+        if data_path.exists():
+            old_data.unlink(missing_ok=True)
 
     update_entry(state, clip_id, entry, {
         "cut_file": relative(video_path),

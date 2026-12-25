@@ -94,6 +94,21 @@ class JobTests(unittest.TestCase):
         self.assertEqual(self.api.poll_job()["exit_code"], 0)
         self.assertEqual([line for line in (self.dir / "logs" / "pipeline.log").read_text(encoding="utf-8").splitlines() if line in ("one", "two")], ["one", "two"])
 
+    def test_the_face_of_a_streamer_is_remembered(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cut = Path(folder)
+            for name in ("one", "two", "other"):
+                (cut / f"{name}.mp4").write_bytes(b"x")
+                (cut / f"{name}.json").write_text(json.dumps({"bursts": [], "created_at": "v"}), encoding="utf-8")
+            streamers = {"one": "Kyedae", "two": "kyedae", "other": ""}
+            with mock.patch.object(gui_web, "CUT_DIR", cut), mock.patch.object(gui_web.faces, "FACES_FILE", cut / "faces.json"), \
+                 mock.patch.dict(gui_web.PREVIEW_FOLDERS, {"cut": cut}), mock.patch.object(gui_web, "_streamer", streamers.get):
+                box = [0, 0.1, 0.25, 0.3]
+                self.api.save_face("cut/one.mp4", "v", {"on": True, "box": box, "game": 30})
+                self.assertEqual(self.api.get_preview_data("cut/one.mp4")["face"], {"on": True, "box": box, "game": 30})
+                self.assertEqual(self.api.get_preview_data("cut/two.mp4")["face"], {"on": False, "box": box, "game": 30})
+                self.assertIsNone(self.api.get_preview_data("cut/other.mp4")["face"]["box"])
+
     def test_the_speech_download_is_shown_and_can_be_tried_again(self):
         self.api._push_line("ROMAN_STAGE speech")
         self.api._push_line("ROMAN_PROGRESS 40")

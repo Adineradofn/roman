@@ -129,6 +129,28 @@ class AddVideoTests(unittest.TestCase):
         self.assertEqual(posting.suggested_text(posting.read_record("My-clip")), ("My clip", ""))
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
+    def test_other_formats_can_be_added(self):
+        yuv = ("-pix_fmt", "yuv420p")
+        made = [
+            self.make("a.mkv", "-c:v", "libx264", "-c:a", "flac"),
+            self.make("b.webm", "-c:v", "libvpx", "-c:a", "libvorbis"),
+            self.make("c.avi", "-c:v", "mpeg4", "-c:a", "libmp3lame"),
+            self.make("d.mov", "-c:v", "prores_ks", "-c:a", "pcm_s24le"),
+            self.make("e.flv", "-c:v", "flv", "-ar", "44100"),
+            self.make("f.ts", "-c:v", "libx264", *yuv, "-c:a", "ac3"),
+            self.make("g.mpg", "-r", "25", "-c:v", "mpeg2video", "-c:a", "mp2"),
+            self.make("h.ogv", "-c:v", "libtheora", *yuv, "-c:a", "libvorbis"),
+            self.make("i.gif", "-an"),
+            self.make("j.f4v", "-c:v", "libx264", *yuv, "-f", "mp4"),
+        ]
+        self.assertTrue(all(path.suffix in add_video.VIDEO_EXTENSIONS for path in made))
+        self.assertEqual({r["status"] for r in self.run_all(made, "files")}, {"added"})
+        for path in made:
+            has_video, seconds = add_video.probe(self.raw / f"{path.stem}.mp4")
+            self.assertTrue(has_video, path.name)
+            self.assertAlmostEqual(seconds, 1, delta=0.3, msg=path.name)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
     def test_bad_files_are_refused_and_leave_nothing(self):
         photo = self.inbox / "photo.jpg"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=64x64", "-frames:v", "1", "-update", "1", str(photo)], check=True)
