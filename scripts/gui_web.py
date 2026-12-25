@@ -43,6 +43,11 @@ try:
 except Exception:
     from scripts import posting
 
+try:
+    from add_video import RESULT_PREFIX, VIDEO_EXTENSIONS
+except ImportError:
+    from scripts.add_video import RESULT_PREFIX, VIDEO_EXTENSIONS
+
 SCRIPTS_DIR = BASE_DIR / "scripts"
 CONFIG_FILE = BASE_DIR / "config" / "config.json"
 MANUAL_URLS_FILE = BASE_DIR / "config" / "manual_urls.txt"
@@ -106,6 +111,32 @@ def _counts():
         "pending": len([p for p in raw if p.stem.casefold() not in ready | cuts | done]),
         "state_error": state_err,
     }
+
+
+def _clip_title(clip_id):
+    try:
+        return str((posting.read_record(clip_id).get("source") or {}).get("title") or "")
+    except (OSError, ValueError):
+        return ""
+
+
+def _raw_rows():
+    """One row per video in videos/raw/, with its title and how far it is."""
+    raw = _list_mp4(RAW_DIR)
+    ready_names = {p.name for p in _list_mp4(READY_DIR)}
+    cut_names = {p.name for p in _list_cuts()}
+    processed = _processed_entries()
+    done = {p.name for p in raw if _final_from_preview(processed.get(find_state_key(processed, p.stem) or ""))}
+    rows = []
+    for p in raw:
+        rows.append({
+            "name": p.name,
+            "title": _clip_title(p.stem),
+            "size": _file_size(p),
+            "mtime": _fmt_mtime(p),
+            "status": "DONE" if p.name in done else "READY" if p.name in ready_names else "CUT" if p.name in cut_names else "PENDING",
+        })
+    return rows
 
 
 def _post_clips(processed=None):
@@ -297,6 +328,7 @@ class Api:
         self.busy = False
         self.job_name = None
         self.job_lines = []
+        self.job_results = []
         self.job_exit_code = None
         self._lock = threading.Lock()
 
@@ -307,9 +339,14 @@ class Api:
                 "job_name": self.job_name,
                 "exit_code": self.job_exit_code,
                 "lines_tail": self.job_lines[-200:],
+                "results": list(self.job_results),
             }
 
     def _push_line(self, line):
+        if line.startswith(RESULT_PREFIX):
+            with self._lock:
+                self.job_results.append(json.loads(line[len(RESULT_PREFIX):]))
+            return
         with self._lock:
             self.job_lines.append(line)
             if len(self.job_lines) > 2000:
@@ -340,7 +377,7 @@ class Api:
             "ffmpeg_cache": str(WHISPER_CACHE),
             "nav": [
                 {"key": "dashboard", "label": "Dashboard"},
-                {"key": "fetch", "label": "Fetch"},
+                {"key": "fetch", "label": "Add video"},
                 {"key": "process", "label": "Process"},
                 {"key": "post", "label": "Ready to post"},
                 {"key": "logs", "label": "Logs & Status"},
@@ -399,14 +436,13 @@ class Api:
                 manual = MANUAL_URLS_FILE.read_text(encoding="utf-8")
             except Exception:
                 manual = ""
-        raw = []
-        for p in _list_mp4(RAW_DIR)[:100]:
-            raw.append({"name": p.name, "size": _file_size(p), "mtime": _fmt_mtime(p), "path": str(p)})
+        raw = _raw_rows()
         return {
             "manual_urls": manual,
             "manual_urls_path": str(MANUAL_URLS_FILE),
             "video_orientation": _load_config_value("video_orientation", "vertical", ("vertical", "horizontal")),
-            "raw_files": raw,
+            "raw_files": raw[:100],
+            "raw_count": len(raw),
             "job": self._snapshot_job(),
         }
 
@@ -422,19 +458,7 @@ class Api:
         return {"ok": True, "text": MANUAL_URLS_FILE.read_text(encoding="utf-8"), "error": None}
 
     def get_process_data(self):
-        raw = _list_mp4(RAW_DIR)
-        ready_names = {p.name for p in _list_mp4(READY_DIR)}
-        cut_names = {p.name for p in _list_cuts()}
-        processed = _processed_entries()
-        done = {p.name for p in raw if _final_from_preview(processed.get(find_state_key(processed, p.stem) or ""))}
-        rows = []
-        for p in raw:
-            rows.append({
-                "name": p.name,
-                "size": _file_size(p),
-                "mtime": _fmt_mtime(p),
-                "status": "DONE" if p.name in done else "READY" if p.name in ready_names else "CUT" if p.name in cut_names else "PENDING",
-            })
+        rows = _raw_rows()
         c = _counts()
         return {
             "rows": rows,
@@ -530,6 +554,7 @@ class Api:
             self.busy = True
             self.job_name = f"Apply {name}"
             self.job_lines = []
+            self.job_results = []
             self.job_exit_code = None
         code = 1
         try:
@@ -710,6 +735,7 @@ class Api:
             self.busy = True
             self.job_name = name
             self.job_lines = []
+            self.job_results = []
             self.job_exit_code = None
 
         cmd = [str(PY), "-u"] + [str(a) for a in args]
@@ -752,64 +778,34 @@ class Api:
     def run_fetch(self):
         return self._start_job([str(SCRIPTS_DIR / "fetch.py")], "Fetch")
 
-    def run_fetch_links(self, links_text):
-        links = []
-        for line in (links_text or "").splitlines():
-            line = line.strip()
-            if line and not line.startswith("#"):
-                links.append(line)
-        seen = set()
-        uniq = []
-        for l in links:
-            if l not in seen:
-                seen.add(l)
-                uniq.append(l)
-        if not uniq:
-            return {"ok": False, "error": "Tempel minimal 1 link VOD/clip."}
-        tmp = Path(tempfile.gettempdir()) / "roman_gui_urls.txt"
-        tmp.write_text("\n".join(uniq) + "\n", encoding="utf-8")
-        code = (
-            "import sys, pathlib, datetime\n"
-            "urls_path = pathlib.Path(sys.argv[1])\n"
-            f"sys.path.insert(0, r'{str(SCRIPTS_DIR)}')\n"
-            "import fetch\n"
-            "urls = [l.strip() for l in urls_path.read_text(encoding='utf-8').splitlines() if l.strip() and not l.strip().startswith('#')]\n"
-            "ok = 0\n"
-            "for url in urls:\n"
-            "    print(f'[GUI] Fetching: {url}')\n"
-            "    try:\n"
-            "        state = fetch.load_state()\n"
-            "        processed = state.setdefault('processed', {})\n"
-            "        if fetch.is_twitch_vod(url) or fetch.is_youtube_video(url):\n"
-            "            m = fetch.VOD_URL_RE.search(url)\n"
-            "            vod_id = m.group(1) if m else f\"vod_{abs(hash(url)) % 10**8}\"\n"
-            "            clip_id = f\"vod_{vod_id}\"\n"
-            "            path, err = fetch.download_clip(clip_id, url, sections=None)\n"
-            "            source = 'vod_segment'\n"
-            "        else:\n"
-            "            parsed = fetch.parse_clip_url(url)\n"
-            "            if not parsed:\n"
-            "                print(f'[GUI] SKIP invalid clip URL: {url}')\n"
-            "                continue\n"
-            "            clip_id, canon = parsed\n"
-            "            path, err = fetch.download_clip(clip_id, canon)\n"
-            "            url = canon\n"
-            "            source = 'manual'\n"
-            "        if path is None:\n"
-            "            print(f'[GUI] ERROR: {err}')\n"
-            "            continue\n"
-            "        key = fetch.find_state_key(processed, clip_id) or clip_id\n"
-            "        processed[key] = {'url': url, 'file': str(path.relative_to(fetch.BASE_DIR)).replace('\\\\','/'), 'source': source, 'downloaded_at': fetch.utc_now_iso()}\n"
-            "        state['last_fetch_at'] = fetch.utc_now_iso()\n"
-            "        fetch.save_state(state)\n"
-            "        print(f'[GUI] Saved: {path.name}')\n"
-            "        ok += 1\n"
-            "    except Exception as e:\n"
-            "        print(f'[GUI] ERROR: {e}')\n"
-            "print(f'[GUI] Done. downloaded={ok}/{len(urls)}')\n"
-            "sys.exit(0 if ok > 0 else 1)\n"
+    def _start_add(self, kind, items, name):
+        listing = Path(tempfile.gettempdir()) / f"roman_add_{kind}.txt"
+        listing.write_text("\n".join(items) + "\n", encoding="utf-8")
+        return self._start_job([str(SCRIPTS_DIR / "add_video.py"), kind, str(listing)], name)
+
+    def add_videos(self):
+        """Let the user pick video files, then copy them into videos/raw/."""
+        if self._snapshot_job()["busy"]:
+            return {"ok": False, "error": "Masih ada proses yang berjalan."}
+        import webview
+
+        indonesian = _load_config_value("ui_language", "en", ("en", "id")) == "id"
+        pattern = ";".join(f"*{ext}" for ext in VIDEO_EXTENSIONS)
+        picked = webview.windows[0].create_file_dialog(
+            webview.OPEN_DIALOG,
+            allow_multiple=True,
+            file_types=(f"{'File video' if indonesian else 'Video files'} ({pattern})", f"{'Semua file' if indonesian else 'All files'} (*.*)"),
         )
-        return self._start_job(["-c", code, str(tmp)], "Fetch Links")
+        if not picked:
+            return {"ok": True, "cancelled": True}
+        return self._start_add("files", [str(path) for path in picked], "Add videos")
+
+    def run_fetch_links(self, links_text):
+        links = [line.strip() for line in (links_text or "").splitlines()]
+        links = list(dict.fromkeys(line for line in links if line and not line.startswith("#")))
+        if not links:
+            return {"ok": False, "error": "Tempel minimal 1 link VOD/clip."}
+        return self._start_add("links", links, "Download links")
 
     def run_find_moments(self, url):
         url = (url or "").strip()

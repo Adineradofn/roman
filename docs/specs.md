@@ -42,6 +42,11 @@
 - `subtitle_margin_v`: distance of the subtitles from the bottom (ASS `MarginV`, default 680; a higher value moves them up).
 - `layout`: `blurred_fill` (default, 16:9 foreground + blurred background, 9:16) or `center_crop`.
 
+## Adding videos
+- `scripts/add_video.py files|links <list.txt>` is what the Add video page runs. Each item prints one `ROMAN_RESULT {json}` line (`name`, `status`: added/duplicate/failed, `reason`, `detail`).
+- Files: checked with ffprobe, then copied (`.mp4`), rewrapped without re-encoding, or converted to H.264/AAC when the format needs it. The id is made from the file name (`A-Z a-z 0-9 -`) and is never reused. State entries get `source: "local"`, `source_name` and `source_size`, which also detect files that were already added.
+- Links: Twitch clips are downloaded whole; VOD and YouTube links use the highlight ingest below.
+
 ## VOD/YouTube highlight ingest (segment-only)
 - Input: Twitch VOD (`twitch.tv/videos/<id>`) / YouTube URL.
 - `scripts/highlights.py` detects candidates (chat spikes via TwitchDownloaderCLI when available; otherwise audio energy via the ffmpeg/yt-dlp stream URL, without downloading the full VOD) and writes `data/candidates.json`:

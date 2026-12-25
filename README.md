@@ -63,14 +63,11 @@ Things to know:
 
 ## First Gig — make a video
 
-### 1. Load the footage
+### 1. Add video — load the footage
 
-**Your own video:** on the **Fetch** page, choose **Open raw folder** and copy your video into it.
+**From your PC:** choose **Choose videos** and pick one or more files. MP4, MOV, MKV, WebM, AVI and most other formats work, with any file name. Roman works on a copy, so your original is never changed.
 
-- The file must be an `.mp4`.
-- Use only letters, numbers, `-` and `_` in the file name, such as `my-holiday-video.mp4`. Names with spaces or other symbols fail in later steps.
-
-**Twitch or YouTube:** paste the link on the **Fetch** page and choose **Fetch Links**.
+**From a link:** paste a Twitch or YouTube link and choose **Download**.
 
 - Twitch clips are downloaded whole.
 - For full Twitch streams (VODs) and YouTube videos, Roman looks for highlights and downloads only those parts.
@@ -97,7 +94,8 @@ Copy the title and description, post the video yourself, then choose **Mark as p
 
 - Videos with sound but almost no speech, such as music only, are skipped. Videos with no audio track work, without subtitles.
 - Subtitles are always in English, whatever language is spoken.
-- The suggested description ends with `#twitchclips`, even for your own videos. Remove it before you post.
+- **Cut silent parts** fails on videos with more than about 80 pauses, which long recordings can have. Use another cut mode for those.
+- Add your videos with the **Add video** page. Files copied into `videos/raw/` by hand must be `.mp4`, with only letters, numbers, `-` and `_` in the name.
 
 ---
 
@@ -137,7 +135,7 @@ roman/
 ├─ scripts/                 Pipeline + app source
 ├─ tests/
 └─ videos/
-   ├─ raw/                  Your footage goes in here
+   ├─ raw/                  Copies of the videos you add
    ├─ cut/                  Cut videos and their subtitle text
    ├─ ready/                Videos from the automatic pipeline
    └─ final/                Finished videos from Preview

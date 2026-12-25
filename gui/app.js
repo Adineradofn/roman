@@ -9,6 +9,8 @@
     boot: null,
     dashboard: null,
     fetch: null,
+    links: '',
+    advancedOpen: false,
     process: null,
     post: { clips: [], tab: 'to_post', selected: '', file: '', dirty: null, saveTimer: 0, saving: Promise.resolve(true), tried: new Set(), loading: new Set() },
     logs: null,
@@ -20,7 +22,7 @@
   const i18n = {
     en: {
       'nav.dashboard': 'Dashboard',
-      'nav.fetch': 'Fetch',
+      'nav.fetch': 'Add video',
       'nav.process': 'Process',
       'nav.preview': 'Preview',
       'nav.post': 'Ready to post',
@@ -33,10 +35,10 @@
       'header.sidebar_note': 'Ready verified by file size > 0',
       'dashboard.title': 'Dashboard',
       'dashboard.heading': 'Pipeline Dashboard',
-      'dashboard.subtitle': 'Local clip automation: fetch → process → preview → post',
+      'dashboard.subtitle': 'Your videos, step by step: add → process → preview → post',
       'dashboard.no_ffmpeg': 'ffmpeg is missing, so Roman cannot cut or render videos yet. Run setup.bat to install it, then open Roman again.',
       'dashboard.raw': 'Raw Clips',
-      'dashboard.raw_note': 'Fetched videos in raw folder',
+      'dashboard.raw_note': 'Videos you added',
       'dashboard.cut': 'To Finish',
       'dashboard.cut_note': 'Cut clips waiting for Preview',
       'dashboard.final': 'Final Videos',
@@ -55,34 +57,53 @@
       'dashboard.last_posted': 'Last posted',
       'dashboard.status': 'Pipeline Status',
       'dashboard.status_sub': 'Stage status based on local files/state.',
-      'fetch.title': 'Fetch',
-      'fetch.heading': 'Fetch',
-      'fetch.subtitle': 'Download clips/VODs to videos/raw/. Manual source is most reliable (TwitchTracker may return 403).',
-      'fetch.open_raw': 'Open raw folder',
-      'fetch.manual': 'Manual Fetch',
-      'fetch.manual_sub': 'Paste one or more URLs (clip/VOD/YouTube), one per line. Saved to config/manual_urls.txt.',
-      'fetch.urls_label': 'Video URL / Links (one per line)',
-      'fetch.manual_note': 'Supports Twitch clips, Twitch VODs, and YouTube URLs. VODs are downloaded segment-only.',
-      'fetch.fetch_links': 'Fetch Links',
-      'fetch.save_urls': 'Save to manual_urls.txt',
-      'fetch.reload_urls': 'Reload file',
-      'fetch.actions': 'Actions',
-      'fetch.actions_sub': 'Automatic fetch/scan actions.',
-      'fetch.scan': 'Scan Channel (fetch.py)',
-      'fetch.find_moments': 'Find Moments (first URL)',
-      'fetch.open_config': 'Open config folder',
-      'fetch.note': 'Quick Note',
-      'fetch.note_1': 'TwitchTracker scraping may return HTTP 403; manual_urls.txt is the fallback.',
-      'fetch.note_2': 'Fetch saves to videos/raw/ and updates state.',
-      'fetch.note_3': 'Duplicate URLs/clips are skipped.',
-      'fetch.raw_clips': 'Raw Clips',
-      'fetch.empty': 'No files in videos/raw/.',
-      'fetch.file': 'File',
+      'fetch.heading': 'Add video',
+      'fetch.subtitle': 'Start here. Add a video from your PC or from a link, then go to Process.',
+      'fetch.file_title': 'From your PC',
+      'fetch.file_sub': 'Any video works: vlogs, gameplay, podcasts, phone recordings.',
+      'fetch.choose': 'Choose videos',
+      'fetch.file_note': 'You can pick several at once. Roman works on a copy, so your original file is never changed. MP4, MOV, MKV, WebM, AVI and more.',
+      'fetch.link_title': 'From a link',
+      'fetch.link_sub': 'Twitch clips, Twitch streams (VODs) and YouTube videos.',
+      'fetch.urls_label': 'Links (one per line)',
+      'fetch.link_placeholder': 'Paste a Twitch or YouTube link here',
+      'fetch.link_note': 'For streams and YouTube videos, Roman downloads only the best moments it finds.',
+      'fetch.fetch_links': 'Download',
+      'fetch.result_added': '{count} added.',
+      'fetch.result_duplicate': '{count} already in your videos.',
+      'fetch.result_failed': '{count} not added:',
+      'fetch.next': 'Go to Process',
+      'fetch.reason_missing': 'the file was moved or deleted.',
+      'fetch.reason_no_video': 'this is not a video Roman can read.',
+      'fetch.reason_no_space': 'not enough free space on the drive.',
+      'fetch.reason_convert': 'could not convert it to MP4.',
+      'fetch.reason_copy': 'could not copy the file.',
+      'fetch.reason_no_ffmpeg': 'ffmpeg is missing. Run setup.bat, then open Roman again.',
+      'fetch.reason_unsupported': 'not a Twitch clip, Twitch stream or YouTube link.',
+      'fetch.reason_download': 'the download failed.',
+      'fetch.reason_other': 'something went wrong. See Logs & Status.',
+      'fetch.raw_clips': 'Your videos',
+      'fetch.raw_sub': '{count} in total. Pending = not processed yet.',
+      'fetch.raw_sub_limited': 'Newest {shown} of {count}. Pending = not processed yet.',
+      'fetch.open_raw': 'Open video folder',
+      'fetch.empty': 'No videos yet. Add one to get started.',
+      'fetch.file': 'Video',
       'fetch.size': 'Size',
-      'fetch.modified': 'Modified',
+      'fetch.modified': 'Added',
       'fetch.status': 'Status',
+      'fetch.advanced': 'Advanced',
+      'fetch.advanced_sub': 'Automatic search and saved links',
+      'fetch.scan': 'Get a new Valorant clip',
+      'fetch.scan_note': 'Looks on TwitchTracker and downloads one new clip. That site often blocks Roman; then your saved links are used.',
+      'fetch.find_moments': 'Find moments in a stream',
+      'fetch.moments_note': 'Lists the best moments of the first link in the box above, without downloading. The list appears in Logs & Status.',
+      'fetch.saved_label': 'Saved links (one per line)',
+      'fetch.saved_note': 'Used by the Valorant search and the automatic run. Lines starting with # are ignored.',
+      'fetch.save_urls': 'Save links',
+      'fetch.reload_urls': 'Undo changes',
+      'fetch.open_config': 'Open config folder',
       'fetch.orientation': 'Video format',
-      'fetch.orientation_sub': 'Target render orientation used by Process.',
+      'fetch.orientation_sub': 'The shape of the finished video.',
       'fetch.vertical': 'Vertical (9:16, 1080x1920)',
       'fetch.horizontal': 'Horizontal (16:9, 1920x1080)',
       'process.title': 'Process',
@@ -151,17 +172,17 @@
       'settings.env': 'Environment',
       'settings.config_preview': 'Config Preview (secrets masked)',
       'toast.api_missing': 'Python API is not ready.',
-      'toast.saved_urls': 'Saved ({count} URLs).',
-      'toast.loaded_urls': 'manual_urls.txt loaded.',
+      'toast.saved_urls': 'Saved ({count} links).',
+      'toast.loaded_urls': 'Saved links reloaded.',
       'toast.job_started': '{name} started.',
       'toast.job_done': '{name} finished',
       'toast.job_failed': '{name} failed (exit {code})',
       'toast.busy': 'A process is still running.',
-      'toast.paste_url': 'Paste a URL first (first line is used).',
+      'toast.paste_url': 'Paste a link first.',
     },
     id: {
       'nav.dashboard': 'Dasbor',
-      'nav.fetch': 'Ambil',
+      'nav.fetch': 'Tambah Video',
       'nav.process': 'Proses',
       'nav.preview': 'Pratinjau',
       'nav.post': 'Siap Diposting',
@@ -174,10 +195,10 @@
       'header.sidebar_note': 'Ready diverifikasi dari ukuran file > 0',
       'dashboard.title': 'Dasbor',
       'dashboard.heading': 'Dasbor Pipeline',
-      'dashboard.subtitle': 'Otomasi clip lokal: ambil → proses → pratinjau → posting',
+      'dashboard.subtitle': 'Videomu, langkah demi langkah: tambah → proses → pratinjau → posting',
       'dashboard.no_ffmpeg': 'ffmpeg belum ada, jadi Roman belum bisa memotong atau merender video. Jalankan setup.bat untuk memasangnya, lalu buka Roman lagi.',
       'dashboard.raw': 'Clip Mentah',
-      'dashboard.raw_note': 'Video hasil ambil di folder raw',
+      'dashboard.raw_note': 'Video yang kamu tambahkan',
       'dashboard.cut': 'Belum Selesai',
       'dashboard.cut_note': 'Clip hasil cut, menunggu Pratinjau',
       'dashboard.final': 'Video Final',
@@ -196,34 +217,53 @@
       'dashboard.last_posted': 'Terakhir diposting',
       'dashboard.status': 'Status Pipeline',
       'dashboard.status_sub': 'Status tahap berdasarkan file/state lokal.',
-      'fetch.title': 'Ambil',
-      'fetch.heading': 'Ambil',
-      'fetch.subtitle': 'Unduh clip/VOD ke videos/raw/. Sumber manual paling aman (TwitchTracker bisa 403).',
-      'fetch.open_raw': 'Buka folder raw',
-      'fetch.manual': 'Ambil Manual',
-      'fetch.manual_sub': 'Tempel satu/lebih URL (clip/VOD/YouTube), satu per baris. Disimpan ke config/manual_urls.txt.',
-      'fetch.urls_label': 'URL Video / Tautan (satu per baris)',
-      'fetch.manual_note': 'Mendukung Twitch clip, Twitch VOD, dan YouTube URL. VOD diunduh per segmen.',
-      'fetch.fetch_links': 'Ambil Tautan',
-      'fetch.save_urls': 'Simpan ke manual_urls.txt',
-      'fetch.reload_urls': 'Muat ulang file',
-      'fetch.actions': 'Aksi',
-      'fetch.actions_sub': 'Aksi ambil/scan otomatis.',
-      'fetch.scan': 'Scan Channel (fetch.py)',
-      'fetch.find_moments': 'Cari Momen (URL pertama)',
-      'fetch.open_config': 'Buka folder config',
-      'fetch.note': 'Catatan',
-      'fetch.note_1': 'Scrape TwitchTracker bisa HTTP 403; fallback manual_urls.txt.',
-      'fetch.note_2': 'Fetch menyimpan ke videos/raw/ dan memperbarui state.',
-      'fetch.note_3': 'Duplikat URL/clip akan dilewati.',
-      'fetch.raw_clips': 'Clip Mentah',
-      'fetch.empty': 'Belum ada file di videos/raw/.',
-      'fetch.file': 'File',
+      'fetch.heading': 'Tambah Video',
+      'fetch.subtitle': 'Mulai di sini. Tambah video dari PC atau dari tautan, lalu buka Proses.',
+      'fetch.file_title': 'Dari PC kamu',
+      'fetch.file_sub': 'Semua jenis video: vlog, gameplay, podcast, rekaman HP.',
+      'fetch.choose': 'Pilih video',
+      'fetch.file_note': 'Bisa pilih beberapa sekaligus. Roman memakai salinan, jadi file aslimu tidak pernah diubah. MP4, MOV, MKV, WebM, AVI, dan lainnya.',
+      'fetch.link_title': 'Dari tautan',
+      'fetch.link_sub': 'Clip Twitch, siaran Twitch (VOD), dan video YouTube.',
+      'fetch.urls_label': 'Tautan (satu per baris)',
+      'fetch.link_placeholder': 'Tempel tautan Twitch atau YouTube di sini',
+      'fetch.link_note': 'Untuk siaran dan video YouTube, Roman hanya mengunduh momen terbaik yang ditemukan.',
+      'fetch.fetch_links': 'Unduh',
+      'fetch.result_added': '{count} ditambahkan.',
+      'fetch.result_duplicate': '{count} sudah ada di videomu.',
+      'fetch.result_failed': '{count} tidak ditambahkan:',
+      'fetch.next': 'Buka Proses',
+      'fetch.reason_missing': 'file sudah dipindah atau dihapus.',
+      'fetch.reason_no_video': 'ini bukan video yang bisa dibaca Roman.',
+      'fetch.reason_no_space': 'ruang kosong di drive tidak cukup.',
+      'fetch.reason_convert': 'tidak bisa diubah ke MP4.',
+      'fetch.reason_copy': 'file tidak bisa disalin.',
+      'fetch.reason_no_ffmpeg': 'ffmpeg belum ada. Jalankan setup.bat, lalu buka Roman lagi.',
+      'fetch.reason_unsupported': 'bukan tautan clip Twitch, siaran Twitch, atau YouTube.',
+      'fetch.reason_download': 'unduhan gagal.',
+      'fetch.reason_other': 'terjadi kesalahan. Lihat Log & Status.',
+      'fetch.raw_clips': 'Videomu',
+      'fetch.raw_sub': 'Total {count}. Pending = belum diproses.',
+      'fetch.raw_sub_limited': '{shown} terbaru dari {count}. Pending = belum diproses.',
+      'fetch.open_raw': 'Buka folder video',
+      'fetch.empty': 'Belum ada video. Tambahkan satu untuk mulai.',
+      'fetch.file': 'Video',
       'fetch.size': 'Ukuran',
-      'fetch.modified': 'Diubah',
+      'fetch.modified': 'Ditambahkan',
       'fetch.status': 'Status',
+      'fetch.advanced': 'Lanjutan',
+      'fetch.advanced_sub': 'Pencarian otomatis dan tautan tersimpan',
+      'fetch.scan': 'Ambil clip Valorant baru',
+      'fetch.scan_note': 'Mencari di TwitchTracker dan mengunduh satu clip baru. Situs itu sering memblokir Roman; kalau begitu tautan tersimpan yang dipakai.',
+      'fetch.find_moments': 'Cari momen di siaran',
+      'fetch.moments_note': 'Menampilkan momen terbaik dari tautan pertama di kotak atas, tanpa mengunduh. Daftarnya muncul di Log & Status.',
+      'fetch.saved_label': 'Tautan tersimpan (satu per baris)',
+      'fetch.saved_note': 'Dipakai pencarian Valorant dan proses otomatis. Baris yang diawali # diabaikan.',
+      'fetch.save_urls': 'Simpan tautan',
+      'fetch.reload_urls': 'Batalkan perubahan',
+      'fetch.open_config': 'Buka folder config',
       'fetch.orientation': 'Format video',
-      'fetch.orientation_sub': 'Orientasi render target yang dipakai Proses.',
+      'fetch.orientation_sub': 'Bentuk video yang sudah jadi.',
       'fetch.vertical': 'Vertikal (9:16, 1080x1920)',
       'fetch.horizontal': 'Horizontal (16:9, 1920x1080)',
       'process.title': 'Proses',
@@ -293,18 +333,18 @@
       'settings.config_preview': 'Pratinjau Config (rahasia disamarkan)',
       'toast.api_missing': 'Python API belum siap.',
       'toast.saved_urls': 'Tersimpan ({count} URL).',
-      'toast.loaded_urls': 'manual_urls.txt dimuat.',
+      'toast.loaded_urls': 'Tautan tersimpan dimuat ulang.',
       'toast.job_started': '{name} dimulai.',
       'toast.job_done': '{name} selesai',
       'toast.job_failed': '{name} gagal (exit {code})',
       'toast.busy': 'Masih ada proses yang berjalan.',
-      'toast.paste_url': 'Tempel URL dulu (baris pertama dipakai).',
+      'toast.paste_url': 'Tempel tautan dulu.',
     },
   };
 
   const navItems = [
     { key: 'dashboard', label: 'nav.dashboard', icon: 'dashboard' },
-    { key: 'fetch', label: 'nav.fetch', icon: 'download' },
+    { key: 'fetch', label: 'nav.fetch', icon: 'add_box' },
     { key: 'process', label: 'nav.process', icon: 'subtitles' },
     { key: 'preview', label: 'nav.preview', icon: 'visibility' },
     { key: 'post', label: 'nav.post', icon: 'send' },
@@ -527,7 +567,7 @@
           `)}
           ${panel(t('dashboard.status'), t('dashboard.status_sub'), `
             <div class="flex items-center gap-2 flex-wrap">
-              ${badge(c.raw > 0 ? 'ready' : 'pending')} <span class="small-note">Fetch</span>
+              ${badge(c.raw > 0 ? 'ready' : 'pending')} <span class="small-note">${esc(t('nav.fetch'))}</span>
               <span class="text-light-on-surface-muted dark:text-dark-on-surface-muted">→</span>
               ${badge(c.cut > 0 || c.ready > 0 ? 'ready' : 'pending')} <span class="small-note">Process</span>
               <span class="text-light-on-surface-muted dark:text-dark-on-surface-muted">→</span>
@@ -549,65 +589,86 @@
     $('page-dashboard').querySelector('[data-action="open-final"]')?.addEventListener('click', () => openPath('final'));
   }
 
+  const ADD_JOBS = ['Add videos', 'Download links'];
+
+  function addResult(job) {
+    const results = job?.results || [];
+    if (job?.busy || !ADD_JOBS.includes(job?.job_name) || !results.length) return '';
+    const of = (status) => results.filter((r) => r.status === status);
+    const failed = of('failed');
+    const added = of('added').length;
+    const duplicate = of('duplicate').length;
+    const known = (reason) => (i18n.en[`fetch.reason_${reason}`] ? reason : 'other');
+    return `
+      <section class="panel add-result ${failed.length ? 'has-problem' : ''}" role="status">
+        <div class="min-w-0">
+          ${added || duplicate ? `<p class="font-semibold">${added ? esc(t('fetch.result_added', { count: added })) : ''} ${duplicate ? esc(t('fetch.result_duplicate', { count: duplicate })) : ''}</p>` : ''}
+          ${failed.length ? `<p class="font-semibold">${esc(t('fetch.result_failed', { count: failed.length }))}</p>
+          <ul class="add-problems">${failed.map((r) => `<li><span class="mono">${esc(r.name)}</span>: ${esc(t(`fetch.reason_${known(r.reason)}`))}${r.detail ? `<span class="small-note block">${esc(r.detail)}</span>` : ''}</li>`).join('')}</ul>` : ''}
+        </div>
+        ${added || duplicate ? `<button class="btn-ghost" data-action="go-process">${esc(t('fetch.next'))}<span class="material-symbols-outlined text-[16px]">arrow_forward</span></button>` : ''}
+      </section>`;
+  }
+
+  function finishAddJob(job) {
+    const results = job.results || [];
+    if (job.job_name === 'Download links') {
+      const handled = new Set(results.filter((r) => r.status !== 'failed').map((r) => r.name));
+      state.links = state.links.split(/\r?\n/).filter((line) => line.trim() && !handled.has(line.trim())).join('\n');
+    }
+    const added = results.filter((r) => r.status === 'added').length;
+    const duplicate = results.filter((r) => r.status === 'duplicate').length;
+    const failed = results.filter((r) => r.status === 'failed').length;
+    const text = [
+      added && t('fetch.result_added', { count: added }),
+      duplicate && t('fetch.result_duplicate', { count: duplicate }),
+      failed && t('fetch.result_failed', { count: failed }).replace(/:$/, '.'),
+    ].filter(Boolean).join(' ');
+    toast(text || t('toast.job_failed', { name: job.job_name, code: job.exit_code }), failed || !text ? 'error' : 'success');
+  }
+
   async function loadFetch() {
     const d = await apiCall('get_fetch_data');
     state.fetch = d; state.job = d.job || state.job;
-    const rows = (d.raw_files || []).map(r => `
+    const files = d.raw_files || [];
+    const rows = files.map(r => `
       <tr class="border-b border-light-outline/60 dark:border-dark-outline/60">
-        <td class="px-3 py-2 mono text-[12px]">${esc(r.name)}</td>
-        <td class="px-3 py-2">${esc(r.size)}</td>
-        <td class="px-3 py-2 muted-cell">${esc(r.mtime)}</td>
-        <td class="px-3 py-2">${badge('ready')}</td>
-      </tr>`).join('')       || `<tr><td colspan="4" class="empty">${esc(t('fetch.empty'))}</td></tr>`;
+        <td class="px-3 py-2">${r.title ? `<span class="block font-semibold">${esc(r.title)}</span>` : ''}<span class="mono ${r.title ? 'text-[11px] muted-cell' : 'text-[12px]'}">${esc(r.name)}</span></td>
+        <td class="px-3 py-2 whitespace-nowrap">${esc(r.size)}</td>
+        <td class="px-3 py-2 muted-cell whitespace-nowrap">${esc(r.mtime)}</td>
+        <td class="px-3 py-2">${badge(r.status)}</td>
+      </tr>`).join('') || `<tr><td colspan="4" class="empty">${esc(t('fetch.empty'))}</td></tr>`;
     const orientation = d.video_orientation || state.video_orientation || 'vertical';
+    const count = d.raw_count ?? files.length;
 
     $('page-fetch').innerHTML = `
-      <div class="flex items-end justify-between gap-4 mb-6">
-        <div>
-          <p class="font-display text-display-md">${esc(t('fetch.heading'))}</p>
-          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(t('fetch.subtitle'))}</p>
-        </div>
-        <button class="btn-ghost" data-action="open-raw"><span class="material-symbols-outlined text-[16px]">folder_open</span>${esc(t('fetch.open_raw'))}</button>
+      <div class="mb-6">
+        <p class="font-display text-display-md">${esc(t('fetch.heading'))}</p>
+        <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(t('fetch.subtitle'))}</p>
       </div>
-
+      ${addResult(state.job)}
       <div class="grid grid-cols-12 gap-4">
-        <div class="col-span-7 flex flex-col gap-4">
-          ${panel(t('fetch.orientation'), t('fetch.orientation_sub'), `
-            <label class="field-label" for="video-orientation">${esc(t('fetch.orientation'))}</label>
-            <select id="video-orientation" class="select">
-              <option value="vertical" ${orientation === 'vertical' ? 'selected' : ''}>${esc(t('fetch.vertical'))}</option>
-              <option value="horizontal" ${orientation === 'horizontal' ? 'selected' : ''}>${esc(t('fetch.horizontal'))}</option>
-            </select>
-          `)}
-          ${panel(t('fetch.manual'), t('fetch.manual_sub'), `
-            <label class="field-label" for="manual-urls">${esc(t('fetch.urls_label'))}</label>
-            <textarea id="manual-urls" class="textarea mono" placeholder="https://www.twitch.tv/.../clip/...\nhttps://www.twitch.tv/videos/...">${esc(d.manual_urls || '')}</textarea>
-            <p class="small-note mt-2">${esc(t('fetch.manual_note'))}</p>
-            <div class="flex flex-wrap gap-2 mt-4">
-              <button class="btn-primary" data-busy-disable data-action="fetch-links"><span class="material-symbols-outlined text-[18px]">download</span>${esc(t('fetch.fetch_links'))}</button>
-              <button class="btn-ghost" data-action="save-urls"><span class="material-symbols-outlined text-[16px]">save</span>${esc(t('fetch.save_urls'))}</button>
-              <button class="btn-ghost" data-action="reload-urls"><span class="material-symbols-outlined text-[16px]">refresh</span>${esc(t('fetch.reload_urls'))}</button>
+        ${panel(t('fetch.file_title'), t('fetch.file_sub'), `
+          <button class="btn-primary add-choose" data-busy-disable data-action="add-videos"><span class="material-symbols-outlined text-[28px]">video_file</span>${esc(t('fetch.choose'))}</button>
+          <p class="small-note mt-3">${esc(t('fetch.file_note'))}</p>
+        `, 'col-span-6')}
+        ${panel(t('fetch.link_title'), t('fetch.link_sub'), `
+          <label class="field-label" for="add-links">${esc(t('fetch.urls_label'))}</label>
+          <textarea id="add-links" class="textarea mono add-links" spellcheck="false" placeholder="${esc(t('fetch.link_placeholder'))}">${esc(state.links)}</textarea>
+          <div class="flex items-center gap-4 mt-3">
+            <button class="btn-primary shrink-0" data-busy-disable data-action="fetch-links"><span class="material-symbols-outlined text-[18px]">download</span>${esc(t('fetch.fetch_links'))}</button>
+            <p class="small-note">${esc(t('fetch.link_note'))}</p>
+          </div>
+        `, 'col-span-6')}
+        <section class="panel col-span-12">
+          <div class="panel-header flex items-center justify-between gap-4">
+            <div>
+              <h2 class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">${esc(t('fetch.raw_clips'))}</h2>
+              <p class="mt-1 font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(t(count > files.length ? 'fetch.raw_sub_limited' : 'fetch.raw_sub', { count, shown: files.length }))}</p>
             </div>
-          `)}
-        </div>
-        <div class="col-span-5 flex flex-col gap-4">
-          ${panel(t('fetch.actions'), t('fetch.actions_sub'), `
-            <div class="flex flex-col gap-2">
-              <button class="btn-ghost justify-center" data-busy-disable data-action="scan-channel"><span class="material-symbols-outlined text-[16px]">travel_explore</span>${esc(t('fetch.scan'))}</button>
-              <button class="btn-ghost justify-center" data-busy-disable data-action="find-moments"><span class="material-symbols-outlined text-[16px]">auto_awesome</span>${esc(t('fetch.find_moments'))}</button>
-              <button class="btn-ghost justify-center" data-action="open-manual"><span class="material-symbols-outlined text-[16px]">description</span>${esc(t('fetch.open_config'))}</button>
-            </div>
-          `)}
-          ${panel(t('fetch.note'), null, `
-            <ul class="text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted space-y-2 list-disc pl-5">
-              <li>${esc(t('fetch.note_1'))}</li>
-              <li>${esc(t('fetch.note_2'))}</li>
-              <li>${esc(t('fetch.note_3'))}</li>
-            </ul>
-          `)}
-        </div>
-        <div class="col-span-12">
-          ${panel(t('fetch.raw_clips'), `videos/raw/ (${(d.raw_files||[]).length})`, `
+            <button class="btn-ghost" data-action="open-raw"><span class="material-symbols-outlined text-[16px]">folder_open</span>${esc(t('fetch.open_raw'))}</button>
+          </div>
+          <div class="panel-body">
             <div class="table-wrap max-h-[360px] overflow-auto border border-light-outline dark:border-dark-outline rounded">
               <table class="w-full text-left text-body-sm">
                 <thead class="sticky-th bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface-muted dark:text-dark-on-surface-muted">
@@ -621,14 +682,51 @@
                 <tbody class="bg-light-surface dark:bg-dark-surface">${rows}</tbody>
               </table>
             </div>
-          `)}
-        </div>
+          </div>
+        </section>
+        ${panel(t('fetch.orientation'), t('fetch.orientation_sub'), `
+          <select id="video-orientation" class="select" aria-label="${esc(t('fetch.orientation'))}">
+            <option value="vertical" ${orientation === 'vertical' ? 'selected' : ''}>${esc(t('fetch.vertical'))}</option>
+            <option value="horizontal" ${orientation === 'horizontal' ? 'selected' : ''}>${esc(t('fetch.horizontal'))}</option>
+          </select>
+        `, 'col-span-4 self-start')}
+        <details class="panel col-span-8 self-start add-advanced" id="add-advanced" ${state.advancedOpen ? 'open' : ''}>
+          <summary>
+            <span><span class="font-headline text-headline-sm block">${esc(t('fetch.advanced'))}</span>
+            <span class="small-note">${esc(t('fetch.advanced_sub'))}</span></span>
+            <span class="material-symbols-outlined add-arrow" aria-hidden="true">expand_more</span>
+          </summary>
+          <div class="panel-body flex flex-col gap-4">
+            <div>
+              <button class="btn-ghost" data-busy-disable data-action="scan-channel"><span class="material-symbols-outlined text-[16px]">travel_explore</span>${esc(t('fetch.scan'))}</button>
+              <p class="small-note mt-2">${esc(t('fetch.scan_note'))}</p>
+            </div>
+            <div>
+              <button class="btn-ghost" data-busy-disable data-action="find-moments"><span class="material-symbols-outlined text-[16px]">auto_awesome</span>${esc(t('fetch.find_moments'))}</button>
+              <p class="small-note mt-2">${esc(t('fetch.moments_note'))}</p>
+            </div>
+            <div>
+              <label class="field-label" for="manual-urls">${esc(t('fetch.saved_label'))}</label>
+              <textarea id="manual-urls" class="textarea mono" spellcheck="false">${esc(d.manual_urls || '')}</textarea>
+              <p class="small-note mt-2">${esc(t('fetch.saved_note'))}</p>
+              <div class="flex flex-wrap gap-2 mt-3">
+                <button class="btn-ghost" data-action="save-urls"><span class="material-symbols-outlined text-[16px]">save</span>${esc(t('fetch.save_urls'))}</button>
+                <button class="btn-ghost" data-action="reload-urls"><span class="material-symbols-outlined text-[16px]">undo</span>${esc(t('fetch.reload_urls'))}</button>
+                <button class="btn-ghost" data-action="open-manual"><span class="material-symbols-outlined text-[16px]">folder_open</span>${esc(t('fetch.open_config'))}</button>
+              </div>
+            </div>
+          </div>
+        </details>
       </div>`;
     bindFetchActions();
   }
 
   function bindFetchActions() {
     const p = $('page-fetch');
+    p.querySelector('[data-action="go-process"]')?.addEventListener('click', () => goPage('process'));
+    p.querySelector('[data-action="add-videos"]').addEventListener('click', () => runAction(() => apiCall('add_videos')));
+    $('add-links').addEventListener('input', (e) => { state.links = e.target.value; });
+    $('add-advanced').addEventListener('toggle', (e) => { state.advancedOpen = e.target.open; });
     p.querySelector('#video-orientation').addEventListener('change', async (e) => {
       const value = e.target.value;
       try {
@@ -655,12 +753,12 @@
       } catch (e) { toast(String(e.message || e), 'error'); }
     });
     p.querySelector('[data-action="fetch-links"]').addEventListener('click', async () => {
-      const text = $('manual-urls').value;
-      await runAction(() => apiCall('run_fetch_links', text));
+      if (!state.links.trim()) { toast(t('toast.paste_url'), 'warn'); $('add-links').focus(); return; }
+      await runAction(() => apiCall('run_fetch_links', state.links));
     });
     p.querySelector('[data-action="scan-channel"]').addEventListener('click', async () => { await runAction(() => apiCall('run_fetch')); });
     p.querySelector('[data-action="find-moments"]').addEventListener('click', async () => {
-      const first = ($('manual-urls').value || '').split(/\r?\n/).map(s=>s.trim()).find(s=>s && !s.startsWith('#'));
+      const first = state.links.split(/\r?\n/).map(s=>s.trim()).find(s=>s && !s.startsWith('#'));
       if (!first) { toast(t('toast.paste_url'), 'warn'); return; }
       await runAction(() => apiCall('run_find_moments', first));
     });
@@ -1152,6 +1250,7 @@
         toast(r?.error || 'Gagal menjalankan aksi.', 'error');
         return r;
       }
+      if (r.cancelled) return r;
       toast(t('toast.job_started', { name: r.name || 'Job' }), 'info');
       setBusyUI({ busy: true, job_name: r.name || 'job', exit_code: null, lines_tail: [] });
       // quick poll start
@@ -1172,7 +1271,8 @@
         if (ev && ev[0] === 'done') {
           const payload = ev[1] || {};
           const ok = payload.exit_code === 0;
-          if (!String(payload.name || '').startsWith('Apply ')) toast(ok
+          if (ADD_JOBS.includes(payload.name)) finishAddJob(snap);
+          else if (!String(payload.name || '').startsWith('Apply ')) toast(ok
             ? t('toast.job_done', { name: payload.name || 'Job' })
             : t('toast.job_failed', { name: payload.name || 'Job', code: payload.exit_code }), ok ? 'success' : 'error');
           await refreshCurrent();

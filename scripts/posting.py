@@ -71,6 +71,12 @@ def save_source(clip_id, info, url=""):
     return update_record(clip_id, lambda record: record.update(source=details))
 
 
+def save_local_source(clip_id, title):
+    """Mark a clip as the user's own video, named after its file."""
+    source = {"title": title, "streamer": "", "game": "", "url": "", "local": True}
+    return update_record(clip_id, lambda record: record.update(source=source))
+
+
 def fetch_source(clip_id, url):
     """Ask Twitch for the clip's title, streamer and game."""
     if not parse_clip_url(url):
@@ -99,6 +105,8 @@ def suggested_text(record):
     """Return (title, description) made from the hook and the Twitch details."""
     source = record.get("source") or {}
     title = " ".join(str(record.get("hook") or source.get("title") or "").split())
+    if source.get("local"):
+        return title, ""
     streamer = source.get("streamer") or ""
     lines = []
     if streamer:
