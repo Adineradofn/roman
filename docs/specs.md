@@ -2,12 +2,12 @@
 
 ## Runtime
 - OS: Windows (tested host), PowerShell 5.1 shell.
-- Python: 3.13.3 venv at `.venv\` (use `.venv\Scripts\python.exe`).
-- ffmpeg/ffprobe: required on PATH for rendering, hook overlay, and audio decode.
-- Whisper cache (pinned to D:): `D:\data\whisper` (`HF_HOME`, `HUGGINGFACE_HUB_CACHE`).
+- Python: 3.12-3.14 (tested on 3.13.3), venv at `.venv\` (use `.venv\Scripts\python.exe`).
+- ffmpeg/ffprobe: required for cutting, rendering, and audio decode. `scripts/runtime.py` uses the copy on PATH, then other installed copies, then `bin/`.
+- Whisper cache: `D:\data\whisper` when a writable D: drive exists, otherwise `%LOCALAPPDATA%\Roman\whisper` (`HF_HOME`, `HUGGINGFACE_HUB_CACHE`).
 
 ## Install
-- Create env/install deps: `setup.bat` (uses `requirements.txt`).
+- Create env, install deps, check ffmpeg: `setup.bat` (uses `requirements.txt`).
 - Pinned dependencies: `requirements.txt` (source of truth for installs).
 - Project metadata: `pyproject.toml` (informational; does not replace `requirements.txt`).
 
@@ -16,13 +16,14 @@
 - Transcription: `faster-whisper`, `ctranslate2`, `onnxruntime`, `av`, `numpy`, `huggingface_hub`, `tokenizers`.
 - Hook rendering: `Pillow` (+ ffmpeg).
 - Upload: `google-api-python-client`, `google-auth*`, `googleapis-common-protos`.
-- GUI: Tkinter (Python stdlib, no pip package).
+- GUI: `pywebview` (WebView2); the older `scripts/gui.py` uses Tkinter.
 
 ## Config / state
 - `config/config.json`: local settings (Whisper, encoder, YouTube OAuth names, GUI theme, trim/subtitle options). No secrets committed.
 - `config/manual_urls.txt`: manual clip URLs.
 - `data/state.json`: pipeline state schema must remain stable.
-- Video layout: `videos/raw/`, `videos/ready/`, `videos/final/`.
+- `data/posts/`: titles, descriptions, and posting history per clip.
+- Video layout: `videos/raw/`, `videos/cut/`, `videos/ready/`, `videos/final/`.
 
 ### Optional trim/subtitle/layout config keys
 ```json
@@ -35,16 +36,16 @@
   "layout": "blurred_fill"
 }
 ```
-- Offset negatif start = mulai lebih awal; offset negatif end = potong lebih pendek.
-- `trim_start`/`trim_duration` (detik) adalah override absolut (CLI flag menang atas config).
-- `subtitle_margin_v`: safe-zone margin bawah subtitle (ASS `MarginV`, default 680; naikkan = lebih naik).
-- `layout`: `blurred_fill` (default, 16:9 foreground + blurred background, 9:16) atau `center_crop`.
+- A negative start offset begins earlier; a negative end offset ends earlier.
+- `trim_start`/`trim_duration` (seconds) are absolute overrides (CLI flags win over config).
+- `subtitle_margin_v`: distance of the subtitles from the bottom (ASS `MarginV`, default 680; a higher value moves them up).
+- `layout`: `blurred_fill` (default, 16:9 foreground + blurred background, 9:16) or `center_crop`.
 
 ## VOD/YouTube highlight ingest (segment-only)
 - Input: Twitch VOD (`twitch.tv/videos/<id>`) / YouTube URL.
-- `scripts/highlights.py` deteksi kandidat (chat spike via TwitchDownloaderCLI bila tersedia; fallback audio-energy RMS via ffmpeg/yt-dlp stream URL, tanpa download VOD penuh) dan tulis `data/candidates.json`:
+- `scripts/highlights.py` detects candidates (chat spikes via TwitchDownloaderCLI when available; otherwise audio energy via the ffmpeg/yt-dlp stream URL, without downloading the full VOD) and writes `data/candidates.json`:
   `{"source","generated_at","count","candidates":[{"start","end","score","reason"}]}`.
-- `scripts/fetch.py` / `scripts/main.py --vod-url <url>` download hanya section kandidat via yt-dlp `--download-sections` + `--force-keyframes-at-cuts` (butuh ffmpeg/ffprobe). Tidak ada fallback download VOD penuh; jika tidak ada kandidat/section, proses gagal dengan error jelas.
+- `scripts/fetch.py` / `scripts/main.py --vod-url <url>` download only the candidate sections via yt-dlp `--download-sections` + `--force-keyframes-at-cuts` (needs ffmpeg/ffprobe). There is no full-VOD fallback; without candidates or sections, the run fails with a clear error.
 
 ## Verification commands
 - ` .venv\Scripts\python.exe -m py_compile scripts\<file>.py`

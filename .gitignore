@@ -58,3 +58,6 @@ data/workflow_state.json
 
 # Bundled ffmpeg (over the GitHub 100 MB file limit)
 bin/*.exe
+
+# Shortcut with this PC's folder path (roman.vbs creates it)
+Roman.lnk

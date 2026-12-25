@@ -6,13 +6,13 @@
 
 > _"Keep filming. Even when the city burns."_ — inspired by Roman Carax, _Cyberpunk: Edgerunners 2_
 
-**Roman** is a local-first Twitch clip pipeline that turns raw video into punchy, vertical shorts — fetch, process, add hooks, and upload. The name is a nod to **Roman Carax**, the young filmmaker at the heart of _Cyberpunk: Edgerunners 2_ who documents unfiltered truth in Night City with an old 35mm camera. Like Roman, this tool cares about capturing the right moment and cutting it with intent — except our braindances are clips and our editing deck is ffmpeg.
+**Roman** is a local-first Twitch clip pipeline that turns raw video into punchy, vertical shorts — fetch, process, preview, and post. The name is a nod to **Roman Carax**, the young filmmaker at the heart of _Cyberpunk: Edgerunners 2_ who documents unfiltered truth in Night City with an old 35mm camera. Like Roman, this tool cares about capturing the right moment and cutting it with intent — except our braindances are clips and our editing deck is ffmpeg.
 
 ---
 
 ## About
 
-This project automates the boring parts of short-form clip production so you can focus on choosing the moments that matter. It runs entirely on Windows with a Python virtual environment, ffmpeg, faster-whisper, and a Tkinter GUI — no console windows, no manual command lines needed for day-to-day use.
+This project automates the boring parts of short-form clip production so you can focus on choosing the moments that matter. It runs on Windows with a Python virtual environment, ffmpeg, faster-whisper, and a desktop window (pywebview) — no console windows, no manual command lines needed for day-to-day use.
 
 The pipeline follows four stages:
 
@@ -21,7 +21,7 @@ The pipeline follows four stages:
 3. **Preview** — play the clip, fix or remove subtitle lines (saved as you type, kept apart from the original transcription), add a hook (drag it on the video to move it; keep it until the end or fade it out after a set time), set subtitle position and background (blurred bars, black bars, or crop to fill) live, then Apply to render everything in one pass into `videos/final/` (1080x1920, 9:16). `scripts/run.bat` and the CLI menu instead render to `videos/ready/` with the last saved Preview settings and add the hook as a separate step; `scripts/process.py --cut-only` stops before it.
 4. **Ready to post** — copy a suggested title and description (from the hook or the Twitch title, streamer and game), post the video yourself, then mark it as posted. History is kept in `data/posts/`. `scripts/upload.py` can still send videos to the YouTube Data API v3 from the command line.
 
-On top of the CLI stages, a GUI (`scripts/gui.py`) gives you three main buttons — **Run Program**, **Hook**, **Upload** — plus an Advanced panel, a light/dark lamp toggle, and emoji-safe hook entry.
+The app window (`scripts/gui_web.py`, pages in `gui/`) covers all four stages, with a dark and a light theme and English or Indonesian labels.
 
 ---
 
@@ -31,35 +31,57 @@ On top of the CLI stages, a GUI (`scripts/gui.py`) gives you three main buttons 
 roman/                      (portable release root)
 ├─ roman.bat                Launcher (GUI default)
 ├─ roman.vbs                No-console GUI launcher
-├─ setup.bat                One-time setup (creates .venv, installs deps)
+├─ setup.bat                One-time setup (Python packages + ffmpeg)
 ├─ requirements.txt         Python dependencies
 ├─ README.md
 ├─ assets/                  Icons
 ├─ config/
-│  ├─ config.example.json   Copy to config.json for local settings
-│  └─ manual_urls.example.txt
-├─ scripts/                 Pipeline + GUI source
+│  └─ config.example.json   setup.bat copies it to config.json for local settings
+├─ gui/                     App pages (HTML, CSS, JavaScript)
+├─ scripts/                 Pipeline + app source
 ├─ docs/                    Notes
 ├─ tests/
 └─ videos/                  Runtime media (raw/cut/ready/final) — Night City’s raw footage, analog glitch and all, as if Roman Carax shot it on burnt 35mm in Edgerunners 2
 ```
 
-Runtime/local folders (created on use, ignored by git): `.venv/`, `data/`, `logs/`, `videos/*`, `config/config.json`.
+Runtime/local folders (created on use, ignored by git): `.venv/`, `data/`, `logs/`, `videos/*`, `config/config.json`, `Roman.lnk`.
 
 ---
 
-## Quick Start
+## Setup
 
-- Launch GUI: `roman.vbs` (recommended — no CMD window) or `roman.bat`.
-- Run the full pipeline: `scripts\run.bat`.
-- CLI entry: `roman.bat cli` or `.venv\Scripts\python.exe scripts\main.py`.
-- Use `.venv\Scripts\python.exe` from `D:\Coding\roman` for all Python commands.
+1. **Install Python 3.13** from [python.org](https://www.python.org/downloads/) and tick **Add python.exe to PATH**. Versions 3.12 and 3.14 also work; 3.11 and older do not.
+2. **Get Roman.** On GitHub, choose **Code → Download ZIP** and extract it, or clone the repository.
+3. **Run `setup.bat`.** It creates `.venv`, installs the Python packages, and checks for ffmpeg. If ffmpeg is missing, it offers to install it with `winget`.
+4. **Open Roman** with `roman.vbs`. It also creates a `Roman.lnk` shortcut in the folder.
+
+Things to know:
+
+- The first **Process** run downloads the speech model (about 500 MB), so it takes longer.
+- If you move or rename the folder, run `setup.bat` again.
+- To install ffmpeg yourself, run `winget install Gyan.FFmpeg`, or put `ffmpeg.exe` and `ffprobe.exe` in a `bin/` folder inside Roman.
+- On Windows 10, the window may need the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows 11 already includes it.
+
+## Your First Video
+
+1. **Fetch** — paste a Twitch clip link and download it.
+2. **Process** — select the clip and choose **Process Selected**.
+3. **Preview** — fix the subtitles, add a hook, then choose **Apply / Render**.
+4. **Ready to post** — copy the title and description, post the video, then choose **Mark as posted**.
+
+## Command Line
+
+- App window: `roman.vbs` (no console) or `roman.bat`.
+- Full automatic pipeline: `scripts\run.bat`.
+- Text menu: `roman.bat cli`.
+- Run Python scripts from the Roman folder with `.venv\Scripts\python.exe`.
 
 ## Requirements
 
-- Python 3.13.3 (venv) + pinned deps in `requirements.txt` (install via `setup.bat`).
-- ffmpeg/ffprobe on PATH.
-- See `docs/specs.md` for full runtime/spec details and `pyproject.toml` metadata.
+- Windows 10 or 11.
+- Python 3.12–3.14, with the packages pinned in `requirements.txt` (installed by `setup.bat`).
+- ffmpeg and ffprobe: on PATH, in `bin/`, or installed by `setup.bat`.
+- See `docs/specs.md` for runtime details.
 
 ---
 
@@ -67,9 +89,9 @@ Runtime/local folders (created on use, ignored by git): `.venv/`, `data/`, `logs
 
 - **Subtitle bursts** are stored as 2–4 words with exact word timing. When shown (Preview and render), each caption still starts with the voice but is held long enough to read, and captions in fast speech are joined up to 42 characters (`readable_bursts` in `scripts/render_look.py`).
 - **Hook text** wraps to the frame width and supports emoji (Segoe UI Emoji). `scripts/hook_image.py` draws it for Preview, the final render and `scripts/add_hook.py`, so all three look the same.
-- **GUI theme** is a lamp in the header: lit bulb = light mode, dim bulb = dark mode; preference saved as `gui_theme` in `config/config.json`.
-- **Idempotency**: clips with an existing non-zero `videos/ready/<clip_id>.mp4` are skipped; saved cuts in `videos/cut/` are reused instead of transcribing again; failed state entries do not block retries.
-- **Whisper cache is pinned to D:** to avoid C: spillover.
+- **Theme and language** are switched in the window header and saved as `ui_theme` and `ui_language` in `config/config.json`.
+- **Idempotency**: clips whose ready or final video still exists are skipped; saved cuts in `videos/cut/` are reused instead of transcribing again; failed state entries do not block retries.
+- **Speech model folder**: `D:\data\whisper` when there is a writable D: drive, otherwise `%LOCALAPPDATA%\Roman\whisper` (`scripts/runtime.py`).
 
 ---
 

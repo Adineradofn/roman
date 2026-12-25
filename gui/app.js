@@ -34,6 +34,7 @@
       'dashboard.title': 'Dashboard',
       'dashboard.heading': 'Pipeline Dashboard',
       'dashboard.subtitle': 'Local clip automation: fetch → process → preview → post',
+      'dashboard.no_ffmpeg': 'ffmpeg is missing, so Roman cannot cut or render videos yet. Run setup.bat to install it, then open Roman again.',
       'dashboard.raw': 'Raw Clips',
       'dashboard.raw_note': 'Fetched videos in raw folder',
       'dashboard.cut': 'To Finish',
@@ -179,6 +180,7 @@
       'dashboard.title': 'Dasbor',
       'dashboard.heading': 'Dasbor Pipeline',
       'dashboard.subtitle': 'Otomasi clip lokal: ambil → proses → pratinjau → posting',
+      'dashboard.no_ffmpeg': 'ffmpeg belum ada, jadi Roman belum bisa memotong atau merender video. Jalankan setup.bat untuk memasangnya, lalu buka Roman lagi.',
       'dashboard.raw': 'Clip Mentah',
       'dashboard.raw_note': 'Video hasil ambil di folder raw',
       'dashboard.cut': 'Belum Selesai',
@@ -506,6 +508,8 @@
         </div>
         <button class="btn-ghost" data-action="refresh-dashboard"><span class="material-symbols-outlined text-[16px]">refresh</span>${esc(t('common.refresh'))}</button>
       </div>
+
+      ${d.ffmpeg_ready === false ? `<p class="panel panel-body mb-4 text-body-md text-light-error dark:text-dark-error" role="alert">${esc(t('dashboard.no_ffmpeg'))}</p>` : ''}
 
       <div class="grid grid-cols-4 gap-4 mb-4">
         ${statCard(t('dashboard.raw'), c.raw ?? 0, t('dashboard.raw_note'))}

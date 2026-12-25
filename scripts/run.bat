@@ -1,4 +1,4 @@
-﻿@echo off
+@echo off
 rem ===========================================================================
 rem  roman pipeline runner
 rem    scripts\fetch.py        -> downloads a new clip into videos\raw\   (no cooldown)
@@ -30,9 +30,12 @@ set "PYTHONUTF8=1"
 set "PYTHONIOENCODING=utf-8"
 set "PYTHONUNBUFFERED=1"
 
-rem Keep Hugging Face / faster-whisper model downloads on D: instead of C:.
-set "HF_HOME=D:\data\whisper"
-set "HUGGINGFACE_HUB_CACHE=D:\data\whisper\hub"
+rem Keep Hugging Face / faster-whisper model downloads on D: when it exists.
+rem Without a D: drive, scripts\runtime.py picks a folder in the user profile.
+if exist "D:\" (
+    set "HF_HOME=D:\data\whisper"
+    set "HUGGINGFACE_HUB_CACHE=D:\data\whisper\hub"
+)
 
 rem Make sure the log folder exists before the first write.
 if not exist "%LOGDIR%" mkdir "%LOGDIR%" >nul 2>&1

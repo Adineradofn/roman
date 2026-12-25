@@ -34,6 +34,11 @@ from urllib.parse import urlsplit
 import requests
 from bs4 import BeautifulSoup
 
+try:
+    import runtime
+except ImportError:
+    from scripts import runtime
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 VIDEOS_DIR = BASE_DIR / "videos"
 RAW_DIR = VIDEOS_DIR / "raw"

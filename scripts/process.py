@@ -36,7 +36,12 @@ from datetime import datetime, timezone
 from fractions import Fraction
 from pathlib import Path
 
-WHISPER_HOME = r"D:\data\whisper"
+try:
+    import runtime
+except ImportError:
+    from scripts import runtime
+
+WHISPER_HOME = str(runtime.whisper_home())
 os.environ.setdefault("HF_HOME", WHISPER_HOME)
 os.environ.setdefault("HUGGINGFACE_HUB_CACHE", os.path.join(WHISPER_HOME, "hub"))
 
@@ -1259,7 +1264,7 @@ def main(argv=None):
     args = parse_args(argv)
     ffmpeg, _ = find_ffmpeg()
     if not ffmpeg:
-        log("ERROR: ffmpeg/ffprobe not found on PATH. Install ffmpeg and retry.")
+        log("ERROR: ffmpeg/ffprobe not found. Run setup.bat to install it, then open Roman again.")
         return 1
 
     if not RAW_DIR.exists():

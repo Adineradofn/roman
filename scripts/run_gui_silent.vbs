@@ -17,7 +17,7 @@ If fso.FileExists(pyw) Then
 ElseIf fso.FileExists(py) Then
   cmd = """" & py & """ """ & gui & """"
 Else
-  MsgBox "Python venv tidak ditemukan." & vbCrLf & "Jalankan setup.bat dulu.", 16, "Roman"
+  MsgBox "Roman is not set up yet." & vbCrLf & "Run setup.bat first.", 16, "Roman"
   WScript.Quit 1
 End If
 

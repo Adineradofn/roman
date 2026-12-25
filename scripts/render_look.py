@@ -255,7 +255,7 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
     """Render source with subtitles, background and hook. Returns (ok, error)."""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
-        return False, "ffmpeg not found on PATH"
+        return False, "ffmpeg was not found. Run setup.bat to install it, then open Roman again."
     source = Path(source).resolve()
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)

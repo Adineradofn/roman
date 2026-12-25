@@ -34,6 +34,11 @@ except Exception:
     from scripts import render_look as look
 
 try:
+    import runtime
+except Exception:
+    from scripts import runtime
+
+try:
     import posting
 except Exception:
     from scripts import posting
@@ -46,7 +51,7 @@ PIPELINE_LOG = BASE_DIR / "logs" / "pipeline.log"
 APP_LOG_FILE = BASE_DIR / "logs" / "roman_app.log"
 FINAL_DIR = VIDEOS_DIR / "final"
 CUT_DIR = VIDEOS_DIR / "cut"
-WHISPER_CACHE = Path(r"D:\data\whisper")
+WHISPER_CACHE = runtime.whisper_home()
 GUI_DIR = BASE_DIR / "gui"
 ICON_ICO = (BASE_DIR / "assets" / "roman.ico").resolve()
 ICON_PNG = (BASE_DIR / "assets" / "roman.png").resolve()
@@ -383,6 +388,7 @@ class Api:
         return {
             "counts": c,
             "recent": recent,
+            "ffmpeg_ready": bool(shutil.which("ffmpeg") and shutil.which("ffprobe")) or runtime.add_ffmpeg_to_path(),
             "last_posted_at": max((post.get("at") or "" for post in posts), default="") or None,
             "job": self._snapshot_job(),
         }

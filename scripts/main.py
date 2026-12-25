@@ -20,6 +20,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 try:
+    import runtime
+except ImportError:
+    from scripts import runtime
+
+try:
     from app_log import APP_LOG_FILE, log_event, log_section
 except ImportError:
     from scripts.app_log import APP_LOG_FILE, log_event, log_section
@@ -643,7 +648,7 @@ def preflight() -> list[str]:
         if not path.exists():
             issues.append(f"Missing script: {path.name}")
     if shutil.which("ffmpeg") is None:
-        issues.append("ffmpeg not found on PATH (needed for rendering/cutting/hooks)")
+        issues.append("ffmpeg not found (needed for rendering/cutting/hooks). Run setup.bat to install it.")
     if shutil.which("ffprobe") is None:
         issues.append("ffprobe not found on PATH (needed for duration/probing)")
     return issues

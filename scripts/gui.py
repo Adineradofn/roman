@@ -14,6 +14,11 @@ from pathlib import Path
 from tkinter import messagebox, ttk
 
 try:
+    import runtime
+except Exception:
+    from scripts import runtime
+
+try:
     from fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, load_state
 except Exception:
     from scripts.fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, load_state
@@ -25,7 +30,7 @@ PY = BASE_DIR / ".venv" / "Scripts" / "python.exe"
 PIPELINE_LOG = BASE_DIR / "logs" / "pipeline.log"
 APP_LOG_FILE = BASE_DIR / "logs" / "roman_app.log"
 FINAL_DIR = VIDEOS_DIR / "final"
-WHISPER_CACHE = Path(r"D:\data\whisper")
+WHISPER_CACHE = runtime.whisper_home()
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
 if os.name == "nt":
