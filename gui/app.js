@@ -223,20 +223,46 @@
       'logs.filter_info': 'Info',
       'settings.title': 'Settings / Paths',
       'settings.heading': 'Settings / Paths',
-      'settings.subtitle': 'Local configuration and paths. Read-only (pipeline logic unchanged).',
+      'settings.subtitle': 'Language, updates, and where Roman keeps its files.',
       'settings.preferences': 'Preferences',
       'settings.language': 'Language',
       'settings.language_sub': 'UI label language (applies immediately).',
       'settings.paths': 'Paths',
       'settings.env': 'Environment',
       'settings.config_preview': 'Config Preview (secrets masked)',
-      'toast.api_missing': 'Python API is not ready.',
+      'job.Update Roman': 'Downloading the new Roman',
+      'job.Update downloader': 'Getting the newest download tool',
+      'update.available': 'Roman {latest} is ready. You have {version}.',
+      'update.note_install': 'Roman closes, updates and opens again by itself. This takes a few minutes. Your videos and settings stay.',
+      'update.note_page': 'This copy can\'t update itself. Download the new version from the Roman page.',
+      'update.install': 'Update now',
+      'update.page': 'Open download page',
+      'update.later': 'Later',
+      'update.closing': 'Roman closes now and opens again when the update is done.',
+      'update.title': 'Updates',
+      'update.title_sub': 'Keep Roman and link downloads working.',
+      'update.roman': 'Roman {version}',
+      'update.roman_note': 'Roman looks for a new version each time it opens.',
+      'update.check': 'Check for a new version',
+      'update.newest': 'You have the newest version.',
+      'update.links': 'Link downloads',
+      'update.links_note': 'YouTube or Twitch links not working? This gets the newest download tool (yt-dlp). You have {version}.',
+      'update.links_missing': 'none',
+      'update.links_fix': 'Fix link downloads',
+      'update.links_updated': 'The download tool is now version {version}. Try your link again.',
+      'update.links_current': 'You already have the newest download tool. If a link still doesn\'t work, try again later.',
+      'update.links_restored': 'The new download tool didn\'t start, so Roman kept version {version}.',
+      'update.links_failed': 'The download tool could not be updated. Check your internet, then try again.',
+      'update.links_hint': 'If other links fail too, click Fix link downloads, then try again.',
+      'settings.no_config': 'There is no settings file yet, or it can\'t be read.',
+      'common.failed': 'That didn\'t work. Try again.',
+      'toast.api_missing': 'Roman did not start completely. Close it and open it again.',
       'toast.saved_urls': 'Saved ({count} links).',
       'toast.loaded_urls': 'Saved links reloaded.',
       'toast.job_done': '{name}: done.',
       'toast.job_failed': '{name}: something went wrong. See Logs & Status.',
       'toast.job_stopped': 'Stopped. Videos that were already finished are kept.',
-      'toast.busy': 'A process is still running.',
+      'toast.busy': 'Roman is still working on something. Wait until it is done, or click Stop.',
       'toast.paste_url': 'Paste a link first.',
     },
     id: {
@@ -441,20 +467,46 @@
       'logs.filter_info': 'Info',
       'settings.title': 'Pengaturan / Path',
       'settings.heading': 'Pengaturan / Path',
-      'settings.subtitle': 'Konfigurasi & path lokal. Read-only (logika pipeline tidak diubah).',
+      'settings.subtitle': 'Bahasa, pembaruan, dan tempat Roman menyimpan filenya.',
       'settings.preferences': 'Preferensi',
       'settings.language': 'Bahasa',
       'settings.language_sub': 'Bahasa label UI (langsung diterapkan).',
       'settings.paths': 'Path',
       'settings.env': 'Lingkungan',
       'settings.config_preview': 'Pratinjau Config (rahasia disamarkan)',
-      'toast.api_missing': 'Python API belum siap.',
+      'job.Update Roman': 'Mengunduh Roman yang baru',
+      'job.Update downloader': 'Mengambil alat unduh terbaru',
+      'update.available': 'Roman {latest} sudah tersedia. Kamu memakai {version}.',
+      'update.note_install': 'Roman menutup, memperbarui, lalu terbuka lagi sendiri. Butuh beberapa menit. Video dan pengaturanmu tetap ada.',
+      'update.note_page': 'Salinan ini tidak bisa memperbarui diri sendiri. Unduh versi baru dari halaman Roman.',
+      'update.install': 'Perbarui sekarang',
+      'update.page': 'Buka halaman unduhan',
+      'update.later': 'Nanti',
+      'update.closing': 'Roman menutup sekarang dan terbuka lagi setelah selesai diperbarui.',
+      'update.title': 'Pembaruan',
+      'update.title_sub': 'Agar Roman dan unduhan dari tautan tetap berjalan.',
+      'update.roman': 'Roman {version}',
+      'update.roman_note': 'Roman memeriksa versi baru setiap kali dibuka.',
+      'update.check': 'Periksa versi baru',
+      'update.newest': 'Kamu sudah memakai versi terbaru.',
+      'update.links': 'Unduhan dari tautan',
+      'update.links_note': 'Tautan YouTube atau Twitch tidak berfungsi? Ini mengambil alat unduh terbaru (yt-dlp). Kamu memakai {version}.',
+      'update.links_missing': 'tidak ada',
+      'update.links_fix': 'Perbaiki unduhan tautan',
+      'update.links_updated': 'Alat unduh sekarang versi {version}. Coba tautanmu lagi.',
+      'update.links_current': 'Alat unduhmu sudah yang terbaru. Kalau tautan masih gagal, coba lagi nanti.',
+      'update.links_restored': 'Alat unduh yang baru tidak mau jalan, jadi Roman tetap memakai versi {version}.',
+      'update.links_failed': 'Alat unduh tidak bisa diperbarui. Periksa internetmu, lalu coba lagi.',
+      'update.links_hint': 'Kalau tautan lain juga gagal, klik Perbaiki unduhan tautan, lalu coba lagi.',
+      'settings.no_config': 'File pengaturan belum ada atau tidak bisa dibaca.',
+      'common.failed': 'Tidak berhasil. Coba lagi.',
+      'toast.api_missing': 'Roman belum terbuka sepenuhnya. Tutup, lalu buka lagi.',
       'toast.saved_urls': 'Tersimpan ({count} URL).',
       'toast.loaded_urls': 'Tautan tersimpan dimuat ulang.',
       'toast.job_done': '{name}: selesai.',
       'toast.job_failed': '{name}: terjadi kesalahan. Lihat Log & Status.',
       'toast.job_stopped': 'Dihentikan. Video yang sudah selesai tetap disimpan.',
-      'toast.busy': 'Masih ada proses yang berjalan.',
+      'toast.busy': 'Roman masih mengerjakan sesuatu. Tunggu sampai selesai, atau klik Hentikan.',
       'toast.paste_url': 'Tempel tautan dulu.',
     },
   };
@@ -508,22 +560,57 @@
       btn.classList.toggle('active', btn.id === `lang-${value}`);
     });
     renderNav();
+    renderUpdateBar();
     setBusyUI(state.job);
     $('page-title').textContent = t(navItems.find((n) => n.key === state.page)?.label || state.page);
     $('sidebar-note').textContent = t('header.sidebar_note');
     try {
       const r = await apiCall('set_language', value);
-      if (r?.ok === false) toast(r.error || 'Failed to set language.', 'error');
+      if (r?.ok === false) toast(r.error || t('common.failed'), 'error');
       await refreshCurrent();
     } catch (e) {
       toast(String(e.message || e), 'error');
     }
   }
 
+  const errorsId = {
+    "Roman did not start completely. Close it and open it again.": "Roman belum terbuka sepenuhnya. Tutup, lalu buka lagi.",
+    "Roman is still working on something. Wait until it is done, or click Stop.": "Roman masih mengerjakan sesuatu. Tunggu sampai selesai, atau klik Hentikan.",
+    "This video can't be edited. Process it first, then open it in Preview.": "Video ini tidak bisa diedit. Proses dulu, lalu buka di Pratinjau.",
+    "Roman doesn't know this choice. Close Roman and open it again.": "Roman tidak mengenal pilihan ini. Tutup Roman, lalu buka lagi.",
+    "There are no saved links yet.": "Belum ada tautan tersimpan.",
+    "The original video was moved or deleted, so it can't be cut again.": "Video aslinya sudah dipindah atau dihapus, jadi tidak bisa dipotong lagi.",
+    "This font was moved or deleted. Choose another one, or add it again.": "Font ini sudah dipindah atau dihapus. Pilih yang lain, atau tambahkan lagi.",
+    "This video was moved or deleted.": "Video ini sudah dipindah atau dihapus.",
+    "The text could not be copied. Try again.": "Teksnya tidak bisa disalin. Coba lagi.",
+    "Roman can only open its own folders.": "Roman hanya bisa membuka foldernya sendiri.",
+    "This file does not exist yet.": "File ini belum ada.",
+    "Some parts of Roman are missing. Run setup.bat, then open Roman again.": "Ada bagian Roman yang hilang. Jalankan setup.bat, lalu buka Roman lagi.",
+    "There is nothing to stop.": "Tidak ada yang perlu dihentikan.",
+    "Paste a link first.": "Tempel tautan dulu.",
+    "The end must be after the start and inside the video.": "Akhirnya harus setelah awal dan masih di dalam video.",
+    "Tick at least one moment.": "Centang minimal satu momen.",
+    "Roman could not check for a new version. Check your internet, then try again.": "Roman tidak bisa memeriksa versi baru. Periksa internetmu, lalu coba lagi.",
+    "This copy of Roman can't update itself. Get the new version from the download page.": "Salinan Roman ini tidak bisa memperbarui diri sendiri. Ambil versi baru dari halaman unduhan.",
+    "The update could not be downloaded. Check your internet, then try again.": "Pembaruan tidak bisa diunduh. Periksa internetmu, lalu coba lagi.",
+    "This clip was cut again. Click Refresh, then edit it.": "Clip ini sudah dipotong ulang. Klik Segarkan, lalu edit lagi.",
+    "The subtitle list changed. Click Refresh, then edit the subtitles.": "Daftar subtitle berubah. Klik Segarkan, lalu edit subtitlenya.",
+    "This clip has no silent parts to choose about.": "Clip ini tidak punya bagian sunyi.",
+    "This video has no Twitch clip link.": "Video ini tidak punya tautan clip Twitch.",
+    "yt-dlp is not installed.": "Alat unduh (yt-dlp) tidak ada. Buka Pengaturan, lalu klik Perbaiki unduhan tautan.",
+    "Choose where you posted it.": "Pilih di mana kamu mempostingnya.",
+    "The link must start with https://": "Tautannya harus diawali https://",
+    "The list of moments is damaged. Add the link again.": "Daftar momennya rusak. Tambahkan tautannya lagi.",
+  };
+
+  window.romanError = (text) => (state.language === 'id' && errorsId[text]) || text;
+
   async function apiCall(name, ...args) {
     const api = window.pywebview?.api;
-    if (!api || typeof api[name] !== 'function') throw new Error('Python API belum siap.');
-    return await api[name](...args);
+    if (!api || typeof api[name] !== 'function') throw new Error(t('toast.api_missing'));
+    const result = await api[name](...args);
+    if (result?.ok === false && result.error) result.error = window.romanError(result.error);
+    return result;
   }
 
   function fmtAgo(iso) {
@@ -662,7 +749,7 @@
 
   function openPath(key) {
     return apiCall('open_path', key).then((r) => {
-      if (!r?.ok) toast(r?.error || 'Gagal membuka path', 'error');
+      if (!r?.ok) toast(r?.error || t('common.failed'), 'error');
     }).catch((e) => toast(String(e.message || e), 'error'));
   }
 
@@ -900,6 +987,10 @@
     return cut ? `${clockTime(cut[2])} – ${clockTime(cut[3])}` : name;
   }
 
+  function linkTrouble(failed) {
+    return failed.some((r) => ['download', 'scan', 'other'].includes(r.reason) && /^(https?:|vod_)/i.test(r.name));
+  }
+
   function addResult(job) {
     const results = job?.results || [];
     if (job?.busy || !ADD_JOBS.includes(job?.job_name) || !results.length) return '';
@@ -919,7 +1010,9 @@
           ${unprepared ? `<p>${esc(t('fetch.result_unprepared', { count: unprepared }))}</p>` : ''}
           ${failed.length ? `<p class="font-semibold">${esc(t('fetch.result_failed', { count: failed.length }))}</p>
           <ul class="add-problems">${failed.map((r) => `<li><span class="mono">${esc(resultName(r.name))}</span>: ${esc(t(`fetch.reason_${known(r.reason)}`))}${r.detail ? `<span class="small-note block">${esc(r.detail)}</span>` : ''}</li>`).join('')}</ul>` : ''}
+          ${linkTrouble(failed) ? `<p class="small-note">${esc(t('update.links_hint'))}</p>` : ''}
         </div>
+        ${linkTrouble(failed) ? `<button class="btn-ghost" data-action="fix-links" data-busy-disable>${esc(t('update.links_fix'))}</button>` : ''}
         ${added || duplicate ? `<button class="btn-ghost" data-action="${next[0]}">${esc(t(next[1]))}<span class="material-symbols-outlined text-[16px]">arrow_forward</span></button>` : ''}
       </section>`;
   }
@@ -1042,6 +1135,7 @@
   function bindFetchActions() {
     const p = $('page-fetch');
     p.querySelector('[data-action="go-preview"]')?.addEventListener('click', () => goPage('preview'));
+    p.querySelector('[data-action="fix-links"]')?.addEventListener('click', fixLinks);
     p.querySelector('[data-action="go-process"]')?.addEventListener('click', () => goPage('process'));
     p.querySelector('[data-action="add-videos"]').addEventListener('click', () => runAction(() => apiCall('add_videos')));
     $('add-links').addEventListener('input', (e) => { state.links = e.target.value; });
@@ -1050,7 +1144,7 @@
       const value = e.target.value;
       try {
         const r = await apiCall('set_video_orientation', value);
-        if (r?.ok === false) throw new Error(r.error || 'Failed');
+        if (r?.ok === false) throw new Error(r.error || t('common.failed'));
         state.video_orientation = value;
       } catch (err) {
         toast(String(err.message || err), 'error');
@@ -1068,7 +1162,7 @@
       try {
         const r = await apiCall('load_manual_urls');
         if (r.ok) { $('manual-urls').value = r.text || ''; toast(t('toast.loaded_urls'), 'success'); }
-        else toast(r.error || 'Gagal memuat.', 'warn');
+        else toast(r.error || t('common.failed'), 'warn');
       } catch (e) { toast(String(e.message || e), 'error'); }
     });
     p.querySelector('[data-action="fetch-links"]').addEventListener('click', async () => {
@@ -1192,21 +1286,21 @@
     $('process-subtitles-in').addEventListener('change', async (e) => {
       try {
         const r = await apiCall('set_cut_option', 'subtitles_in', e.target.value);
-        if (r?.ok === false) throw new Error(r.error || 'Failed');
+        if (r?.ok === false) throw new Error(r.error || t('common.failed'));
       } catch (err) { toast(String(err.message || err), 'error'); }
     });
     p.querySelector('#process-cut-mode').addEventListener('change', async (e) => {
       const value = e.target.value;
       try {
         const r = await apiCall('set_cut_option', 'cut_mode', value);
-        if (r?.ok === false) throw new Error(r.error || 'Failed');
+        if (r?.ok === false) throw new Error(r.error || t('common.failed'));
         $('interesting-method-row').classList.toggle('hidden', value !== 'interesting');
       } catch (err) { toast(String(err.message || err), 'error'); }
     });
     p.querySelector('#process-interesting-method').addEventListener('change', async (e) => {
       try {
         const r = await apiCall('set_cut_option', 'interesting_method', e.target.value);
-        if (r?.ok === false) throw new Error(r.error || 'Failed');
+        if (r?.ok === false) throw new Error(r.error || t('common.failed'));
       } catch (err) { toast(String(err.message || err), 'error'); }
     });
   }
@@ -1512,7 +1606,7 @@
         <td class="px-3 py-2 mono text-[12px] text-light-on-surface-muted dark:text-dark-on-surface-muted break-all">${esc(v)}</td>
       </tr>`).join('');
     const cfgPreview = d.config_preview ? `<pre class="scroll-log max-h-[260px] overflow-auto rounded border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background p-3">${esc(JSON.stringify(d.config_preview, null, 2))}</pre>`
-      : `<div class="small-note">config.json belum ada / tidak terbaca.</div>`;
+      : `<div class="small-note">${esc(t('settings.no_config'))}</div>`;
 
     $('page-settings').innerHTML = `
       <div class="flex items-end justify-between gap-4 mb-6">
@@ -1531,6 +1625,22 @@
               <option value="en" ${state.language === 'en' ? 'selected' : ''}>English</option>
               <option value="id" ${state.language === 'id' ? 'selected' : ''}>Bahasa Indonesia</option>
             </select>
+          `)}
+          ${panel(t('update.title'), esc(t('update.title_sub')), `
+            <div class="settings-action">
+              <div class="min-w-0">
+                <p class="font-semibold">${esc(t('update.roman', { version: d.version }))}</p>
+                <p class="small-note">${esc(t('update.roman_note'))}</p>
+              </div>
+              <button class="btn-ghost shrink-0" data-action="check-update">${esc(t('update.check'))}</button>
+            </div>
+            <div class="settings-action">
+              <div class="min-w-0">
+                <p class="font-semibold">${esc(t('update.links'))}</p>
+                <p class="small-note">${esc(t('update.links_note', { version: d.downloader_version || t('update.links_missing') }))}</p>
+              </div>
+              <button class="btn-ghost shrink-0" data-action="fix-links" data-busy-disable>${esc(t('update.links_fix'))}</button>
+            </div>
           `)}
           ${panel(t('settings.paths'), t('settings.subtitle'), `
             <div class="table-wrap overflow-auto border border-light-outline dark:border-dark-outline rounded">
@@ -1572,16 +1682,65 @@
       await loadSettings();
     });
     p.querySelector('[data-action="refresh-settings"]').addEventListener('click', loadSettings);
+    p.querySelector('[data-action="fix-links"]').addEventListener('click', fixLinks);
+    p.querySelector('[data-action="check-update"]').addEventListener('click', (e) => checkUpdate(e.currentTarget));
     p.querySelector('[data-action="open-config"]').addEventListener('click', () => openPath('config'));
     p.querySelector('[data-action="open-base"]').addEventListener('click', () => openPath('base'));
     p.querySelector('[data-action="open-app-log"]').addEventListener('click', () => openPath('app_log'));
   }
+  function fixLinks() {
+    return runAction(() => apiCall('update_downloader'));
+  }
+
+  function finishFixLinks(job) {
+    const result = (job.results || [])[0] || { status: 'failed' };
+    toast(t(`update.links_${result.status}`, { version: result.detail }), ['updated', 'current'].includes(result.status) ? 'success' : 'error');
+  }
+
+  function renderUpdateBar() {
+    const bar = $('update-bar');
+    const update = state.update;
+    bar.hidden = !update?.newer;
+    if (bar.hidden) return;
+    bar.innerHTML = `
+      <span class="material-symbols-outlined" aria-hidden="true">system_update_alt</span>
+      <div class="min-w-0 flex-1">
+        <p class="font-semibold">${esc(t('update.available', update))}</p>
+        <p class="small-note">${esc(t(update.can_install ? 'update.note_install' : 'update.note_page'))}</p>
+      </div>
+      <button type="button" class="btn-ghost shrink-0" data-update="later">${esc(t('update.later'))}</button>
+      <button type="button" class="btn-primary shrink-0" data-update="go" ${update.can_install ? 'data-busy-disable' : ''}>${esc(t(update.can_install ? 'update.install' : 'update.page'))}</button>`;
+    bar.querySelector('[data-update="later"]').addEventListener('click', () => { state.update = null; renderUpdateBar(); });
+    bar.querySelector('[data-update="go"]').addEventListener('click', () => (update.can_install ? runAction(() => apiCall('update_roman')) : apiCall('open_download_page')));
+  }
+
+  async function checkUpdate(button) {
+    if (button) button.disabled = true;
+    try {
+      const r = await apiCall('check_update');
+      if (r?.ok) state.update = r;
+      renderUpdateBar();
+      setBusyUI(state.job);
+      if (button && r?.ok === false) toast(r.error, 'error');
+      else if (button && !r.newer) toast(t('update.newest'), 'success');
+    } catch (e) {
+      if (button) toast(String(e.message || e), 'error');
+    }
+    if (button) button.disabled = false;
+  }
+
+  async function installUpdate() {
+    await goPage('dashboard');
+    const r = await apiCall('install_update');
+    toast(r?.ok ? t('update.closing') : r?.error || t('common.failed'), r?.ok ? 'info' : 'error');
+  }
+
   async function runAction(fn) {
     if (state.busy) { toast(t('toast.busy'), 'warn'); return; }
     try {
       const r = await fn();
       if (!r || r.ok === false) {
-        toast(r?.error || 'Gagal menjalankan aksi.', 'error');
+        toast(r?.error || t('common.failed'), 'error');
         return r;
       }
       if (r.cancelled) return r;
@@ -1607,6 +1766,8 @@
           const ok = payload.exit_code === 0;
           if (payload.stopped) toast(t('toast.job_stopped'), 'info');
           else if (ADD_JOBS.includes(payload.name)) finishAddJob(snap);
+          else if (payload.name === 'Update downloader') finishFixLinks(snap);
+          else if (payload.name === 'Update Roman' && ok) { await installUpdate(); continue; }
           else if (!String(payload.name || '').startsWith('Apply ')) toast(ok
             ? t('toast.job_done', { name: jobLabel({ job_name: payload.name }) })
             : t('toast.job_failed', { name: jobLabel({ job_name: payload.name }) }), ok ? 'success' : 'error');
@@ -1667,10 +1828,11 @@
       state.video_orientation = state.boot.video_orientation === 'horizontal' ? 'horizontal' : 'vertical';
       await setLanguage(state.language);
     } catch (e) {
-      toast('Gagal memuat bootstrap.', 'error');
+      toast(t('toast.api_missing'), 'error');
     }
     await goPage('dashboard');
     state.pollTimer = setInterval(pollJob, 1500);
+    checkUpdate();
   }
 
   window.addEventListener('DOMContentLoaded', boot);

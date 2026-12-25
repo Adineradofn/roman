@@ -2,6 +2,7 @@
 """Roman desktop GUI (pywebview + local HTML/JS/Tailwind frontend)."""
 
 import base64
+import importlib.metadata
 import io
 import json
 import os
@@ -48,8 +49,9 @@ except Exception:
 try:
     import add_video
     import fonts
+    import updates
 except ImportError:
-    from scripts import add_video, fonts
+    from scripts import add_video, fonts, updates
 
 SCRIPTS_DIR = BASE_DIR / "scripts"
 CONFIG_FILE = BASE_DIR / "config" / "config.json"
@@ -65,6 +67,10 @@ ICON_ICO = (BASE_DIR / "assets" / "roman.ico").resolve()
 ICON_PNG = (BASE_DIR / "assets" / "roman.png").resolve()
 ICON_STAGE = Path(tempfile.gettempdir()) / "roman_app_icon.ico"
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+BUSY = "Roman is still working on something. Wait until it is done, or click Stop."
+NOT_EDITABLE = "This video can't be edited. Process it first, then open it in Preview."
+UNKNOWN_CHOICE = "Roman doesn't know this choice. Close Roman and open it again."
+UPDATE_DOWNLOADER = "Update downloader"
 
 ALLOWED_OPEN_KEYS = {
     "raw": RAW_DIR,
@@ -200,6 +206,13 @@ def _raw_rows():
     return rows
 
 
+def _downloader_version():
+    try:
+        return importlib.metadata.version("yt-dlp")
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
 def _clear_unfinished(started):
     """Delete the temporary files of a job that was stopped, but nothing older than the job."""
     leftovers = [add_video.moments.SCAN_DIR, *(BASE_DIR / "data").glob("part_*")]
@@ -296,12 +309,12 @@ def _file_size(p: Path):
 
 def _read_last_lines(path: Path, n=300):
     if not path.exists():
-        return f"(log belum ada: {path})"
+        return f"(no log yet: {path})"
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
         return "\n".join(lines[-n:]) if lines else "(log kosong)"
     except Exception as e:
-        return f"(gagal baca log: {e})"
+        return f"(could not read the log: {e})"
 
 
 def _list_mp4(folder: Path):
@@ -431,6 +444,7 @@ class Api:
         self.job_phase = 1
         self.job_exit_code = None
         self.stopping = False
+        self.release = None
         self._lock = threading.Lock()
 
     def _snapshot_job(self):
@@ -444,7 +458,7 @@ class Api:
                 "progress": self.job_progress,
                 "step": self.job_step,
                 "phase": self.job_phase,
-                "can_stop": self.proc is not None and not self.stopping,
+                "can_stop": self.proc is not None and not self.stopping and self.job_name != UPDATE_DOWNLOADER,
             }
 
     def _push_line(self, line):
@@ -512,13 +526,13 @@ class Api:
     def set_language(self, language):
         value = str(language or "en").lower()
         if value not in ("en", "id"):
-            return {"ok": False, "error": "Unsupported language."}
+            return {"ok": False, "error": UNKNOWN_CHOICE}
         return {"ok": True, "language": _save_config_value("ui_language", value)}
 
     def set_video_orientation(self, orientation):
         value = str(orientation or "vertical").lower()
         if value not in ("vertical", "horizontal"):
-            return {"ok": False, "error": "Unsupported video orientation."}
+            return {"ok": False, "error": UNKNOWN_CHOICE}
         return {"ok": True, "video_orientation": _save_config_value("video_orientation", value)}
 
     def set_cut_option(self, key, value):
@@ -528,10 +542,10 @@ class Api:
             "subtitles_in": ("english", "spoken"),
         }
         if key not in rules:
-            return {"ok": False, "error": "Unsupported cut option."}
+            return {"ok": False, "error": UNKNOWN_CHOICE}
         val = str(value or "").lower()
         if val not in rules[key]:
-            return {"ok": False, "error": "Unsupported value."}
+            return {"ok": False, "error": UNKNOWN_CHOICE}
         saved = _save_config_value(key, val)
         return {"ok": True, key: saved}
 
@@ -573,7 +587,7 @@ class Api:
 
     def load_manual_urls(self):
         if not MANUAL_URLS_FILE.exists():
-            return {"ok": False, "text": "", "error": "manual_urls.txt belum ada"}
+            return {"ok": False, "text": "", "error": "There are no saved links yet."}
         return {"ok": True, "text": MANUAL_URLS_FILE.read_text(encoding="utf-8"), "error": None}
 
     def get_process_data(self):
@@ -633,7 +647,7 @@ class Api:
     def save_captions(self, target_name, version, edits):
         folder, _, name = str(target_name or "").partition("/")
         if folder != "cut" or Path(name).name != name:
-            return {"ok": False, "error": "This video has no editable subtitles."}
+            return {"ok": False, "error": NOT_EDITABLE}
         try:
             data = look.save_captions(CUT_DIR, Path(name).stem, version, edits)
         except Exception as exc:
@@ -643,7 +657,7 @@ class Api:
     def save_hook(self, target_name, version, hook):
         folder, _, name = str(target_name or "").partition("/")
         if folder != "cut" or Path(name).name != name:
-            return {"ok": False, "error": "This video cannot be edited."}
+            return {"ok": False, "error": NOT_EDITABLE}
         try:
             data = look.save_hook(CUT_DIR, Path(name).stem, version, hook)
         except Exception as exc:
@@ -654,13 +668,13 @@ class Api:
         """Remember whether to cut the silent parts of a clip, and cut it again if that changes it."""
         folder, _, name = str(target_name or "").partition("/")
         if folder != "cut" or Path(name).name != name:
-            return {"ok": False, "error": "This video cannot be edited."}
+            return {"ok": False, "error": NOT_EDITABLE}
         if self._snapshot_job()["busy"]:
-            return {"ok": False, "error": "Masih ada proses yang berjalan."}
+            return {"ok": False, "error": BUSY}
         source = RAW_DIR / name
         try:
             if not source.is_file():
-                raise ValueError("The original video is no longer in videos/raw.")
+                raise ValueError("The original video was moved or deleted, so it can't be cut again.")
             data = look.save_silence_answer(CUT_DIR, Path(name).stem, version, answer)
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
@@ -689,7 +703,7 @@ class Api:
         """Return an added font, so Preview can draw with it."""
         path = fonts.find(font_id)
         if not path:
-            return {"ok": False, "error": f"Font not found: {font_id}"}
+            return {"ok": False, "error": "This font was moved or deleted. Choose another one, or add it again."}
         return {"ok": True, "data": base64.b64encode(path.read_bytes()).decode("ascii")}
 
     def draw_hook(self, text, font_id=""):
@@ -714,10 +728,10 @@ class Api:
         clip_id = Path(name).stem
         data = look.read_cut(CUT_DIR, clip_id) if folder == "cut" and Path(name).name == name else None
         if data is None:
-            return {"ok": False, "error": "No editable cut for this video. Run Process on it first."}
+            return {"ok": False, "error": NOT_EDITABLE}
         with self._lock:
             if self.busy:
-                return {"ok": False, "error": "Masih ada proses yang berjalan."}
+                return {"ok": False, "error": BUSY}
             self.busy = True
             self.job_name = f"Apply {name}"
             self.job_lines = []
@@ -789,7 +803,7 @@ class Api:
     def _post_change(self, clip_id, change):
         try:
             if clip_id not in {clip["clip_id"] for clip in _post_clips()}:
-                raise ValueError("This video is no longer in videos/final/.")
+                raise ValueError("This video was moved or deleted.")
             change()
             return {"ok": True, "clip": next(clip for clip in _post_clips() if clip["clip_id"] == clip_id)}
         except Exception as exc:
@@ -812,7 +826,7 @@ class Api:
     def show_final(self, name):
         path = next((p for p in _list_mp4(FINAL_DIR) if p.name == name), None)
         if path is None:
-            return {"ok": False, "error": f"Not found: {name}"}
+            return {"ok": False, "error": "This video was moved or deleted."}
         try:
             subprocess.Popen(f'explorer /select,"{path.resolve()}"')
             return {"ok": True}
@@ -824,7 +838,7 @@ class Api:
             _copy_to_clipboard(str(text or ""))
             return {"ok": True}
         except OSError as exc:
-            return {"ok": False, "error": f"Could not copy the text: {exc}"}
+            return {"ok": False, "error": "The text could not be copied. Try again."}
 
     def get_logs(self):
         return {
@@ -862,6 +876,8 @@ class Api:
                 "config/manual_urls.txt": str(MANUAL_URLS_FILE),
                 "Whisper cache": str(WHISPER_CACHE),
             },
+            "version": updates.VERSION,
+            "downloader_version": _downloader_version(),
             "config_exists": CONFIG_FILE.exists(),
             "manual_urls_exists": MANUAL_URLS_FILE.exists(),
             "python_exists": PY.exists(),
@@ -879,16 +895,16 @@ class Api:
         else:
             raw = Path(str(key_or_path))
             if not raw.is_absolute():
-                return {"ok": False, "error": "Path tidak diizinkan."}
+                return {"ok": False, "error": "Roman can only open its own folders."}
             resolved = raw.resolve()
             allowed_roots = [BASE_DIR.resolve(), WHISPER_CACHE.resolve()]
             if not any(str(resolved).lower().startswith(str(root).lower()) for root in allowed_roots):
-                return {"ok": False, "error": "Path di luar workspace tidak diizinkan."}
+                return {"ok": False, "error": "Roman can only open its own folders."}
             target = resolved
         target = Path(target)
         if not target.exists():
             if target.suffix:
-                return {"ok": False, "error": f"Tidak ditemukan: {target}"}
+                return {"ok": False, "error": "This file does not exist yet."}
             target.mkdir(parents=True, exist_ok=True)
         try:
             if os.name == "nt":
@@ -908,9 +924,9 @@ class Api:
         """
         with self._lock:
             if self.busy:
-                return {"ok": False, "error": "Masih ada proses yang berjalan."}
+                return {"ok": False, "error": BUSY}
             if not PY.exists():
-                return {"ok": False, "error": f"Python venv tidak ditemukan: {PY}"}
+                return {"ok": False, "error": "Some parts of Roman are missing. Run setup.bat, then open Roman again."}
             self.busy = True
             self.job_name = name
             self.job_lines = []
@@ -982,19 +998,67 @@ class Api:
         """Stop the running script and everything it started, such as a download."""
         with self._lock:
             proc = self.proc
-            if not self.busy or proc is None:
-                return {"ok": False, "error": "Nothing to stop."}
+            if not self.busy or proc is None or self.job_name == UPDATE_DOWNLOADER:
+                return {"ok": False, "error": "There is nothing to stop."}
             self.stopping = True
         stop_process(proc)
         return {"ok": True}
 
     def shutdown(self):
         """Leave nothing running after the window closes."""
-        self.stopping = True
-        self.stop_job()
         deadline = time.time() + 10
+        if self.busy and self.job_name == UPDATE_DOWNLOADER:
+            deadline = time.time() + 2 * updates.PIP_TIMEOUT
+        else:
+            self.stopping = True
+            self.stop_job()
         while self.busy and time.time() < deadline:
             time.sleep(0.1)
+
+    def check_update(self):
+        """Ask GitHub for the newest version of Roman."""
+        try:
+            release = updates.latest()
+        except Exception as exc:
+            return {"ok": False, "error": "Roman could not check for a new version. Check your internet, then try again.", "detail": str(exc)}
+        self.release = release
+        return {
+            "ok": True,
+            "version": updates.VERSION,
+            "latest": release["version"],
+            "newer": updates.is_newer(release["version"]),
+            "can_install": bool(release["installer"]) and updates.can_install(),
+        }
+
+    def update_roman(self):
+        """Download the newest installer; install_update runs it afterwards."""
+        release = self.release or {}
+        if not release.get("installer") or not updates.is_newer(release["version"]) or not updates.can_install():
+            return {"ok": False, "error": "This copy of Roman can't update itself. Get the new version from the download page."}
+        return self._start_job([SCRIPTS_DIR / "updates.py", "roman", json.dumps(release["installer"])], "Update Roman")
+
+    def install_update(self):
+        """Start the downloaded installer and close Roman, so its files can be replaced."""
+        if self._snapshot_job()["busy"]:
+            return {"ok": False, "error": BUSY}
+        path = updates.downloaded((self.release or {}).get("installer")) if updates.can_install() else None
+        if path is None:
+            return {"ok": False, "error": "The update could not be downloaded. Check your internet, then try again."}
+        try:
+            updates.install(path)
+        except OSError as exc:
+            return {"ok": False, "error": str(exc)}
+        import webview
+
+        threading.Timer(1.5, lambda: [window.destroy() for window in list(webview.windows)]).start()
+        return {"ok": True}
+
+    def update_downloader(self):
+        return self._start_job([SCRIPTS_DIR / "updates.py", "downloader"], UPDATE_DOWNLOADER)
+
+    def open_download_page(self):
+        webbrowser.open(updates.PAGE_URL)
+        return {"ok": True}
 
     def run_fetch(self):
         return self._start_job([str(SCRIPTS_DIR / "fetch.py")], "Fetch")
@@ -1007,7 +1071,7 @@ class Api:
     def add_videos(self):
         """Let the user pick video files, then copy them into videos/raw/."""
         if self._snapshot_job()["busy"]:
-            return {"ok": False, "error": "Masih ada proses yang berjalan."}
+            return {"ok": False, "error": BUSY}
         import webview
 
         indonesian = _load_config_value("ui_language", "en", ("en", "id")) == "id"
@@ -1025,7 +1089,7 @@ class Api:
         links = [line.strip() for line in (links_text or "").splitlines()]
         links = list(dict.fromkeys(line for line in links if line and not line.startswith("#")))
         if not links:
-            return {"ok": False, "error": "Tempel minimal 1 link VOD/clip."}
+            return {"ok": False, "error": "Paste a link first."}
         return self._start_add("links", links, "Download links")
 
     def scan_moments(self, video_id):
@@ -1048,11 +1112,11 @@ class Api:
             for start, end in ranges:
                 start, end = int(start), int(end)
                 if not 0 <= start < end <= duration + 1:
-                    raise ValueError(f"Invalid time: {start}-{end}")
+                    raise ValueError("The end must be after the start and inside the video.")
                 lines.append(f"{video_id} {start} {end}")
                 clip_ids.append(add_video.moment_id(video_id, start, end))
             if not lines:
-                raise ValueError("Choose at least one moment.")
+                raise ValueError("Tick at least one moment.")
         except (OSError, ValueError, TypeError, KeyError) as exc:
             return {"ok": False, "error": str(exc)}
         if not prepare:
@@ -1110,7 +1174,7 @@ class Api:
             return self._start_job([str(SCRIPTS_DIR / "process.py"), "--cut-only"], "Process Pending")
         candidate = RAW_DIR / target
         if not candidate.exists():
-            return {"ok": False, "error": f"File raw tidak ditemukan: {target}"}
+            return {"ok": False, "error": "This video was moved or deleted."}
         if not replace_edits and self._replaces_edits(candidate.stem):
             return {"ok": True, "cancelled": True, "replaces_edits": True}
         return self._start_job([str(SCRIPTS_DIR / "process.py"), "--cut-only", "--file", str(candidate)], f"Process {target}")
@@ -1120,14 +1184,15 @@ def main():
     try:
         import webview
     except Exception as e:
-        print("pywebview belum terpasang. Jalankan: .venv\\Scripts\\python.exe -m pip install pywebview")
+        print("pywebview is not installed. Run setup.bat.")
         print(e)
         raise SystemExit(1)
 
+    updates.clear_downloads()
     api = Api()
     index = GUI_DIR / "index.html"
     if not index.exists():
-        print(f"GUI file tidak ditemukan: {index}")
+        print(f"GUI file not found: {index}")
         raise SystemExit(1)
 
     webview.create_window(

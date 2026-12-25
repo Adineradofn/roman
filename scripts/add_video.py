@@ -241,14 +241,14 @@ def add_link(link):
 
 def moments_file(video_id):
     if not re.fullmatch(r"[A-Za-z0-9_-]+", str(video_id or "")):
-        raise ValueError(f"Invalid video id: {video_id}")
+        raise ValueError("The list of moments is damaged. Add the link again.")
     return MOMENTS_DIR / f"{video_id}.json"
 
 
 def read_moments(video_id):
     data = json.loads(moments_file(video_id).read_text(encoding="utf-8"))
     if not isinstance(data, dict):
-        raise ValueError("Invalid moments file.")
+        raise ValueError("The list of moments is damaged. Add the link again.")
     return data
 
 

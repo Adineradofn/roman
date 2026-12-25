@@ -228,8 +228,10 @@
 
   async function apiCall(name, ...args) {
     const api = window.pywebview?.api;
-    if (!api || typeof api[name] !== 'function') throw new Error('Python API belum siap.');
-    return await api[name](...args);
+    if (!api || typeof api[name] !== 'function') throw new Error(window.romanError('Roman did not start completely. Close it and open it again.'));
+    const result = await api[name](...args);
+    if (result?.ok === false && result.error) result.error = window.romanError(result.error);
+    return result;
   }
 
   function clock(seconds) {

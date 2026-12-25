@@ -26,7 +26,7 @@ _lock = threading.Lock()
 
 def _record_path(clip_id):
     if not re.fullmatch(r"[A-Za-z0-9_-]+", str(clip_id or "")):
-        raise ValueError(f"Invalid clip id: {clip_id}")
+        raise ValueError("This video was moved or deleted.")
     return POSTS_DIR / f"{clip_id}.json"
 
 

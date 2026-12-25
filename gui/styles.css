@@ -216,3 +216,8 @@ html:not(.dark) .activity > .material-symbols-outlined { color:#008F9A; }
 html:not(.dark) .activity.has-problem > .material-symbols-outlined { color:#BA1A1A; }
 .process-warning { padding:10px 12px; border-left:3px solid #F59E0B; background:rgba(245,158,11,0.08); font-size:13px; line-height:20px; }
 html:not(.dark) .process-warning { border-left-color:#B45309; }
+.update-bar { display:flex; align-items:center; gap:12px; padding:10px 24px; border-bottom:1px solid #2E323B; border-left:3px solid #FCEE0A; background:#191B20; font-size:13px; line-height:20px; }
+html:not(.dark) .update-bar { background:#FFFFFF; border-bottom-color:#D8D8D2; border-left-color:#D9C900; }
+.settings-action { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.settings-action + .settings-action { margin-top:16px; padding-top:16px; border-top:1px solid #2E323B; }
+html:not(.dark) .settings-action + .settings-action { border-top-color:#D8D8D2; }

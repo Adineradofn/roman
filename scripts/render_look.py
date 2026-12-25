@@ -430,7 +430,7 @@ def silence_pending(data):
 
 def save_silence_answer(cut_dir, clip_id, version, answer):
     if answer not in ("cut", "keep"):
-        raise ValueError("Unsupported value.")
+        raise ValueError("Roman doesn't know this choice. Close Roman and open it again.")
 
     def change(data):
         if not silence_question(data):

@@ -3,6 +3,7 @@ setlocal EnableExtensions
 chcp 65001 >nul 2>&1
 cd /d "%~dp0"
 set "AUTO="
+set "KEEP="
 if /i "%~1"=="/auto" set "AUTO=1"
 
 echo === Roman setup ===
@@ -23,6 +24,8 @@ if not defined PYCMD (
 echo [1/3] Using %PYCMD%
 
 if not exist ".venv" goto :create_venv
+if defined AUTO call :keep_venv
+if defined KEEP goto :install_packages
 echo Removing old .venv (safe to rebuild)...
 rmdir /s /q ".venv"
 if not exist ".venv" goto :create_venv
@@ -40,6 +43,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
+:install_packages
 echo.
 echo [2/3] Installing dependencies (this can take a few minutes)...
 ".venv\Scripts\python.exe" -m pip install --upgrade pip
@@ -105,6 +109,13 @@ exit /b 1
 if defined PYCMD exit /b 0
 %~1 -c "import sys; sys.exit(0 if (3, 12) <= sys.version_info[:2] <= (3, 14) else 1)" >nul 2>&1
 if not errorlevel 1 set "PYCMD=%~1"
+exit /b 0
+
+:keep_venv
+%PYCMD% -c "import pathlib, sys; sys.exit('version = ' + sys.version.split()[0] not in pathlib.Path('.venv/pyvenv.cfg').read_text())" >nul 2>&1
+if errorlevel 1 exit /b 0
+".venv\Scripts\python.exe" -m pip --version >nul 2>&1
+if not errorlevel 1 set "KEEP=1"
 exit /b 0
 
 :wait

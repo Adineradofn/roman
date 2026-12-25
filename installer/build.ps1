@@ -10,6 +10,8 @@ $pythonHash = "DCE409744B088F94C6E37BA41F8100C384C27E029E843237364C602D30D475E5"
 $appFiles = "README.md", "requirements.txt", "setup.bat", "roman.bat", "roman.vbs", "assets", "config", "docs", "gui", "scripts", "data/.gitkeep", "videos"
 
 $root = Split-Path -Parent $PSScriptRoot
+$written = (& git -C $root show "${Ref}:scripts/version.py") -join ""
+if ($written -notmatch ('"' + [regex]::Escape($Version) + '"')) { throw "scripts/version.py in $Ref does not say $Version" }
 $dist = Join-Path $root "dist"
 $stage = Join-Path ([IO.Path]::GetTempPath()) ("roman-release-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $dist, $stage | Out-Null

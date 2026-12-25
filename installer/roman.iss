@@ -55,6 +55,7 @@ Name: "{autodesktop}\Roman"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parame
 
 [Run]
 Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\scripts\gui_web.py"""; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,Roman}"; Flags: nowait postinstall skipifsilent; Check: PartsInstalled
+Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\scripts\gui_web.py"""; WorkingDir: "{app}"; Flags: nowait; Check: OpenAfterUpdate
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\.venv"
@@ -71,6 +72,35 @@ var
 function PartsInstalled: Boolean;
 begin
   Result := (PartsCode = 0) or (PartsCode = 2);
+end;
+
+function OpenProcess(Access: DWORD; Inherit: BOOL; Id: DWORD): THandle;
+external 'OpenProcess@kernel32.dll stdcall';
+
+function WaitForSingleObject(Handle: THandle; Milliseconds: DWORD): DWORD;
+external 'WaitForSingleObject@kernel32.dll stdcall';
+
+function CloseHandle(Handle: THandle): BOOL;
+external 'CloseHandle@kernel32.dll stdcall';
+
+function OpenAfterUpdate: Boolean;
+begin
+  Result := PartsInstalled and (ExpandConstant('{param:UPDATE|0}') = '1');
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Handle: THandle;
+begin
+  Result := '';
+  Handle := OpenProcess($100000, False, StrToIntDef(ExpandConstant('{param:WAITPID|0}'), 0));
+  if Handle <> 0 then
+  begin
+    if WaitForSingleObject(Handle, 60000) <> 0 then
+      Result := 'Roman is still open. Close it, then update again.';
+    CloseHandle(Handle);
+    Sleep(1000);
+  end;
 end;
 
 procedure InitializeWizard;

@@ -9,7 +9,14 @@
 ## Install
 - Create env, install deps, check ffmpeg and the Visual C++ runtime: `setup.bat` (uses `requirements.txt`; `/auto` installs missing parts without asking).
 - Release files: `installer\build.ps1 -Version <x.y.z> -Iscc <path to ISCC.exe>` writes `Roman-Setup-<version>.exe` and `Roman-<version>.zip` to `dist/`. The installer adds Python to the app folder and runs `setup.bat /auto`; Python packages and ffmpeg are downloaded, not redistributed.
-- Pinned dependencies: `requirements.txt` (source of truth for installs).
+- `setup.bat /auto` keeps a working `.venv` that was made with the same Python, so an update only downloads changed packages. Without `/auto` it rebuilds `.venv`.
+- Pinned dependencies: `requirements.txt` (source of truth for installs). `yt-dlp` has a minimum version instead, because users can update it from the app.
+
+## Updates
+- `scripts/version.py` holds the version. `installer\build.ps1` stops if it differs from `-Version`; `pyproject.toml` should match too.
+- `scripts/updates.py` reads the latest GitHub release. The window can only install it when Roman came from the installer (`unins000.exe` present, no `.git`) and the release has `Roman-Setup-<version>.exe` with a SHA-256 digest from GitHub.
+- The installer is downloaded to `data/update/`, checked, and started with `/SILENT /UPDATE=1 /WAITPID=<Roman's process> /DIR=<Roman's folder>`. It waits for Roman to close and opens it again. Roman deletes `data/update/` when it starts.
+- `updates.py downloader` updates yt-dlp with pip, checks that it starts, and puts the previous version back if it doesn't. This job can't be stopped halfway.
 - Project metadata: `pyproject.toml` (informational; does not replace `requirements.txt`).
 
 ## Dependency groups

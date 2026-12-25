@@ -46,6 +46,13 @@ The app comes in English and Indonesian, with a dark and a light theme.
 
 The installer includes Python and downloads the other parts Roman needs, including ffmpeg if you don't have it. It is not signed, so Windows may show "Windows protected your PC": choose **More info → Run anyway**. Uninstalling keeps your videos, settings and history.
 
+### Updates
+
+- **Roman:** when it opens, Roman asks GitHub whether there is a new version and shows **Update now**. It downloads the update, checks that it is the published file, closes, updates and opens again by itself. Your videos, settings and history stay.
+- **From 1.1.0 or older,** download and run the new installer once. After that, Roman updates itself.
+- **ZIP or source code:** Roman tells you about a new version, but you download it yourself.
+- **YouTube or Twitch links stopped working?** Open **Settings / Paths** and click **Fix link downloads**. It gets the newest version of yt-dlp, the tool Roman downloads with. If the new one doesn't start, Roman puts the old one back.
+
 ### ZIP or source code
 
 1. **Install Python 3.13** from [python.org](https://www.python.org/downloads/) and tick **Add python.exe to PATH**. Versions 3.12 and 3.14 also work; 3.11 and older do not.
@@ -101,7 +108,7 @@ Copy the title and description, post the video yourself, then choose **Mark as p
 
 ### Known glitches
 
-- Videos with sound but almost no speech, such as music only, are skipped. Videos with no audio track work, without subtitles.
+- Videos with little or no speech, such as music only, are saved without subtitles.
 - Subtitles can be in English or in the language spoken in the video, not in a third language.
 - Add your videos with the **Add video** page. Files copied into `videos/raw/` by hand must be `.mp4`, with only letters, numbers, `-` and `_` in the name.
 
