@@ -55,6 +55,7 @@ data/workflow_state.json
 data/moments/
 data/scan/
 data/part_*/
+data/fonts/
 !videos/raw/.gitkeep
 !videos/ready/.gitkeep
 !videos/final/.gitkeep

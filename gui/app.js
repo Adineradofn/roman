@@ -29,35 +29,64 @@
       'nav.post': 'Ready to post',
       'nav.logs': 'Logs & Status',
       'nav.settings': 'Settings / Paths',
-      'common.idle': 'Idle',
+      'common.idle': 'Nothing running',
+      'common.stop': 'Stop',
+      'common.stopping': 'Stopping...',
+      'job.running': 'Working',
+      'job.Fetch': 'Getting a new video',
+      'job.Add videos': 'Adding video',
+      'job.Download links': 'Checking link',
+      'job.Find moments': 'Finding the best moments',
+      'job.Download moments': 'Saving clip',
+      'job.Prepare moments': 'Saving clip',
+      'job.Process': 'Cutting and adding subtitles',
+      'job.Apply': 'Making the finished video',
+      'job.step': '{name} {current} of {total}',
       'common.refresh': 'Refresh',
       'common.open': 'Open',
       'header.gui': 'EDITOR',
-      'header.sidebar_note': 'Ready verified by file size > 0',
+      'header.sidebar_note': 'Your videos stay on this PC.',
       'dashboard.title': 'Dashboard',
-      'dashboard.heading': 'Pipeline Dashboard',
-      'dashboard.subtitle': 'Your videos, step by step: add → process → preview → post',
+      'dashboard.heading': 'Your videos at a glance',
+      'dashboard.subtitle': 'Step by step: add → process → preview → post',
       'dashboard.no_ffmpeg': 'ffmpeg is missing, so Roman cannot cut or render videos yet. Run setup.bat to install it, then open Roman again.',
-      'dashboard.raw': 'Raw Clips',
+      'dashboard.raw': 'Your videos',
       'dashboard.raw_note': 'Videos you added',
-      'dashboard.cut': 'To Finish',
-      'dashboard.cut_note': 'Cut clips waiting for Preview',
-      'dashboard.final': 'Final Videos',
-      'dashboard.final_note': 'Finished videos in videos/final/',
+      'dashboard.cut': 'Ready to edit',
+      'dashboard.cut_note': 'Waiting for you in Preview',
+      'dashboard.final': 'Finished',
+      'dashboard.final_note': 'Ready to post',
       'dashboard.posted': 'Posted',
       'dashboard.posted_note': 'Clips you marked as posted',
       'dashboard.recent': 'Recent Activity',
-      'dashboard.recent_sub': 'Latest events from logs/pipeline.log.',
-      'dashboard.recent_empty': 'No activity yet.',
-      'dashboard.quick': 'Quick Actions',
-      'dashboard.quick_sub': 'Main pipeline actions.',
-      'dashboard.fetch_new': 'Fetch New Clips',
-      'dashboard.process_pending': 'Process Pending Raw',
-      'dashboard.open_final': 'Open Final Folder',
-      'dashboard.pending_raw': 'Raw clips not processed yet',
+      'dashboard.recent_sub': 'What happened to your videos, newest first.',
+      'dashboard.recent_empty': 'Nothing yet. Add a video to get started.',
+      'dashboard.done': 'Done',
+      'dashboard.not_yet': 'Not yet',
+      'status.pending': 'Waiting to be cut',
+      'status.cut': 'Ready to edit',
+      'status.ready': 'Ready',
+      'status.done': 'Finished',
+      'status.failed': 'Didn’t work',
+      'activity.saved': 'Saved “{title}”',
+      'activity.cut': '“{title}” is ready to edit in Preview',
+      'activity.ready': 'Made an automatic version of “{title}”',
+      'activity.finished': 'Finished “{title}”',
+      'activity.posted': 'Posted “{title}” on {platform}',
+      'activity.failed': '“{title}” didn’t work',
+      'problem.no_speech': 'Roman heard little or no speech. Process it again to keep it without subtitles.',
+      'problem.gone': 'The clip was deleted by its owner. Try another link.',
+      'problem.internet': 'The download was refused or interrupted. Check your internet, then add the link again.',
+      'problem.other': 'Try it again. Details are in Logs & Status.',
+      'dashboard.quick': 'Shortcuts',
+      'dashboard.quick_sub': 'The most used buttons.',
+      'dashboard.fetch_new': 'Get a new video',
+      'dashboard.process_pending': 'Process all waiting videos',
+      'dashboard.open_final': 'Open finished videos',
+      'dashboard.pending_raw': 'Waiting to be cut',
       'dashboard.last_posted': 'Last posted',
-      'dashboard.status': 'Pipeline Status',
-      'dashboard.status_sub': 'Stage status based on local files/state.',
+      'dashboard.status': 'Your progress',
+      'dashboard.status_sub': 'The four steps from video to post.',
       'fetch.heading': 'Add video',
       'fetch.subtitle': 'Start here. Add a video from your PC or from a link, then go to Process.',
       'fetch.file_title': 'From your PC',
@@ -83,8 +112,12 @@
       'fetch.moments_start': 'Start',
       'fetch.moments_end': 'End',
       'fetch.moments_add': 'Add',
+      'fetch.moments_earlier': '{name}: {count} seconds earlier',
+      'fetch.moments_later': '{name}: {count} seconds later',
       'fetch.moments_bad_time': 'Write the times like 12:30 or 1:02:30, with the end after the start and inside the video ({length}).',
-      'fetch.moments_save': 'Save {count} selected',
+      'fetch.moments_only_save': 'Only save',
+      'fetch.moments_prepare': 'Save and get ready to edit ({count})',
+      'fetch.moments_prepare_note': 'Shortening: {mode}. You can change this on the Process page.',
       'fetch.moments_close': 'Close',
       'fetch.result_choose': 'Choose your moments below.',
       'fetch.reason_scan': 'could not listen to this video.',
@@ -92,6 +125,9 @@
       'fetch.result_added': '{count} added.',
       'fetch.result_duplicate': '{count} already in your videos.',
       'fetch.result_failed': '{count} not added:',
+      'fetch.result_prepared': '{count} ready to edit.',
+      'fetch.result_unprepared': '{count} saved but not cut yet. Try again on the Process page.',
+      'fetch.next_preview': 'Go to Preview',
       'fetch.next': 'Go to Process',
       'fetch.reason_missing': 'the file was moved or deleted.',
       'fetch.reason_no_video': 'this is not a video Roman can read.',
@@ -103,8 +139,8 @@
       'fetch.reason_download': 'the download failed.',
       'fetch.reason_other': 'something went wrong. See Logs & Status.',
       'fetch.raw_clips': 'Your videos',
-      'fetch.raw_sub': '{count} in total. Pending = not processed yet.',
-      'fetch.raw_sub_limited': 'Newest {shown} of {count}. Pending = not processed yet.',
+      'fetch.raw_sub': '{count} in total.',
+      'fetch.raw_sub_limited': 'Newest {shown} of {count}.',
       'fetch.open_raw': 'Open video folder',
       'fetch.empty': 'No videos yet. Add one to get started.',
       'fetch.file': 'Video',
@@ -126,25 +162,30 @@
       'fetch.horizontal': 'Horizontal (16:9, 1920x1080)',
       'process.title': 'Process',
       'process.heading': 'Process',
-      'process.subtitle': 'Cuts the clip and transcribes speech. Subtitles and background are set on the Preview page.',
-      'process.status': 'Processing Status',
-      'process.status_sub': 'Raw, cut and ready overview.',
-      'process.actions': 'Actions',
-      'process.actions_sub': 'Cut raw clips and save them for Preview.',
-      'process.queue': 'Raw Queue',
-      'process.queue_sub': 'Pending = not cut yet. Cut = waiting in Preview. Ready = finished video in videos/ready/.',
-      'process.all': 'Process All Pending',
-      'process.selected': 'Process Selected',
-      'process.target': 'Target Raw File',
-      'process.all_option': 'All pending raw',
-      'process.cut_mode': 'Cut Mode',
-      'process.cut_mode_sub': 'Changed the mode? Pick the clip and use Process Selected to cut it again.',
-      'process.cut_none': 'Leave as is',
+      'process.subtitle': 'Roman shortens your videos and writes the subtitles. You choose how it looks in Preview.',
+      'process.status': 'Overview',
+      'process.status_sub': 'How many videos are at each step.',
+      'process.actions': 'Process your videos',
+      'process.actions_sub': 'When it is done, the videos wait for you in Preview.',
+      'process.queue': 'Your videos',
+      'process.queue_sub': 'Waiting to be cut: click Process. Ready to edit: open Preview. Ready: an automatic version was made. Finished: ready to post.',
+      'process.all': 'Process all waiting videos',
+      'process.selected': 'Process this video',
+      'process.target': 'Choose a video',
+      'process.all_option': 'All waiting videos',
+      'process.open_ready': 'Open automatic versions',
+      'process.cut_mode': 'How to shorten it',
+      'process.cut_mode_sub': 'To change a video that is already processed, choose that video and click Process this video.',
+      'process.cut_none': 'Don\u2019t shorten',
       'process.cut_silence': 'Cut silent parts',
-      'process.cut_interesting': 'Cut to interesting part',
-      'process.interesting_method': 'Interesting Method',
-      'process.method_analysis': 'Analysis (chat / heatmap, audio fallback)',
-      'process.method_audio': 'Audio activity',
+      'process.cut_interesting': 'Keep only the best part',
+      'process.subtitles_in': 'Subtitle language',
+      'process.subtitles_english': 'English (translated when needed)',
+      'process.subtitles_spoken': 'The language spoken in the video',
+      'process.replaces_edits': 'You edited the subtitles of this video. Processing it again replaces them. Click Process this video again to continue.',
+      'process.interesting_method': 'How to find the best part',
+      'process.method_analysis': 'By viewers (chat and replays), otherwise by sound',
+      'process.method_audio': 'By sound',
       'post.title': 'Ready to post',
       'post.subtitle': 'Copy the title and description, post the video yourself, then mark it as posted.',
       'post.to_post': 'To post',
@@ -192,9 +233,9 @@
       'toast.api_missing': 'Python API is not ready.',
       'toast.saved_urls': 'Saved ({count} links).',
       'toast.loaded_urls': 'Saved links reloaded.',
-      'toast.job_started': '{name} started.',
-      'toast.job_done': '{name} finished',
-      'toast.job_failed': '{name} failed (exit {code})',
+      'toast.job_done': '{name}: done.',
+      'toast.job_failed': '{name}: something went wrong. See Logs & Status.',
+      'toast.job_stopped': 'Stopped. Videos that were already finished are kept.',
       'toast.busy': 'A process is still running.',
       'toast.paste_url': 'Paste a link first.',
     },
@@ -206,35 +247,64 @@
       'nav.post': 'Siap Diposting',
       'nav.logs': 'Log & Status',
       'nav.settings': 'Pengaturan / Path',
-      'common.idle': 'Siaga',
+      'common.idle': 'Tidak ada yang berjalan',
+      'common.stop': 'Hentikan',
+      'common.stopping': 'Menghentikan...',
+      'job.running': 'Sedang bekerja',
+      'job.Fetch': 'Mengambil video baru',
+      'job.Add videos': 'Menambahkan video',
+      'job.Download links': 'Memeriksa tautan',
+      'job.Find moments': 'Mencari momen terbaik',
+      'job.Download moments': 'Menyimpan clip',
+      'job.Prepare moments': 'Menyimpan clip',
+      'job.Process': 'Memotong dan menambah subtitle',
+      'job.Apply': 'Membuat video jadi',
+      'job.step': '{name} {current} dari {total}',
       'common.refresh': 'Segarkan',
       'common.open': 'Buka',
       'header.gui': 'EDITOR',
-      'header.sidebar_note': 'Ready diverifikasi dari ukuran file > 0',
+      'header.sidebar_note': 'Videomu tetap di PC ini.',
       'dashboard.title': 'Dasbor',
-      'dashboard.heading': 'Dasbor Pipeline',
+      'dashboard.heading': 'Ringkasan videomu',
       'dashboard.subtitle': 'Videomu, langkah demi langkah: tambah → proses → pratinjau → posting',
       'dashboard.no_ffmpeg': 'ffmpeg belum ada, jadi Roman belum bisa memotong atau merender video. Jalankan setup.bat untuk memasangnya, lalu buka Roman lagi.',
-      'dashboard.raw': 'Clip Mentah',
+      'dashboard.raw': 'Videomu',
       'dashboard.raw_note': 'Video yang kamu tambahkan',
-      'dashboard.cut': 'Belum Selesai',
-      'dashboard.cut_note': 'Clip hasil cut, menunggu Pratinjau',
-      'dashboard.final': 'Video Final',
-      'dashboard.final_note': 'Video jadi di videos/final/',
+      'dashboard.cut': 'Siap diedit',
+      'dashboard.cut_note': 'Menunggumu di Pratinjau',
+      'dashboard.final': 'Selesai',
+      'dashboard.final_note': 'Siap diposting',
       'dashboard.posted': 'Diposting',
       'dashboard.posted_note': 'Clip yang ditandai sudah diposting',
       'dashboard.recent': 'Aktivitas Terbaru',
-      'dashboard.recent_sub': 'Event terbaru dari logs/pipeline.log.',
-      'dashboard.recent_empty': 'Belum ada aktivitas.',
-      'dashboard.quick': 'Aksi Cepat',
-      'dashboard.quick_sub': 'Aksi pipeline utama.',
-      'dashboard.fetch_new': 'Ambil Clip Baru',
-      'dashboard.process_pending': 'Proses Raw Pending',
-      'dashboard.open_final': 'Buka Folder Final',
-      'dashboard.pending_raw': 'Raw yang belum diproses',
+      'dashboard.recent_sub': 'Yang terjadi pada videomu, terbaru di atas.',
+      'dashboard.recent_empty': 'Belum ada apa-apa. Tambahkan video untuk mulai.',
+      'dashboard.done': 'Selesai',
+      'dashboard.not_yet': 'Belum',
+      'status.pending': 'Menunggu dipotong',
+      'status.cut': 'Siap diedit',
+      'status.ready': 'Siap',
+      'status.done': 'Selesai',
+      'status.failed': 'Tidak berhasil',
+      'activity.saved': '“{title}” tersimpan',
+      'activity.cut': '“{title}” siap diedit di Pratinjau',
+      'activity.ready': 'Versi otomatis “{title}” sudah dibuat',
+      'activity.finished': '“{title}” selesai',
+      'activity.posted': '“{title}” diposting di {platform}',
+      'activity.failed': '“{title}” tidak berhasil',
+      'problem.no_speech': 'Roman hampir tidak mendengar ucapan. Proses lagi untuk menyimpannya tanpa subtitle.',
+      'problem.gone': 'Clip ini sudah dihapus pemiliknya. Coba tautan lain.',
+      'problem.internet': 'Unduhan ditolak atau terputus. Periksa internetmu, lalu tambahkan tautannya lagi.',
+      'problem.other': 'Coba lagi. Detailnya ada di Log & Status.',
+      'dashboard.quick': 'Pintasan',
+      'dashboard.quick_sub': 'Tombol yang paling sering dipakai.',
+      'dashboard.fetch_new': 'Ambil video baru',
+      'dashboard.process_pending': 'Proses semua video yang menunggu',
+      'dashboard.open_final': 'Buka video yang selesai',
+      'dashboard.pending_raw': 'Menunggu dipotong',
       'dashboard.last_posted': 'Terakhir diposting',
-      'dashboard.status': 'Status Pipeline',
-      'dashboard.status_sub': 'Status tahap berdasarkan file/state lokal.',
+      'dashboard.status': 'Progresmu',
+      'dashboard.status_sub': 'Empat langkah dari video sampai posting.',
       'fetch.heading': 'Tambah Video',
       'fetch.subtitle': 'Mulai di sini. Tambah video dari PC atau dari tautan, lalu buka Proses.',
       'fetch.file_title': 'Dari PC kamu',
@@ -260,8 +330,12 @@
       'fetch.moments_start': 'Mulai',
       'fetch.moments_end': 'Selesai',
       'fetch.moments_add': 'Tambah',
+      'fetch.moments_earlier': '{name}: {count} detik lebih awal',
+      'fetch.moments_later': '{name}: {count} detik lebih akhir',
       'fetch.moments_bad_time': 'Tulis waktu seperti 12:30 atau 1:02:30, dengan selesai setelah mulai dan masih di dalam video ({length}).',
-      'fetch.moments_save': 'Simpan {count} pilihan',
+      'fetch.moments_only_save': 'Hanya simpan',
+      'fetch.moments_prepare': 'Simpan dan siapkan untuk diedit ({count})',
+      'fetch.moments_prepare_note': 'Cara memendekkan: {mode}. Bisa diubah di halaman Proses.',
       'fetch.moments_close': 'Tutup',
       'fetch.result_choose': 'Pilih momenmu di bawah.',
       'fetch.reason_scan': 'video ini tidak bisa didengarkan.',
@@ -269,6 +343,9 @@
       'fetch.result_added': '{count} ditambahkan.',
       'fetch.result_duplicate': '{count} sudah ada di videomu.',
       'fetch.result_failed': '{count} tidak ditambahkan:',
+      'fetch.result_prepared': '{count} siap diedit.',
+      'fetch.result_unprepared': '{count} tersimpan tapi belum dipotong. Coba lagi di halaman Proses.',
+      'fetch.next_preview': 'Buka Pratinjau',
       'fetch.next': 'Buka Proses',
       'fetch.reason_missing': 'file sudah dipindah atau dihapus.',
       'fetch.reason_no_video': 'ini bukan video yang bisa dibaca Roman.',
@@ -280,8 +357,8 @@
       'fetch.reason_download': 'unduhan gagal.',
       'fetch.reason_other': 'terjadi kesalahan. Lihat Log & Status.',
       'fetch.raw_clips': 'Videomu',
-      'fetch.raw_sub': 'Total {count}. Pending = belum diproses.',
-      'fetch.raw_sub_limited': '{shown} terbaru dari {count}. Pending = belum diproses.',
+      'fetch.raw_sub': 'Total {count}.',
+      'fetch.raw_sub_limited': '{shown} terbaru dari {count}.',
       'fetch.open_raw': 'Buka folder video',
       'fetch.empty': 'Belum ada video. Tambahkan satu untuk mulai.',
       'fetch.file': 'Video',
@@ -303,25 +380,30 @@
       'fetch.horizontal': 'Horizontal (16:9, 1920x1080)',
       'process.title': 'Proses',
       'process.heading': 'Proses',
-      'process.subtitle': 'Memotong clip dan mentranskrip ucapan. Subtitle dan latar belakang diatur di halaman Pratinjau.',
-      'process.status': 'Status Proses',
-      'process.status_sub': 'Ringkasan raw, hasil potong, dan ready.',
-      'process.actions': 'Aksi',
-      'process.actions_sub': 'Potong clip raw dan simpan untuk Pratinjau.',
-      'process.queue': 'Antrean Raw',
-      'process.queue_sub': 'Pending = belum dipotong. Cut = menunggu di Pratinjau. Ready = video jadi di videos/ready/.',
-      'process.all': 'Proses Semua Pending',
-      'process.selected': 'Proses Terpilih',
-      'process.target': 'Target File Raw',
-      'process.all_option': 'Semua raw pending',
-      'process.cut_mode': 'Mode Potong',
-      'process.cut_mode_sub': 'Mode diubah? Pilih clip lalu klik Proses Terpilih untuk memotong ulang.',
-      'process.cut_none': 'Biarkan apa adanya',
+      'process.subtitle': 'Roman memendekkan videomu dan menulis subtitle. Tampilannya kamu atur di Pratinjau.',
+      'process.status': 'Ringkasan',
+      'process.status_sub': 'Jumlah video di setiap langkah.',
+      'process.actions': 'Proses videomu',
+      'process.actions_sub': 'Setelah selesai, videonya menunggumu di Pratinjau.',
+      'process.queue': 'Videomu',
+      'process.queue_sub': 'Menunggu dipotong: klik Proses. Siap diedit: buka Pratinjau. Siap: versi otomatis sudah dibuat. Selesai: siap diposting.',
+      'process.all': 'Proses semua video yang menunggu',
+      'process.selected': 'Proses video ini',
+      'process.target': 'Pilih video',
+      'process.all_option': 'Semua video yang menunggu',
+      'process.open_ready': 'Buka versi otomatis',
+      'process.cut_mode': 'Cara memendekkan',
+      'process.cut_mode_sub': 'Untuk mengubah video yang sudah diproses, pilih videonya lalu klik Proses video ini.',
+      'process.cut_none': 'Jangan dipendekkan',
       'process.cut_silence': 'Potong bagian sunyi',
-      'process.cut_interesting': 'Potong bagian menarik',
-      'process.interesting_method': 'Metode Bagian Menarik',
-      'process.method_analysis': 'Analisis (chat / heatmap, fallback audio)',
-      'process.method_audio': 'Aktivitas audio',
+      'process.cut_interesting': 'Simpan bagian terbaik saja',
+      'process.subtitles_in': 'Bahasa subtitle',
+      'process.subtitles_english': 'Inggris (diterjemahkan kalau perlu)',
+      'process.subtitles_spoken': 'Bahasa yang dipakai di video',
+      'process.replaces_edits': 'Subtitle video ini sudah kamu edit. Memprosesnya lagi akan menggantinya. Klik Proses video ini lagi untuk lanjut.',
+      'process.interesting_method': 'Cara mencari bagian terbaik',
+      'process.method_analysis': 'Dari penonton (chat dan replay), kalau tidak ada dari suara',
+      'process.method_audio': 'Dari suara',
       'post.title': 'Siap Diposting',
       'post.subtitle': 'Salin judul dan deskripsi, posting videonya sendiri, lalu tandai sudah diposting.',
       'post.to_post': 'Belum diposting',
@@ -369,9 +451,9 @@
       'toast.api_missing': 'Python API belum siap.',
       'toast.saved_urls': 'Tersimpan ({count} URL).',
       'toast.loaded_urls': 'Tautan tersimpan dimuat ulang.',
-      'toast.job_started': '{name} dimulai.',
-      'toast.job_done': '{name} selesai',
-      'toast.job_failed': '{name} gagal (exit {code})',
+      'toast.job_done': '{name}: selesai.',
+      'toast.job_failed': '{name}: terjadi kesalahan. Lihat Log & Status.',
+      'toast.job_stopped': 'Dihentikan. Video yang sudah selesai tetap disimpan.',
       'toast.busy': 'Masih ada proses yang berjalan.',
       'toast.paste_url': 'Tempel tautan dulu.',
     },
@@ -446,23 +528,35 @@
 
   function fmtAgo(iso) {
     if (!iso) return '-';
-    try {
-      const d = new Date(iso);
-      if (Number.isNaN(d.getTime())) return iso;
-      return d.toLocaleString();
-    } catch { return iso; }
+    const seconds = (new Date(iso).getTime() - Date.now()) / 1000;
+    if (Number.isNaN(seconds)) return iso;
+    const units = [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]];
+    const [unit, size] = units.find(([, length]) => Math.abs(seconds) >= length) || ['second', 60];
+    return new Intl.RelativeTimeFormat(state.language, { numeric: 'auto' }).format(unit === 'second' ? 0 : Math.trunc(seconds / size), unit);
   }
 
-  function badge(status) {
-    const s = String(status || '').toLowerCase();
-    if (s === 'ready') return '<span class="status-chip chip-ready"><span class="material-symbols-outlined text-[14px]">check_circle</span>Ready</span>';
-    if (s === 'pending') return '<span class="status-chip chip-pending"><span class="material-symbols-outlined text-[14px]">schedule</span>Pending</span>';
-    if (s === 'cut') return '<span class="status-chip chip-running"><span class="material-symbols-outlined text-[14px]">content_cut</span>Cut</span>';
-    if (s === 'done') return '<span class="status-chip chip-done"><span class="material-symbols-outlined text-[14px]">done_all</span>Done</span>';
-    if (s === 'failed' || s === 'error') return '<span class="status-chip chip-failed"><span class="material-symbols-outlined text-[14px]">error</span>Failed</span>';
-    if (s === 'running') return '<span class="status-chip chip-running"><span class="material-symbols-outlined text-[14px]">sync</span>Running</span>';
-    return `<span class="status-chip chip-pending">${esc(status || '-')}</span>`;
+  function chip(kind, icon, text) {
+    return `<span class="status-chip chip-${kind}"><span class="material-symbols-outlined text-[14px]" aria-hidden="true">${icon}</span>${esc(text)}</span>`;
   }
+
+  const STATUS_CHIPS = { pending: ['pending', 'schedule'], cut: ['running', 'edit'], ready: ['ready', 'check_circle'], done: ['done', 'done_all'], failed: ['failed', 'error'] };
+
+  function badge(status) {
+    const key = String(status || '').toLowerCase();
+    return STATUS_CHIPS[key] ? chip(...STATUS_CHIPS[key], t(`status.${key}`)) : chip('pending', 'help', status || '-');
+  }
+
+  const ACTIVITY_ICONS = { saved: 'download_done', cut: 'edit', ready: 'check_circle', finished: 'done_all', posted: 'send', failed: 'error' };
+
+  function activityRow(event) {
+    const problem = event.problem ? `<span class="small-note block">${esc(t(`problem.${event.problem}`))}</span>` : '';
+    return `<li class="activity ${event.kind === 'failed' ? 'has-problem' : ''}">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">${ACTIVITY_ICONS[event.kind]}</span>
+      <span class="min-w-0 flex-1">${esc(t(`activity.${event.kind}`, { title: event.title, platform: platformName(event.platform) }))}${problem}</span>
+      <time class="small-note shrink-0" datetime="${esc(event.at)}" title="${esc(new Date(event.at).toLocaleString())}">${esc(fmtAgo(event.at))}</time>
+    </li>`;
+  }
+
 
   function renderNav() {
     const nav = $('nav');
@@ -485,6 +579,15 @@
     $('sidebar-note').textContent = t('header.sidebar_note');
   }
 
+  function jobLabel(job) {
+    const name = String(job?.job_name || '');
+    const key = job?.phase === 2 ? 'Process' : ['Process', 'Apply'].find((word) => name.startsWith(`${word} `)) || name;
+    const label = i18n.en[`job.${key}`] ? t(`job.${key}`) : t('job.running');
+    const [current, total] = job?.step || [];
+    const progress = job?.progress ? ` ${job.progress}%` : '';
+    return (total > 1 ? t('job.step', { name: label, current, total }) : label) + progress;
+  }
+
   function setBusyUI(job) {
     state.job = job || state.job;
     state.busy = !!state.job?.busy;
@@ -496,7 +599,11 @@
         ? 'border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary'
         : 'border-light-success dark:border-dark-success text-light-success dark:text-dark-success');
     icon.textContent = state.busy ? 'sync' : 'check_circle';
-    text.textContent = state.busy ? `Running: ${state.job.job_name || 'job'}${state.job.progress ? ` ${state.job.progress}%` : ''}` : t('common.idle');
+    text.textContent = state.busy ? jobLabel(state.job) : t('common.idle');
+    const stop = $('job-stop');
+    stop.hidden = !state.job?.can_stop;
+    stop.disabled = false;
+    stop.innerHTML = `<span class="material-symbols-outlined text-[16px]">stop_circle</span>${esc(t('common.stop'))}`;
     document.querySelectorAll('[data-busy-disable]').forEach((el) => { el.disabled = state.busy; });
   }
 
@@ -564,8 +671,8 @@
     state.dashboard = d;
     state.job = d.job || state.job;
     const c = d.counts || {};
-    const recent = (d.recent || []).map((l) => `<div class="py-1 border-b border-light-outline/60 dark:border-dark-outline/60 last:border-b-0">${esc(l)}</div>`).join('')
-      || `<div class="small-note">${esc(t('dashboard.recent_empty'))}</div>`;
+    const recent = (d.recent || []).map(activityRow).join('');
+    const step = (done) => (done ? chip('done', 'done_all', t('dashboard.done')) : chip('pending', 'schedule', t('dashboard.not_yet')));
     $('page-dashboard').innerHTML = `
       <div class="flex items-end justify-between gap-4 mb-6">
         <div>
@@ -586,7 +693,7 @@
 
       <div class="grid grid-cols-12 gap-4">
         <div class="col-span-7">
-          ${panel(t('dashboard.recent'), t('dashboard.recent_sub'), `<div class="scroll-log max-h-[360px] overflow-auto">${recent}</div>`)}
+          ${panel(t('dashboard.recent'), t('dashboard.recent_sub'), recent ? `<ul class="activity-list">${recent}</ul>` : `<p class="small-note">${esc(t('dashboard.recent_empty'))}</p>`)}
         </div>
         <div class="col-span-5 flex flex-col gap-4">
           ${panel(t('dashboard.quick'), t('dashboard.quick_sub'), `
@@ -602,13 +709,13 @@
           `)}
           ${panel(t('dashboard.status'), t('dashboard.status_sub'), `
             <div class="flex items-center gap-2 flex-wrap">
-              ${badge(c.raw > 0 ? 'ready' : 'pending')} <span class="small-note">${esc(t('nav.fetch'))}</span>
+              ${step(c.raw > 0)} <span class="small-note">${esc(t('nav.fetch'))}</span>
               <span class="text-light-on-surface-muted dark:text-dark-on-surface-muted">→</span>
-              ${badge(c.cut > 0 || c.ready > 0 ? 'ready' : 'pending')} <span class="small-note">Process</span>
+              ${step(c.cut > 0 || c.ready > 0)} <span class="small-note">${esc(t('nav.process'))}</span>
               <span class="text-light-on-surface-muted dark:text-dark-on-surface-muted">→</span>
-              ${badge(c.final > 0 ? 'done' : 'pending')} <span class="small-note">${esc(t('nav.preview'))}</span>
+              ${step(c.final > 0)} <span class="small-note">${esc(t('nav.preview'))}</span>
               <span class="text-light-on-surface-muted dark:text-dark-on-surface-muted">→</span>
-              ${badge(c.posted > 0 ? 'done' : 'pending')} <span class="small-note">${esc(t('dashboard.posted'))}</span>
+              ${step(c.posted > 0)} <span class="small-note">${esc(t('dashboard.posted'))}</span>
             </div>
             ${c.state_error ? `<p class="mt-3 text-body-sm text-light-error dark:text-dark-error">State error: ${esc(c.state_error)}</p>` : ''}
           `)}
@@ -624,7 +731,7 @@
     $('page-dashboard').querySelector('[data-action="open-final"]')?.addEventListener('click', () => openPath('final'));
   }
 
-  const ADD_JOBS = ['Add videos', 'Download links', 'Find moments', 'Download moments'];
+  const ADD_JOBS = ['Add videos', 'Download links', 'Find moments', 'Download moments', 'Prepare moments'];
   const SUGGESTED = 3;
 
   function clockTime(seconds) {
@@ -642,19 +749,46 @@
 
   const momentKey = (m) => `${m.start}-${m.end}`;
 
+  const NUDGE_SECONDS = 10;
+  const MIN_MOMENT = 5;
+
   function momentRows(video) {
     const saved = new Set((video.saved || []).map(([start, end]) => `${start}-${end}`));
     let picks = state.picks[video.id];
-    if (!picks || (picks.waiting && video.moments)) {
-      const best = [...(video.moments || [])].sort((a, b) => b.score - a.score).slice(0, SUGGESTED).map(momentKey);
-      picks = { waiting: !video.moments, own: picks?.own || [], on: new Set([...(picks?.on || []), ...best]) };
+    const source = video.moments ? video.moments.map(momentKey).join() : null;
+    if (!picks || (source !== null && picks.source !== source)) {
+      const own = picks?.own || [];
+      const ticked = own.map(momentKey).filter((key) => picks.on.has(key));
+      const isNew = (m) => !(video.saved || []).some(([start, end]) => start < m.end && end > m.start);
+      const best = [...(video.moments || [])].filter(isNew).sort((a, b) => b.score - a.score).slice(0, SUGGESTED).map(momentKey);
+      picks = { source, own, edits: picks?.edits || {}, on: new Set([...ticked, ...best]) };
       state.picks[video.id] = picks;
     }
     const rows = new Map();
     for (const m of [...(video.moments || []), ...picks.own, ...(video.saved || []).map(([start, end]) => ({ start, end }))]) {
-      if (!rows.has(momentKey(m))) rows.set(momentKey(m), m);
+      const key = momentKey(m);
+      const row = saved.has(key) ? { ...m, key } : { ...m, ...picks.edits[key], key };
+      if (!rows.has(momentKey(row))) rows.set(momentKey(row), row);
     }
-    return [...rows.values()].sort((a, b) => a.start - b.start).map((m) => ({ ...m, saved: saved.has(momentKey(m)), on: picks.on.has(momentKey(m)) }));
+    return [...rows.values()].sort((a, b) => a.start - b.start).map((m) => ({ ...m, saved: saved.has(momentKey(m)), on: picks.on.has(m.key) }));
+  }
+
+  function nudgeMoment(video, key, side, seconds) {
+    const row = momentRows(video).find((m) => m.key === key);
+    if (!row) return;
+    const last = Math.floor(video.duration);
+    const start = side === 'start' ? Math.max(0, Math.min(row.start + seconds, row.end - MIN_MOMENT)) : row.start;
+    const end = side === 'end' ? Math.min(last, Math.max(row.end + seconds, row.start + MIN_MOMENT)) : row.end;
+    state.picks[video.id].edits[key] = { start, end };
+  }
+
+  function nudgeButtons(m, side) {
+    const name = t(`fetch.moments_${side}`);
+    const button = (seconds) => {
+      const label = t(seconds < 0 ? 'fetch.moments_earlier' : 'fetch.moments_later', { name, count: NUDGE_SECONDS });
+      return `<button type="button" data-moments="nudge" data-key="${m.key}" data-side="${side}" data-seconds="${seconds}" title="${esc(label)}" aria-label="${esc(label)}">${seconds < 0 ? '−' : '+'}${NUDGE_SECONDS}s</button>`;
+    };
+    return `<span class="moment-nudge"><span class="small-note">${esc(name)}</span>${button(-NUDGE_SECONDS)}${button(NUDGE_SECONDS)}</span>`;
   }
 
   function momentPanel(video) {
@@ -682,10 +816,11 @@
           <ul class="moment-list">${rows.map((m) => `
             <li>
               <label>
-                <input type="checkbox" data-moment="${momentKey(m)}" ${m.saved || m.on ? 'checked' : ''} ${m.saved ? 'disabled' : ''}>
+                <input type="checkbox" data-moment="${m.key}" ${m.saved || m.on ? 'checked' : ''} ${m.saved ? 'disabled' : ''}>
                 <span class="mono">${clockTime(m.start)} – ${clockTime(m.end)}</span>
                 <span class="small-note">${esc(t('fetch.moments_seconds', { count: m.end - m.start }))}</span>
               </label>
+              ${m.saved ? '<span></span>' : `<span class="moment-nudges">${nudgeButtons(m, 'start')}${nudgeButtons(m, 'end')}</span>`}
               ${m.score ? `<span class="moment-bar" role="img" title="${esc(t('fetch.moments_strength', { percent: Math.round(m.score * 100) }))}" aria-label="${esc(t('fetch.moments_strength', { percent: Math.round(m.score * 100) }))}"><span style="width:${Math.round(m.score * 100)}%"></span></span>` : '<span></span>'}
               ${m.saved ? `<span class="status-chip chip-done"><span class="material-symbols-outlined text-[14px]">done_all</span>${esc(t('fetch.moments_saved'))}</span>` : '<span></span>'}
               <button class="btn-ghost" data-moments="watch" data-start="${m.start}" title="${esc(t('fetch.moments_watch_hint'))}"><span class="material-symbols-outlined text-[16px]">open_in_new</span>${esc(t('fetch.moments_watch'))}</button>
@@ -698,7 +833,11 @@
               <input class="input mono" name="end" placeholder="13:10" aria-label="${esc(t('fetch.moments_end'))}" autocomplete="off">
               <button class="btn-ghost" type="submit"><span class="material-symbols-outlined text-[16px]">add</span>${esc(t('fetch.moments_add'))}</button>
             </form>
-            <button class="btn-primary" data-busy-disable data-moments="save" ${chosen ? '' : 'hidden'}><span class="material-symbols-outlined text-[18px]">download</span><span>${esc(t('fetch.moments_save', { count: chosen }))}</span></button>
+            <div class="moment-save" ${chosen ? '' : 'hidden'}>
+              <button class="btn-ghost" data-busy-disable data-moments="save"><span class="material-symbols-outlined text-[16px]">download</span>${esc(t('fetch.moments_only_save'))}</button>
+              <button class="btn-primary" data-busy-disable data-moments="prepare"><span class="material-symbols-outlined text-[18px]">subtitles</span><span>${esc(t('fetch.moments_prepare', { count: chosen }))}</span></button>
+              <p class="small-note">${esc(t('fetch.moments_prepare_note', { mode: t(`process.cut_${state.fetch?.cut_mode || 'none'}`) }))}</p>
+            </div>
           </div>
         </div>
       </section>`;
@@ -716,16 +855,23 @@
       el.querySelectorAll('[data-moment]').forEach((input) => input.addEventListener('change', () => {
         picks.on[input.checked ? 'add' : 'delete'](input.dataset.moment);
         const count = momentRows(video).filter((m) => m.on && !m.saved).length;
-        const save = el.querySelector('[data-moments="save"]');
-        save.hidden = !count;
-        save.lastElementChild.textContent = t('fetch.moments_save', { count });
+        el.querySelector('.moment-save').hidden = !count;
+        el.querySelector('[data-moments="prepare"]').lastElementChild.textContent = t('fetch.moments_prepare', { count });
       }));
       on('watch', 'click', async (e) => {
         const r = await apiCall('watch_moment', video.id, Number(e.currentTarget.dataset.start));
         if (!r.ok) toast(r.error, 'error');
       });
+      on('nudge', 'click', (e) => {
+        const { key, side, seconds } = e.currentTarget.dataset;
+        nudgeMoment(video, key, side, Number(seconds));
+        renderMoments();
+        document.querySelector(`[data-video="${cssEscape(video.id)}"] [data-key="${key}"][data-side="${side}"][data-seconds="${seconds}"]`)?.focus();
+      });
       on('scan', 'click', () => runAction(() => apiCall('scan_moments', video.id)));
-      on('save', 'click', () => runAction(() => apiCall('download_moments', video.id, momentRows(video).filter((m) => m.on && !m.saved).map((m) => [m.start, m.end]))));
+      const save = (prepare) => runAction(() => apiCall('download_moments', video.id, momentRows(video).filter((m) => m.on && !m.saved).map((m) => [m.start, m.end]), prepare));
+      on('save', 'click', () => save(false));
+      on('prepare', 'click', () => save(true));
       on('close', 'click', async () => {
         const r = await apiCall('close_moments', video.id);
         if (!r.ok) { toast(r.error, 'error'); return; }
@@ -761,16 +907,20 @@
     const failed = of('failed');
     const added = of('added').length;
     const duplicate = of('duplicate').length;
+    const prepared = of('prepared').length;
+    const unprepared = of('unprepared').length;
+    const next = prepared && !unprepared ? ['go-preview', 'fetch.next_preview'] : ['go-process', 'fetch.next'];
     if (!added && !duplicate && !failed.length) return '';
     const known = (reason) => (i18n.en[`fetch.reason_${reason}`] ? reason : 'other');
     return `
       <section class="panel add-result ${failed.length ? 'has-problem' : ''}" role="status">
         <div class="min-w-0">
-          ${added || duplicate ? `<p class="font-semibold">${added ? esc(t('fetch.result_added', { count: added })) : ''} ${duplicate ? esc(t('fetch.result_duplicate', { count: duplicate })) : ''}</p>` : ''}
+          ${added || duplicate ? `<p class="font-semibold">${added ? esc(t('fetch.result_added', { count: added })) : ''} ${duplicate ? esc(t('fetch.result_duplicate', { count: duplicate })) : ''} ${prepared ? esc(t('fetch.result_prepared', { count: prepared })) : ''}</p>` : ''}
+          ${unprepared ? `<p>${esc(t('fetch.result_unprepared', { count: unprepared }))}</p>` : ''}
           ${failed.length ? `<p class="font-semibold">${esc(t('fetch.result_failed', { count: failed.length }))}</p>
           <ul class="add-problems">${failed.map((r) => `<li><span class="mono">${esc(resultName(r.name))}</span>: ${esc(t(`fetch.reason_${known(r.reason)}`))}${r.detail ? `<span class="small-note block">${esc(r.detail)}</span>` : ''}</li>`).join('')}</ul>` : ''}
         </div>
-        ${added || duplicate ? `<button class="btn-ghost" data-action="go-process">${esc(t('fetch.next'))}<span class="material-symbols-outlined text-[16px]">arrow_forward</span></button>` : ''}
+        ${added || duplicate ? `<button class="btn-ghost" data-action="${next[0]}">${esc(t(next[1]))}<span class="material-symbols-outlined text-[16px]">arrow_forward</span></button>` : ''}
       </section>`;
   }
 
@@ -786,10 +936,16 @@
     const text = [
       added && t('fetch.result_added', { count: added }),
       duplicate && t('fetch.result_duplicate', { count: duplicate }),
+      results.some((r) => r.status === 'prepared') && t('fetch.result_prepared', { count: results.filter((r) => r.status === 'prepared').length }),
+      results.some((r) => r.status === 'unprepared') && t('fetch.result_unprepared', { count: results.filter((r) => r.status === 'unprepared').length }),
       results.some((r) => r.status === 'choose') && t('fetch.result_choose'),
       failed && t('fetch.result_failed', { count: failed }).replace(/:$/, '.'),
     ].filter(Boolean).join(' ');
-    toast(text || t('toast.job_failed', { name: job.job_name, code: job.exit_code }), failed || !text ? 'error' : 'success');
+    toast(text || t('toast.job_failed', { name: jobLabel({ job_name: job.job_name }) }), failed || !text ? 'error' : 'success');
+  }
+
+  function videoCell(row) {
+    return `<span class="block font-semibold">${esc(row.label)}</span>${row.problem ? `<span class="small-note block">${esc(t(`problem.${row.problem}`))}</span>` : ''}`;
   }
 
   async function loadFetch() {
@@ -798,7 +954,7 @@
     const files = d.raw_files || [];
     const rows = files.map(r => `
       <tr class="border-b border-light-outline/60 dark:border-dark-outline/60">
-        <td class="px-3 py-2">${r.title ? `<span class="block font-semibold">${esc(r.title)}</span>` : ''}<span class="mono ${r.title ? 'text-[11px] muted-cell' : 'text-[12px]'}">${esc(r.name)}</span></td>
+        <td class="px-3 py-2">${videoCell(r)}</td>
         <td class="px-3 py-2 whitespace-nowrap">${esc(r.size)}</td>
         <td class="px-3 py-2 muted-cell whitespace-nowrap">${esc(r.mtime)}</td>
         <td class="px-3 py-2">${badge(r.status)}</td>
@@ -885,6 +1041,7 @@
 
   function bindFetchActions() {
     const p = $('page-fetch');
+    p.querySelector('[data-action="go-preview"]')?.addEventListener('click', () => goPage('preview'));
     p.querySelector('[data-action="go-process"]')?.addEventListener('click', () => goPage('process'));
     p.querySelector('[data-action="add-videos"]').addEventListener('click', () => runAction(() => apiCall('add_videos')));
     $('add-links').addEventListener('input', (e) => { state.links = e.target.value; });
@@ -927,12 +1084,12 @@
     const rows = (d.rows || []).map(r => `
       <tr class="border-b border-light-outline/60 dark:border-dark-outline/60">
         <td class="px-3 py-2">${badge(r.status)}</td>
-        <td class="px-3 py-2 mono text-[12px]">${esc(r.name)}</td>
+        <td class="px-3 py-2">${videoCell(r)}</td>
         <td class="px-3 py-2">${esc(r.size)}</td>
         <td class="px-3 py-2 muted-cell">${esc(r.mtime)}</td>
       </tr>`).join('') || `<tr><td colspan="4" class="empty">${esc(t('fetch.empty'))}</td></tr>`;
     const options = [`<option value="all">${esc(t('process.all_option'))}</option>`]
-      .concat((d.rows || []).map(r => `<option value="${esc(r.name)}">${esc(r.name)} (${esc(r.status)})</option>`)).join('');
+      .concat((d.rows || []).map(r => `<option value="${esc(r.name)}">${esc(r.label)} – ${esc(t(`status.${r.status.toLowerCase()}`))}</option>`)).join('');
     const c = d.counts || {};
     $('page-process').innerHTML = `
       <div class="flex items-end justify-between gap-4 mb-6">
@@ -941,8 +1098,8 @@
           <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(t('process.subtitle'))}</p>
         </div>
         <div class="flex gap-2">
-          <button class="btn-ghost" data-action="open-raw"><span class="material-symbols-outlined text-[16px]">folder_open</span>Raw</button>
-          <button class="btn-ghost" data-action="open-ready"><span class="material-symbols-outlined text-[16px]">folder_open</span>Ready</button>
+          <button class="btn-ghost" data-action="open-raw"><span class="material-symbols-outlined text-[16px]">folder_open</span>${esc(t('fetch.open_raw'))}</button>
+          <button class="btn-ghost" data-action="open-ready"><span class="material-symbols-outlined text-[16px]">folder_open</span>${esc(t('process.open_ready'))}</button>
         </div>
       </div>
 
@@ -951,11 +1108,10 @@
           ${panel(t('process.status'), t('process.status_sub'), `
             <div class="space-y-2">
               <div class="flex items-center justify-between"><span class="small-note">${esc(t('dashboard.pending_raw'))}</span><span class="font-semibold text-light-on-surface dark:text-dark-on-surface">${esc(c.pending ?? 0)}</span></div>
-              <div class="flex items-center justify-between"><span class="small-note">Cut</span><span class="font-semibold">${esc(c.cut ?? 0)}</span></div>
-              <div class="flex items-center justify-between"><span class="small-note">Ready</span><span class="font-semibold text-light-secondary dark:text-dark-secondary">${esc(c.ready ?? 0)}</span></div>
-              <div class="flex items-center justify-between"><span class="small-note">Raw total</span><span class="font-semibold">${esc(c.raw ?? 0)}</span></div>
+              <div class="flex items-center justify-between"><span class="small-note">${esc(t('status.cut'))}</span><span class="font-semibold">${esc(c.to_finish ?? 0)}</span></div>
+              <div class="flex items-center justify-between"><span class="small-note">${esc(t('dashboard.final'))}</span><span class="font-semibold text-light-secondary dark:text-dark-secondary">${esc(c.final ?? 0)}</span></div>
+              <div class="flex items-center justify-between"><span class="small-note">${esc(t('dashboard.raw'))}</span><span class="font-semibold">${esc(c.raw ?? 0)}</span></div>
             </div>
-            <p class="small-note mt-4">${esc(t('header.sidebar_note'))}</p>
           `)}
         </div>
         <div class="col-span-8">
@@ -969,7 +1125,7 @@
                 <label class="field-label" for="process-target">${esc(t('process.target'))}</label>
                 <div class="flex gap-2">
                   <select id="process-target" class="select mono">${options}</select>
-                  <button class="btn-ghost" data-busy-disable data-action="process-selected"><span class="material-symbols-outlined text-[16px]">play_arrow</span>${esc(t('process.selected'))}</button>
+                  <button class="btn-ghost shrink-0" data-busy-disable data-action="process-selected"><span class="material-symbols-outlined text-[16px]">play_arrow</span>${esc(t('process.selected'))}</button>
                 </div>
               </div>
               <div class="grid grid-cols-2 gap-3">
@@ -981,6 +1137,12 @@
                     <option value="interesting" ${d.cut_mode === 'interesting' ? 'selected' : ''}>${esc(t('process.cut_interesting'))}</option>
                   </select>
                 </div>
+                <div>
+                  <label class="field-label" for="process-subtitles-in">${esc(t('process.subtitles_in'))}</label>
+                  <select id="process-subtitles-in" class="select">
+                    ${['english', 'spoken'].map((value) => `<option value="${value}" ${d.subtitles_in === value ? 'selected' : ''}>${esc(t(`process.subtitles_${value}`))}</option>`).join('')}
+                  </select>
+                </div>
               </div>
               <div id="interesting-method-row" class="${d.cut_mode === 'interesting' ? '' : 'hidden'}">
                 <label class="field-label" for="process-interesting-method">${esc(t('process.interesting_method'))}</label>
@@ -990,6 +1152,7 @@
                 </select>
               </div>
               <p class="small-note">${esc(t('process.cut_mode_sub'))}</p>
+              <p id="process-warning" class="process-warning" role="alert" hidden></p>
             </div>
           `)}
         </div>
@@ -1017,7 +1180,20 @@
     p.querySelector('[data-action="process-all"]').addEventListener('click', async () => { await runAction(() => apiCall('run_process', 'all')); });
     p.querySelector('[data-action="process-selected"]').addEventListener('click', async () => {
       const v = $('process-target').value;
-      await runAction(() => apiCall('run_process', v || 'all'));
+      const warning = $('process-warning');
+      const confirmed = !warning.hidden;
+      const r = await runAction(() => apiCall('run_process', v || 'all', confirmed));
+      warning.hidden = !r?.replaces_edits;
+      warning.textContent = r?.replaces_edits ? t('process.replaces_edits') : '';
+    });
+    for (const id of ['process-target', 'process-cut-mode', 'process-subtitles-in', 'process-interesting-method']) {
+      $(id).addEventListener('change', () => { $('process-warning').hidden = true; });
+    }
+    $('process-subtitles-in').addEventListener('change', async (e) => {
+      try {
+        const r = await apiCall('set_cut_option', 'subtitles_in', e.target.value);
+        if (r?.ok === false) throw new Error(r.error || 'Failed');
+      } catch (err) { toast(String(err.message || err), 'error'); }
     });
     p.querySelector('#process-cut-mode').addEventListener('change', async (e) => {
       const value = e.target.value;
@@ -1409,7 +1585,7 @@
         return r;
       }
       if (r.cancelled) return r;
-      toast(t('toast.job_started', { name: r.name || 'Job' }), 'info');
+      toast(`${jobLabel({ job_name: r.name })}...`, 'info');
       setBusyUI({ busy: true, job_name: r.name || 'job', exit_code: null, lines_tail: [] });
       // quick poll start
       setTimeout(pollJob, 400);
@@ -1429,10 +1605,11 @@
         if (ev && ev[0] === 'done') {
           const payload = ev[1] || {};
           const ok = payload.exit_code === 0;
-          if (ADD_JOBS.includes(payload.name)) finishAddJob(snap);
+          if (payload.stopped) toast(t('toast.job_stopped'), 'info');
+          else if (ADD_JOBS.includes(payload.name)) finishAddJob(snap);
           else if (!String(payload.name || '').startsWith('Apply ')) toast(ok
-            ? t('toast.job_done', { name: payload.name || 'Job' })
-            : t('toast.job_failed', { name: payload.name || 'Job', code: payload.exit_code }), ok ? 'success' : 'error');
+            ? t('toast.job_done', { name: jobLabel({ job_name: payload.name }) })
+            : t('toast.job_failed', { name: jobLabel({ job_name: payload.name }) }), ok ? 'success' : 'error');
           await refreshCurrent();
         }
       }
@@ -1447,6 +1624,11 @@
   function bindGlobal() {
     $('theme-dark').addEventListener('click', async () => { setTheme('dark'); try { await apiCall('set_theme', 'dark'); } catch {} });
     $('theme-light').addEventListener('click', async () => { setTheme('light'); try { await apiCall('set_theme', 'light'); } catch {} });
+    $('job-stop').addEventListener('click', async () => {
+      $('job-stop').disabled = true;
+      $('job-stop').textContent = t('common.stopping');
+      try { await apiCall('stop_job'); } catch (e) { toast(String(e.message || e), 'error'); }
+    });
     $('lang-en').addEventListener('click', () => setLanguage('en'));
     $('lang-id').addEventListener('click', () => setLanguage('id'));
   }

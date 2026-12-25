@@ -99,7 +99,7 @@ class FetchSegmentTests(unittest.TestCase):
 
     def test_vod_without_sections_refuses_full_download(self):
         with mock.patch.object(fetch, "_ffmpeg_on_path", return_value=True), \
-             mock.patch.object(fetch.subprocess, "run") as run_mock:
+             mock.patch.object(fetch.subprocess, "Popen") as run_mock:
             path, err = fetch.download_vod_segments("https://www.twitch.tv/videos/123", [], "clip1")
         self.assertIsNone(path)
         self.assertIn("refusing full vod", (err or "").lower())

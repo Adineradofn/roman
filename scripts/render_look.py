@@ -9,8 +9,10 @@ import threading
 from pathlib import Path
 
 try:
+    import fonts
     from hook_image import HOOK_FONT_SIZE, HOOK_OUTLINE, draw_hook
 except ImportError:
+    from scripts import fonts
     from scripts.hook_image import HOOK_FONT_SIZE, HOOK_OUTLINE, draw_hook
 
 TARGET_WIDTH = 1080
@@ -32,6 +34,10 @@ HOOK_FADE = 0.5
 HOOK_SECONDS_MIN = 0.5
 HOOK_SECONDS_MAX = 600
 HOOK_MAX_CHARS = 150
+ARIAL_LINE = (1854 + 434) / 2048
+FALL_SECONDS = {"none": 0, "fast": 0.15, "slow": 0.4}
+FALL_SHARE = 0.25
+FALL_DISTANCE = 60
 _cut_data_lock = threading.Lock()
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
@@ -87,6 +93,17 @@ def clean_hook(hook, top=HOOK_TOP, seconds=0):
         "text": "\n".join(row for row in rows if row)[:HOOK_MAX_CHARS].strip(),
         "top": max(HOOK_TOP_MIN, min(HOOK_TOP_MAX, top)),
         "seconds": round(max(HOOK_SECONDS_MIN, min(HOOK_SECONDS_MAX, seconds)), 2) if seconds else 0,
+    }
+
+
+def clean_style(style=None):
+    """Return valid fonts and subtitle movement. Empty and "none" are the standard look."""
+    style = style if isinstance(style, dict) else {}
+    path = {key: fonts.find(style.get(key)) for key in ("font", "hook_font")}
+    fall = {key: str(style.get(key) or "none").lower() for key in ("fall_in", "fall_out")}
+    return {
+        **{key: value.name if value else "" for key, value in path.items()},
+        **{key: value if value in FALL_SECONDS else "none" for key, value in fall.items()},
     }
 
 
@@ -185,8 +202,33 @@ def caption_text(text):
     return sanitize_subtitle_text(text).translate(str.maketrans("{}\\", "()/"))
 
 
-def build_ass(bursts, font_size, margin_v, width, height):
+def falling_parts(start, end, style, width, height, margin):
+    """Split a caption into (start, end, .ass commands) parts that fall in and out.
+
+    Each fall takes at most FALL_SHARE of the caption, so short ones stay readable.
+    """
+    limit = (end - start) * FALL_SHARE
+    fall_in, fall_out = (round(1000 * min(FALL_SECONDS[style[key]], limit)) for key in ("fall_in", "fall_out"))
+    x, y = f"{width / 2:g}", height - margin
+    drop = round(FALL_DISTANCE * height / TARGET_HEIGHT)
+    middle = round((start + end) / 2, 2)
+    enter = f"{{\\move({x},{y - drop},{x},{y},0,{fall_in})\\fad({fall_in},0)}}"
+    if not fall_out:
+        return [(start, end, enter if fall_in else "")]
+    begin = middle if fall_in else start
+    length = round(1000 * (end - begin))
+    leave = (begin, end, f"{{\\move({x},{y},{x},{y + drop},{length - fall_out},{length})\\fad(0,{fall_out})}}")
+    return [(start, middle, enter), leave] if fall_in else [leave]
+
+
+def build_ass(bursts, font_size, margin_v, width, height, style=None):
     """Build .ass captions. margin_v is always given for a 1920px tall frame."""
+    style = clean_style(style)
+    font = fonts.find(style["font"])
+    font_name, size, bold = "Arial", int(font_size), -1
+    if font:
+        font_name, bold = fonts.ASS_FONT_NAME, 0
+        size = round(font_size / ARIAL_LINE * fonts.describe(font)["line"], 2)
     margin = clamp_margin(margin_v)
     if height != TARGET_HEIGHT:
         margin = max(MARGIN_MIN, int(round(margin * height / TARGET_HEIGHT)))
@@ -204,10 +246,11 @@ def build_ass(bursts, font_size, margin_v, width, height):
         "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, "
         "ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
         "MarginL, MarginR, MarginV, Encoding",
-        f"Style: Default,Arial,{int(font_size)},"
+        f"Style: Default,{font_name},{size},"
         "&H00FFFFFF,&H000000FF,&H00000000,&H00000000,"
-        f"-1,0,0,0,100,100,0,0,1,2,0,2,20,20,{margin},1",
+        f"{bold},0,0,0,100,100,0,0,1,2,0,2,20,20,{margin},1",
         "",
+        *(fonts.ass_section(font) if font else []),
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
@@ -215,9 +258,8 @@ def build_ass(bursts, font_size, margin_v, width, height):
         text = sanitize_subtitle_text(burst.get("text", ""))
         if not text or is_noise(text):
             continue
-        start = format_ass_timestamp(burst["start"])
-        end = format_ass_timestamp(burst["end"])
-        lines.append(f"Dialogue: 0,{start},{end},Default,,0,0,0,,{text}")
+        for start, end, command in falling_parts(float(burst["start"]), float(burst["end"]), style, width, height, margin):
+            lines.append(f"Dialogue: 0,{format_ass_timestamp(start)},{format_ass_timestamp(end)},Default,,0,0,0,,{command}{text}")
     return "\n".join(lines) + "\n"
 
 
@@ -251,7 +293,7 @@ def build_filter(background, width, height, ass_name=None, hook=None):
     )
 
 
-def render_look(source, bursts, output, *, background, margin_v, font_size, orientation, encoder="libx264", hook=None, hook_font_size=HOOK_FONT_SIZE):
+def render_look(source, bursts, output, *, background, margin_v, font_size, orientation, encoder="libx264", hook=None, hook_font_size=HOOK_FONT_SIZE, style=None):
     """Render source with subtitles, background and hook. Returns (ok, error)."""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
@@ -264,12 +306,13 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
     part_path = output.parent / f"_roman_{os.getpid()}.part"
     hook_path = output.parent / f"_roman_{os.getpid()}.png"
     background = resolve_background(background)
+    style = clean_style(style)
     error = "no output"
     try:
         if bursts:
-            ass_path.write_text(build_ass(bursts, font_size, margin_v, width, height), encoding="utf-8")
+            ass_path.write_text(build_ass(bursts, font_size, margin_v, width, height, style), encoding="utf-8")
         hook = clean_hook(hook)
-        hook_image = draw_hook(hook["text"], width, hook_font_size) if hook["text"] else None
+        hook_image = draw_hook(hook["text"], width, hook_font_size, fonts.find(style["hook_font"])) if hook["text"] else None
         hook_input = []
         if hook_image is not None:
             hook_image.save(hook_path)
@@ -302,7 +345,7 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
             detail = (result.stderr or "").strip().splitlines()
             error = " | ".join(detail[-3:]) if detail else "no output"
         return False, error
-    except OSError as exc:
+    except (OSError, fonts.FontError) as exc:
         return False, str(exc)
     finally:
         for path in (ass_path, part_path, hook_path):
@@ -371,3 +414,27 @@ def save_captions(cut_dir, clip_id, version, edits):
 
 def save_hook(cut_dir, clip_id, version, hook):
     return _update_cut(cut_dir, clip_id, version, lambda data: data.update(hook=clean_hook(hook)))
+
+
+def silence_question(data):
+    """The choice about silent parts, or None when this clip has too little silence to ask."""
+    silence = (data or {}).get("silence")
+    return silence if isinstance(silence, dict) and data.get("cut_mode") != "interesting" else None
+
+
+def silence_pending(data):
+    """True when the user chose something else than what the saved cut shows."""
+    silence = silence_question(data)
+    return bool(silence and silence.get("answer")) and (silence["answer"] == "cut") != bool(silence.get("cut"))
+
+
+def save_silence_answer(cut_dir, clip_id, version, answer):
+    if answer not in ("cut", "keep"):
+        raise ValueError("Unsupported value.")
+
+    def change(data):
+        if not silence_question(data):
+            raise ValueError("This clip has no silent parts to choose about.")
+        data["silence"] = {**data["silence"], "answer": answer}
+
+    return _update_cut(cut_dir, clip_id, version, change)

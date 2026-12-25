@@ -4,6 +4,8 @@
     target: '',
     margin: 680,
     background: 'blur',
+    style: { font: '', hook_font: '', fall_in: 'none', fall_out: 'none' },
+    fontFaces: {},
     applying: false,
     seeking: false,
     loadSeq: 0,
@@ -20,6 +22,8 @@
     saveTimer: 0,
     resetTimer: 0,
     resetArmed: false,
+    answerArmed: '',
+    recutting: false,
     dirty: { captions: false, hook: false },
     hook: { text: '', top: 320, seconds: 0 },
     hookImage: null,
@@ -43,6 +47,15 @@
       'apply': 'Apply / Render',
       'no_video': 'No video yet. Cut a clip on the Process page first.',
       'no_subs': 'This clip has no subtitles.',
+      'no_speech': 'Little or no speech found, saved without subtitles.',
+      'silence_ask': 'About {percent}% of this clip is silent. What do you want to do?',
+      'silence_was_cut': 'The silent parts (about {percent}%) were cut out.',
+      'silence_was_kept': 'You kept the whole clip. About {percent}% of it is silent.',
+      'silence_note': 'Silent means almost no sound. Loud laughter, music and game sound always stay.',
+      'silence_cut': 'Cut silent parts',
+      'silence_keep': 'Keep whole clip',
+      'silence_edits': 'This replaces your edited subtitles. Click the same button again to continue.',
+      'recutting': 'Cutting this clip again. It comes back here when it is done.',
       'captions_title': 'Subtitles',
       'captions_hint': '{count} shown. Click a line to fix it.',
       'captions_saving': 'Saving...',
@@ -74,12 +87,26 @@
       'saved': 'Saved',
       'edit_error': 'Your change was not saved: {error}',
       'locked_title': 'Finished video',
-      'locked_note': 'You can only watch this one. To adjust it, select its raw clip on the Process page and run Process Selected.',
+      'locked_note': 'You can only watch this one. To adjust it, choose it on the Process page and click Process this video.',
       'margin_title': 'Subtitle Position',
       'background_title': 'Background',
-      'group_cut': 'Adjustable (cut)',
-      'group_ready': 'Finished (ready)',
-      'group_final': 'Finished (final)',
+      'font_title': 'Subtitle font',
+      'hook_font_title': 'Hook font',
+      'font_standard': 'Standard (Arial Bold)',
+      'font_add': 'Add your own font...',
+      'font_added': 'Font added: {name}',
+      'font_unsupported': 'This font file cannot be used. Pick a .ttf or .otf file.',
+      'font_variable': 'This is a variable font, which Roman cannot use. Pick a file from the "static" folder of the same download, for example the one ending in -Bold.',
+      'font_error': 'The font could not be loaded. {error}',
+      'fall_in_title': 'Fall in',
+      'fall_out_title': 'Fall off',
+      'fall_none': 'Instant',
+      'fall_fast': 'Fast',
+      'fall_slow': 'Slow',
+      'fall_hint': 'How each subtitle appears and disappears. Press Play to see it.',
+      'group_cut': 'Ready to edit',
+      'group_ready': 'Automatic versions (watch only)',
+      'group_final': 'Finished (watch only)',
       'high': 'High',
       'middle': 'Middle',
       'low': 'Low',
@@ -101,6 +128,15 @@
       'apply': 'Terapkan / Render',
       'no_video': 'Belum ada video. Potong clip di halaman Proses dulu.',
       'no_subs': 'Clip ini tidak punya subtitle.',
+      'no_speech': 'Hampir tidak ada ucapan, disimpan tanpa subtitle.',
+      'silence_ask': 'Sekitar {percent}% dari clip ini sunyi. Mau diapakan?',
+      'silence_was_cut': 'Bagian sunyi (sekitar {percent}%) sudah dipotong.',
+      'silence_was_kept': 'Kamu menyimpan clip utuh. Sekitar {percent}% di antaranya sunyi.',
+      'silence_note': 'Sunyi berarti hampir tanpa suara. Tawa keras, musik, dan suara game selalu tetap ada.',
+      'silence_cut': 'Potong bagian sunyi',
+      'silence_keep': 'Simpan clip utuh',
+      'silence_edits': 'Ini mengganti subtitle yang sudah kamu edit. Klik tombol yang sama lagi untuk lanjut.',
+      'recutting': 'Clip ini sedang dipotong ulang. Nanti muncul lagi di sini setelah selesai.',
       'captions_title': 'Subtitle',
       'captions_hint': '{count} tampil. Klik baris untuk memperbaiki.',
       'captions_saving': 'Menyimpan...',
@@ -132,12 +168,26 @@
       'saved': 'Tersimpan',
       'edit_error': 'Perubahan tidak tersimpan: {error}',
       'locked_title': 'Video jadi',
-      'locked_note': 'Video ini hanya bisa ditonton. Untuk mengubahnya, pilih clip raw di halaman Proses lalu klik Proses Terpilih.',
+      'locked_note': 'Video ini hanya bisa ditonton. Untuk mengubahnya, pilih videonya di halaman Proses lalu klik Proses video ini.',
       'margin_title': 'Posisi Subtitle',
       'background_title': 'Latar Belakang',
-      'group_cut': 'Bisa diatur (cut)',
-      'group_ready': 'Video jadi (ready)',
-      'group_final': 'Video jadi (final)',
+      'font_title': 'Font subtitle',
+      'hook_font_title': 'Font hook',
+      'font_standard': 'Standar (Arial Bold)',
+      'font_add': 'Tambah font sendiri...',
+      'font_added': 'Font ditambahkan: {name}',
+      'font_unsupported': 'File font ini tidak bisa dipakai. Pilih file .ttf atau .otf.',
+      'font_variable': 'Ini font variabel, yang tidak bisa dipakai Roman. Pilih file dari folder "static" di unduhan yang sama, misalnya yang berakhiran -Bold.',
+      'font_error': 'Font tidak bisa dimuat. {error}',
+      'fall_in_title': 'Jatuh masuk',
+      'fall_out_title': 'Jatuh keluar',
+      'fall_none': 'Langsung',
+      'fall_fast': 'Cepat',
+      'fall_slow': 'Lambat',
+      'fall_hint': 'Cara setiap subtitle muncul dan hilang. Tekan Putar untuk melihatnya.',
+      'group_cut': 'Siap diedit',
+      'group_ready': 'Versi otomatis (hanya ditonton)',
+      'group_final': 'Selesai (hanya ditonton)',
       'high': 'Atas',
       'middle': 'Tengah',
       'low': 'Bawah',
@@ -207,6 +257,16 @@
     armReset(false);
     $('btn-reset-captions').title = t('captions_reset_hint');
     $('margin-title').textContent = t('margin_title');
+    $('font-title').textContent = t('font_title');
+    $('hook-font-title').textContent = t('hook_font_title');
+    $('fall-in-title').textContent = t('fall_in_title');
+    $('fall-out-title').textContent = t('fall_out_title');
+    $('fall-hint').textContent = t('fall_hint');
+    document.querySelectorAll('[data-fall]').forEach((el) => {
+      el.innerHTML = ['none', 'fast', 'slow'].map((key) => `<option value="${key}">${esc(t(`fall_${key}`))}</option>`).join('');
+      el.value = state.style[el.dataset.fall];
+    });
+    renderFonts();
     $('background-title').textContent = t('background_title');
     $('preview-background').innerHTML = ['blur', 'keep', 'none']
       .map((key) => `<option value="${key}">${esc(t(`background_${key}`))}</option>`).join('');
@@ -216,6 +276,64 @@
     }
     updatePlayButton();
     updateMuteButton();
+  }
+
+  function renderFonts() {
+    const fonts = state.data?.fonts || [];
+    document.querySelectorAll('[data-font]').forEach((el) => {
+      el.innerHTML = `<option value="">${esc(t('font_standard'))}</option>`
+        + fonts.map((font) => `<option value="${esc(font.id)}">${esc(font.name)}</option>`).join('')
+        + `<option value="add">${esc(t('font_add'))}</option>`;
+      el.value = state.style[el.dataset.font];
+    });
+  }
+
+  async function loadFont(id) {
+    if (!id || state.fontFaces[id]) return;
+    try {
+      const r = await apiCall('font_data', id);
+      if (!r?.ok) throw new Error(r?.error || '');
+      const face = new FontFace(`roman-${id.replace(/\W/g, '-')}`, Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0)));
+      await face.load();
+      document.fonts.add(face);
+      state.fontFaces[id] = face.family;
+      draw();
+    } catch (e) {
+      toast(t('font_error', { error: e.message || e }), 'error');
+    }
+  }
+
+  function setFont(key, id) {
+    state.style[key] = id;
+    renderFonts();
+    if (key === 'hook_font') {
+      if (state.hook.text) redrawHook();
+    } else {
+      loadFont(id);
+      draw();
+    }
+  }
+
+  async function pickFont(el) {
+    const key = el.dataset.font;
+    if (el.value !== 'add') {
+      setFont(key, el.value);
+      return;
+    }
+    el.value = state.style[key];
+    try {
+      const r = await apiCall('add_font');
+      if (r?.cancelled) return;
+      if (!r?.ok) {
+        toast(r?.reason ? t(`font_${r.reason}`) : t('font_error', { error: r?.error || '' }), 'error');
+        return;
+      }
+      if (state.data) state.data.fonts = r.fonts;
+      setFont(key, r.id);
+      toast(t('font_added', { name: r.fonts.find((font) => font.id === r.id)?.name || '' }), 'success');
+    } catch (e) {
+      toast(t('font_error', { error: e.message || e }), 'error');
+    }
   }
 
   function updatePlayButton() {
@@ -256,7 +374,7 @@
 
   function captionsNote(text) {
     const count = state.captions.filter((c) => !c.hidden).length;
-    $('captions-note').textContent = text || (state.captions.length ? t('captions_hint', { count }) : t('no_subs'));
+    $('captions-note').textContent = text || (state.captions.length ? t('captions_hint', { count }) : t(state.data?.no_speech ? 'no_speech' : 'no_subs'));
   }
 
   function updateCaptionRow(index) {
@@ -284,7 +402,7 @@
     $('preview-target').innerHTML = ['cut', 'ready', 'final'].map((folder) => {
       const items = clips.filter((c) => c.folder === folder);
       if (!items.length) return '';
-      return `<optgroup label="${esc(t(`group_${folder}`))}">${items.map((c) => `<option value="${esc(c.id)}" ${c.id === target ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>`;
+      return `<optgroup label="${esc(t(`group_${folder}`))}">${items.map((c) => `<option value="${esc(c.id)}" ${c.id === target ? 'selected' : ''}>${esc(c.label || c.name)}</option>`).join('')}</optgroup>`;
     }).join('');
   }
 
@@ -403,7 +521,7 @@
     const seq = ++state.hookDraw;
     let next = null;
     try {
-      const r = await apiCall('draw_hook', state.hook.text);
+      const r = await apiCall('draw_hook', state.hook.text, state.style.hook_font);
       if (!r?.ok) throw new Error(r?.error || '');
       if (r.image) {
         const img = new Image();
@@ -524,6 +642,56 @@
     $('hook-seconds').addEventListener('change', setTime);
   }
 
+  function renderQuestion() {
+    const silence = state.data?.editable ? state.data.silence : null;
+    $('preview-question').hidden = !silence;
+    if (!silence) return;
+    const answer = silence.answer;
+    $('preview-question').classList.toggle('answered', !!answer);
+    $('question-text').textContent = t(!answer ? 'silence_ask' : answer === 'cut' ? 'silence_was_cut' : 'silence_was_kept', { percent: Math.round(silence.share * 100) });
+    $('question-note').textContent = t(state.recutting ? 'recutting' : state.answerArmed ? 'silence_edits' : 'silence_note');
+    for (const value of ['cut', 'keep']) {
+      const button = $(`btn-silence-${value}`);
+      button.textContent = t(`silence_${value}`);
+      button.hidden = answer === value;
+      button.disabled = state.applying || state.recutting;
+    }
+  }
+
+  async function answerSilence(answer) {
+    const d = state.data;
+    if (!d?.silence || state.applying || state.recutting) return;
+    const cutsAgain = (answer === 'cut') !== !!d.silence.cut;
+    await saveEdits();
+    if (cutsAgain && state.edited && state.answerArmed !== answer) {
+      state.answerArmed = answer;
+      renderQuestion();
+      return;
+    }
+    state.answerArmed = '';
+    const seq = ++state.dataSeq;
+    if (cutsAgain) {
+      state.recutting = true;
+      state.loadSeq++;
+      unloadVideo();
+      showPlaceholder(t('recutting'));
+    }
+    setControls();
+    try {
+      const r = await apiCall('answer_silence', d.target, d.version, answer);
+      if (!r?.ok) throw new Error(r?.error || '');
+      if (!r.started) {
+        state.recutting = false;
+        if (seq === state.dataSeq) state.data.silence = r.silence;
+      }
+    } catch (e) {
+      state.recutting = false;
+      toast(t('edit_error', { error: e.message || e }), 'error');
+      if (state.visible) loadVideo(d.video_url);
+    }
+    setControls();
+  }
+
   function armReset(armed) {
     clearTimeout(state.resetTimer);
     state.resetArmed = armed;
@@ -598,14 +766,35 @@
     $('btn-reset-captions').addEventListener('click', resetCaptions);
   }
 
+  function subtitleFall(burst) {
+    const v = video();
+    const still = { alpha: 1, shift: 0 };
+    if (v.paused) return still;
+    const { seconds, share } = state.data.fall;
+    const limit = (burst.end - burst.start) * share;
+    const fallIn = Math.min(seconds[state.style.fall_in], limit);
+    const fallOut = Math.min(seconds[state.style.fall_out], limit);
+    const entered = v.currentTime - burst.start;
+    const left = burst.end - v.currentTime;
+    if (entered < fallIn) return { alpha: Math.max(0, entered / fallIn), shift: entered / fallIn - 1 };
+    if (left < fallOut) return { alpha: Math.max(0, left / fallOut), shift: 1 - left / fallOut };
+    return still;
+  }
+
   function drawSubtitle(ctx, scale, width, height) {
     const d = state.data;
     const burst = state.captions[captionAt(video().currentTime)];
     if (!burst) return;
-    const size = d.font_size * scale;
-    const em = size / ARIAL_LINE;
+    const em = d.font_size * scale / ARIAL_LINE;
+    const family = state.fontFaces[state.style.font];
+    const font = family && d.fonts.find((item) => item.id === state.style.font);
+    const size = em * (font ? font.line : ARIAL_LINE);
+    const descent = em * (font ? font.descent : ARIAL_DESCENT);
+    const fall = subtitleFall(burst);
+    const shift = fall.shift * Math.round(d.fall.distance * d.height / FRAME_HEIGHT) * scale;
     const margin = d.height === FRAME_HEIGHT ? state.margin : Math.max(40, Math.round(state.margin * d.height / FRAME_HEIGHT));
-    ctx.font = `bold ${em}px Arial, sans-serif`;
+    ctx.font = font ? `${em}px "${family}", Arial, sans-serif` : `bold ${em}px Arial, sans-serif`;
+    ctx.globalAlpha = fall.alpha;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.lineJoin = 'round';
@@ -624,10 +813,11 @@
       }
     }
     lines.forEach((line, i) => {
-      const y = height - margin * scale - ARIAL_DESCENT * em - (lines.length - 1 - i) * size;
+      const y = height - margin * scale + shift - descent - (lines.length - 1 - i) * size;
       ctx.strokeText(line, width / 2, y);
       ctx.fillText(line, width / 2, y);
     });
+    ctx.globalAlpha = 1;
   }
 
   function draw() {
@@ -746,13 +936,15 @@
 
   function setControls() {
     const editable = !!state.data?.editable;
-    const locked = !editable || state.applying;
+    const locked = !editable || state.applying || state.recutting;
+    renderQuestion();
     $('preview-margin').disabled = locked;
     $('preview-background').disabled = locked;
+    document.querySelectorAll('[data-font], [data-fall]').forEach((el) => { el.disabled = locked; });
     for (const id of ['hook-text', 'hook-top', 'hook-time', 'hook-seconds']) $(id).disabled = locked;
     $('btn-apply').disabled = locked;
-    $('preview-target').disabled = state.applying;
-    $('btn-refresh').disabled = state.applying;
+    $('preview-target').disabled = state.applying || state.recutting;
+    $('btn-refresh').disabled = state.applying || state.recutting;
     $('btn-reset-captions').disabled = locked || !state.edited;
     $('captions-list').querySelectorAll('input, button').forEach((el) => { el.disabled = locked; });
     document.querySelectorAll('[data-margin]').forEach((btn) => { btn.disabled = locked; });
@@ -779,6 +971,7 @@
       state.data = d;
       state.captions = d.captions || [];
       state.edited = !!d.edited;
+      state.answerArmed = '';
       if (!d.clips.length) {
         state.data = null;
         renderCaptions();
@@ -799,8 +992,12 @@
       if (!keepLook || !state.lookReady) {
         state.lookReady = true;
         state.background = d.background;
+        state.style = d.style;
+        document.querySelectorAll('[data-fall]').forEach((el) => { el.value = state.style[el.dataset.fall]; });
         setMargin(d.margin_v);
       }
+      renderFonts();
+      loadFont(state.style.font);
       $('preview-background').value = state.background;
       renderCaptions();
       renderHook();
@@ -828,7 +1025,7 @@
     setStatus(t('running'), 'running');
     try {
       if (!(await saveEdits())) throw new Error(t('captions_failed'));
-      const r = await apiCall('apply_preview', state.target, state.margin, state.background);
+      const r = await apiCall('apply_preview', state.target, state.margin, state.background, state.style);
       if (r?.ok === false) throw new Error(r.error || '');
       toast(t('rendered', { file: r.output }), 'success');
       setStatus(t('done'), 'ready');
@@ -864,6 +1061,8 @@
     $('btn-mute').addEventListener('click', () => { v.muted = !v.muted; });
     $('btn-refresh').addEventListener('click', () => loadData());
     $('btn-apply').addEventListener('click', applyLook);
+    $('btn-silence-cut').addEventListener('click', () => answerSilence('cut'));
+    $('btn-silence-keep').addEventListener('click', () => answerSilence('keep'));
     $('preview-target').addEventListener('change', (e) => { state.resumeAt = null; loadData(e.target.value, true); });
     $('preview-seek').addEventListener('input', (e) => {
       state.seeking = true;
@@ -872,6 +1071,8 @@
     $('preview-seek').addEventListener('change', () => { state.seeking = false; });
     $('preview-margin').addEventListener('input', (e) => setMargin(Number(e.target.value)));
     $('preview-background').addEventListener('change', (e) => { state.background = e.target.value; draw(); });
+    document.querySelectorAll('[data-font]').forEach((el) => el.addEventListener('change', () => pickFont(el)));
+    document.querySelectorAll('[data-fall]').forEach((el) => el.addEventListener('change', () => { state.style[el.dataset.fall] = el.value; draw(); }));
     document.querySelectorAll('[data-margin]').forEach((btn) => btn.addEventListener('click', () => setMargin(marginPreset(btn.dataset.margin))));
     document.addEventListener('keydown', (e) => {
       if (!state.visible || e.code !== 'Space' || ['BUTTON', 'SELECT', 'INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
@@ -896,6 +1097,14 @@
         $('hook-note').textContent = '';
         warnOverlap();
       }
+    }
+    if (state.recutting) {
+      const d = await apiCall('get_preview_data', state.target);
+      if (d?.job?.busy) return;
+      state.recutting = false;
+      state.resumeAt = null;
+      await loadData(state.target, true);
+      return;
     }
     if (state.data && !video().getAttribute('src')) loadVideo(state.data.video_url);
     if (state.applying) return;

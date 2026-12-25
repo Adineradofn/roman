@@ -64,8 +64,7 @@
         <nav id="nav" aria-label="Pipeline navigation" class="p-gutter-md flex flex-col gap-gutter-xs"></nav>
       </div>
       <div class="p-gutter-md border-t border-light-outline dark:border-dark-outline">
-        <p class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">data/state.json</p>
-        <p id="sidebar-note" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mt-gutter-xs"></p>
+        <p id="sidebar-note" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted"></p>
       </div>
     </aside>
 
@@ -77,6 +76,7 @@
             <span id="job-badge-icon" class="material-symbols-outlined text-[14px] leading-none" aria-hidden="true">check_circle</span>
             <span id="job-badge-text">Idle</span>
           </span>
+          <button id="job-stop" type="button" class="btn-ghost" hidden></button>
         </div>
         <div class="flex items-center gap-gutter-md">
           <span id="clock" class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hidden sm:inline"></span>
@@ -103,6 +103,15 @@
             <button id="btn-refresh" type="button" class="btn-ghost shrink-0"></button>
             <button id="btn-apply" type="button" class="btn-primary shrink-0" disabled></button>
           </div>
+          <section id="preview-question" class="panel preview-question" aria-labelledby="question-text" hidden>
+            <span class="material-symbols-outlined" aria-hidden="true">volume_off</span>
+            <div class="min-w-0 flex-1">
+              <p id="question-text" class="font-semibold"></p>
+              <p id="question-note" class="small-note" role="status"></p>
+            </div>
+            <button id="btn-silence-cut" type="button" class="btn-ghost shrink-0"></button>
+            <button id="btn-silence-keep" type="button" class="btn-ghost shrink-0"></button>
+          </section>
           <div id="preview-grid" class="preview-grid empty">
             <section class="panel preview-player" aria-label="Video">
               <div class="preview-stage">
@@ -145,6 +154,10 @@
                       <textarea id="hook-text" class="textarea hook-text" rows="2" maxlength="150" spellcheck="false"></textarea>
                     </div>
                     <div>
+                      <label id="hook-font-title" for="hook-font" class="field-label"></label>
+                      <select id="hook-font" class="select" data-font="hook_font"></select>
+                    </div>
+                    <div>
                       <div class="field-row">
                         <label id="hook-top-title" for="hook-top" class="field-label mb-0"></label>
                         <span id="hook-warning" class="small-note hook-warning" role="status"></span>
@@ -169,6 +182,23 @@
                     <p id="look-note" class="mt-1 small-note"></p>
                   </div>
                   <div class="panel-body preview-fields">
+                    <div>
+                      <label id="font-title" for="preview-font" class="field-label"></label>
+                      <select id="preview-font" class="select" data-font="font"></select>
+                    </div>
+                    <div>
+                      <div class="fall-row">
+                        <div>
+                          <label id="fall-in-title" for="fall-in" class="field-label"></label>
+                          <select id="fall-in" class="select" data-fall="fall_in"></select>
+                        </div>
+                        <div>
+                          <label id="fall-out-title" for="fall-out" class="field-label"></label>
+                          <select id="fall-out" class="select" data-fall="fall_out"></select>
+                        </div>
+                      </div>
+                      <p id="fall-hint" class="mt-1 small-note"></p>
+                    </div>
                     <div>
                       <div class="field-row">
                         <label id="margin-title" for="preview-margin" class="field-label mb-0"></label>

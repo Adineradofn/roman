@@ -1,7 +1,8 @@
 """Find the best moments in a long Twitch or YouTube video without downloading it.
 
-YouTube often shares which parts are replayed most, so no download is needed.
-Otherwise only the sound is fetched into data/scan/, measured, and deleted.
+YouTube often shares which parts are replayed most. The sound is fetched into
+data/scan/, measured, and deleted: to find the parts when there is no replay
+graph, or only to end them at a quiet point when that takes little data.
 """
 
 import re
@@ -19,8 +20,14 @@ except ImportError:
 
 SCAN_DIR = fetch.BASE_DIR / "data" / "scan"
 MAX_MOMENTS = 8
-MOMENT_SECONDS = 35
-LEAD_SECONDS = 22
+SHORTEST = 20
+LONGEST = 90
+LEAD_SECONDS = 15
+TAIL_SECONDS = 5
+PAUSE_SECONDS = 8
+LIVELY = 0.35
+LIVELY_REPLAYS = 0.6
+QUIET_SOUND_MB = 25
 MIN_GAP = 60
 SNAP_SECONDS = 3
 BASELINE_SECONDS = 600
@@ -64,9 +71,36 @@ def lookup(url):
 
 
 def _moment(start, end, duration, score):
-    start = max(0.0, min(start, duration - MOMENT_SECONDS))
-    end = min(duration, max(end, start + MOMENT_SECONDS / 2))
-    return {"start": int(start), "end": min(int(np.ceil(end)), int(duration)), "score": round(float(score), 2)}
+    start, end = max(0.0, start), min(duration, end)
+    if end - start < SHORTEST:
+        start = max(0.0, min(start, duration - SHORTEST))
+        end = min(duration, start + SHORTEST)
+    start = int(start)
+    return {"start": start, "end": min(int(np.ceil(end)), int(duration), start + LONGEST), "score": round(float(score), 2)}
+
+
+def _lively_part(score, peak, hop, limit):
+    """Grow from the peak while the score stays high, over short pauses, up to the longest moment."""
+    most = int((LONGEST - LEAD_SECONDS - TAIL_SECONDS) / hop)
+    pause = max(1, int(PAUSE_SECONDS / hop))
+    lively = score >= max(limit, 1e-6)
+    first = last = peak
+    grew = True
+    while grew and last - first < most:
+        grew = False
+        after = np.flatnonzero(lively[last + 1:last + 1 + pause])
+        if len(after):
+            last += int(after[0]) + 1
+            grew = True
+        before = np.flatnonzero(lively[max(0, first - pause):first])
+        if len(before) and last - first < most:
+            first = max(0, first - pause) + int(before[-1])
+            grew = True
+    return first * hop, (last + 1) * hop
+
+
+def _at_quiet_points(start, end, db, hop):
+    return _quiet_point(db, start, hop), _quiet_point(db, end, hop)
 
 
 def _loudness(levels, hop):
@@ -85,8 +119,12 @@ def _quiet_point(db, time, hop):
     return (first + int(np.argmin(part)) + 0.5) * hop if len(part) else time
 
 
-def from_sound(levels, hop, duration, count=MAX_MOMENTS):
-    """Pick the parts that suddenly get louder than usual, except intro and outro music."""
+def from_sound(levels, hop, duration, count=MAX_MOMENTS, parts=None):
+    """Pick the parts that suddenly get louder than usual, except intro and outro music.
+
+    parts lists (start, end, value) ranges to search, one moment each. A moment
+    may continue outside its range, so it is not cut off there.
+    """
     levels = np.asarray(levels, dtype=np.float32)
     if not len(levels):
         return []
@@ -96,28 +134,47 @@ def from_sound(levels, hop, duration, count=MAX_MOMENTS):
         score[:edge] = 0
         score[-edge:] = 0
     best = float(score.max())
+    usual = float(np.median(score))
     left = score.copy()
     found = []
-    while best > 0 and len(found) < count:
-        peak = int(np.argmax(left))
-        if left[peak] < max(1.0, best * 0.2):
-            break
+    for from_time, to_time, value in parts or [(0, duration, None)] * count:
+        first_step = int(from_time / hop)
+        inside = left[first_step:max(first_step + 1, int(np.ceil(to_time / hop)))]
+        peak = first_step + int(np.argmax(inside)) if len(inside) else 0
+        if left[peak] < (1.0 if parts else max(1.0, best * 0.2)):
+            continue
+        first, last = _lively_part(left, peak, hop, usual + (left[peak] - usual) * LIVELY)
+        start, end = _at_quiet_points(first - LEAD_SECONDS, last + TAIL_SECONDS, db, hop)
+        moment = _moment(start, end, duration, left[peak] / best if value is None else value)
+        found.append(moment)
         time = (peak + 0.5) * hop
-        start = _quiet_point(db, time - LEAD_SECONDS, hop)
-        end = _quiet_point(db, time - LEAD_SECONDS + MOMENT_SECONDS, hop)
-        found.append(_moment(start, end, duration, left[peak] / best))
-        gap = int(MIN_GAP / hop)
-        left[max(0, peak - gap):peak + gap + 1] = 0
+        gap = LEAD_SECONDS + TAIL_SECONDS
+        left[max(0, int(min(time - MIN_GAP, moment["start"] - gap) / hop)):int(max(time + MIN_GAP, moment["end"] + gap) / hop) + 1] = 0
     return found
 
 
 def from_replays(replays, duration, count=MAX_MOMENTS):
-    """Pick the most replayed parts as (start, end, score). The opening always ranks high, so it is skipped."""
+    """Pick the most replayed parts as (start, end, score), longer while the graph stays high.
+
+    The opening always ranks high, so it is skipped.
+    """
     left = {index: item for index, item in enumerate(replays) if index > 0 and item[2] > 0.2}
+    usual = float(np.median([item[2] for item in left.values()])) if left else 0.0
+    most = LONGEST - LEAD_SECONDS - TAIL_SECONDS
     picked = []
     while left and len(picked) < count:
-        start, end, value = left[max(left, key=lambda index: left[index][2])]
-        picked.append((start, min(end, duration), value))
+        first = last = max(left, key=lambda index: left[index][2])
+        value = left[first][2]
+        limit = usual + (value - usual) * LIVELY_REPLAYS
+        while True:
+            sides = [index for index in (first - 1, last + 1) if index in left and left[index][2] >= limit]
+            sides = [index for index in sides if left[max(last, index)][1] - left[min(first, index)][0] <= most]
+            if not sides or value <= usual:
+                break
+            side = max(sides, key=lambda index: left[index][2])
+            first, last = min(first, side), max(last, side)
+        start, end = left[first][0], min(left[last][1], duration)
+        picked.append((start, end, value))
         left = {index: item for index, item in left.items() if item[1] <= start - MIN_GAP / 2 or item[0] >= end + MIN_GAP / 2}
     return picked
 
@@ -168,17 +225,17 @@ def find_moments(url, info, progress=lambda percent: None):
     duration = info["duration"]
     parts = from_replays(info["replays"], duration)
     if parts and not needs_sound(info):
-        return [
-            _moment((start + end - MOMENT_SECONDS) / 2, (start + end + MOMENT_SECONDS) / 2, duration, value)
-            for start, end, value in parts
-        ]
+        found = [(start - LEAD_SECONDS, end + TAIL_SECONDS, value) for start, end, value in parts]
+        if info.get("sound_mb", QUIET_SOUND_MB + 1) <= QUIET_SOUND_MB:
+            try:
+                levels, hop = sound_levels(url, info, progress)
+                db, _ = _loudness(np.asarray(levels, dtype=np.float32), hop)
+                found = [(*_at_quiet_points(start, end, db, hop), value) for start, end, value in found]
+            except MomentError as exc:
+                fetch.log(f"WARNING: moments may not end at a quiet point ({exc})")
+        return [_moment(start, end, duration, value) for start, end, value in found]
     levels, hop = sound_levels(url, info, progress)
-    found = []
-    for start, end, value in parts:
-        inside = from_sound(levels[int(start / hop):int(end / hop)], hop, end - start, count=1)
-        if inside:
-            found.append(_moment(start + inside[0]["start"], start + inside[0]["end"], duration, value))
-    return found or from_sound(levels, hop, duration)
+    return (from_sound(levels, hop, duration, parts=parts) if parts else []) or from_sound(levels, hop, duration)
 
 
 def find(url):

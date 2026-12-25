@@ -6,6 +6,7 @@ import io
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -25,9 +26,9 @@ if os.name == "nt":
         pass
 
 try:
-    from fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, find_state_key, load_state, save_state
+    from fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, find_state_key, load_state, save_state, stop_process
 except Exception:
-    from scripts.fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, find_state_key, load_state, save_state
+    from scripts.fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, find_state_key, load_state, save_state, stop_process
 
 try:
     import render_look as look
@@ -46,8 +47,9 @@ except Exception:
 
 try:
     import add_video
+    import fonts
 except ImportError:
-    from scripts import add_video
+    from scripts import add_video, fonts
 
 SCRIPTS_DIR = BASE_DIR / "scripts"
 CONFIG_FILE = BASE_DIR / "config" / "config.json"
@@ -121,23 +123,98 @@ def _clip_title(clip_id):
         return ""
 
 
+def _clock(seconds):
+    minutes, rest = divmod(int(seconds), 60)
+    return f"{minutes // 60}:{minutes % 60:02d}:{rest:02d}" if minutes >= 60 else f"{minutes}:{rest:02d}"
+
+
+def _clip_label(clip_id):
+    """A name people can read: the title, with the time for a moment from a long video."""
+    title = _clip_title(clip_id)
+    moment = re.fullmatch(r"v(?:od_)?.+_(\d+)-(\d+)", clip_id)
+    if title and moment:
+        return f"{title} ({_clock(moment.group(1))} – {_clock(moment.group(2))})"
+    if title or moment or not re.match(r"[A-Z][a-z]+[A-Z]", clip_id):
+        return title or clip_id
+    return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", clip_id.split("-")[0])
+
+
+def _problem(entry):
+    """Why a clip did not work, as a short key that the page turns into a sentence."""
+    if not isinstance(entry, dict) or entry.get("status") != "failed":
+        return ""
+    error = str(entry.get("error") or "").lower()
+    if error.startswith("quality_gate"):
+        return "no_speech"
+    if "no longer available" in error or "404" in error:
+        return "gone"
+    if any(text in error for text in ("403", "timed out", "unable to download", "urlopen", "connection", "getaddrinfo")):
+        return "internet"
+    return "other"
+
+
+def _recent_activity(limit=12):
+    """The latest things that happened to the user's videos, newest first."""
+    events = []
+
+    def add(kind, clip_id, at, **details):
+        if at:
+            events.append({"kind": kind, "title": _clip_label(clip_id), "at": at, **details})
+
+    for clip_id, entry in _processed_entries().items():
+        if not isinstance(entry, dict):
+            continue
+        add("saved", clip_id, entry.get("downloaded_at"))
+        add("cut", clip_id, entry.get("cut_at"))
+        if entry.get("preview_applied_at"):
+            add("finished", clip_id, entry["preview_applied_at"])
+        if entry.get("processed_at") != entry.get("preview_applied_at"):
+            add("ready", clip_id, entry.get("processed_at"))
+        if _problem(entry):
+            add("failed", clip_id, entry.get("failed_at"), problem=_problem(entry))
+    for clip in _post_clips():
+        for post in clip["posts"]:
+            add("posted", clip["clip_id"], post.get("at"), platform=post.get("platform") or "Other")
+    return sorted(events, key=lambda event: str(event["at"]), reverse=True)[:limit]
+
+
 def _raw_rows():
     """One row per video in videos/raw/, with its title and how far it is."""
     raw = _list_mp4(RAW_DIR)
     ready_names = {p.name for p in _list_mp4(READY_DIR)}
     cut_names = {p.name for p in _list_cuts()}
     processed = _processed_entries()
-    done = {p.name for p in raw if _final_from_preview(processed.get(find_state_key(processed, p.stem) or ""))}
     rows = []
     for p in raw:
+        entry = processed.get(find_state_key(processed, p.stem) or "")
+        status = "DONE" if _final_from_preview(entry) else "READY" if p.name in ready_names else "CUT" if p.name in cut_names else "FAILED" if _problem(entry) else "PENDING"
         rows.append({
             "name": p.name,
+            "label": _clip_label(p.stem),
             "title": _clip_title(p.stem),
             "size": _file_size(p),
             "mtime": _fmt_mtime(p),
-            "status": "DONE" if p.name in done else "READY" if p.name in ready_names else "CUT" if p.name in cut_names else "PENDING",
+            "status": status,
+            "problem": _problem(entry) if status == "FAILED" else "",
         })
     return rows
+
+
+def _clear_unfinished(started):
+    """Delete the temporary files of a job that was stopped, but nothing older than the job."""
+    leftovers = [add_video.moments.SCAN_DIR, *(BASE_DIR / "data").glob("part_*")]
+    leftovers += [path for pattern in ("_*.part", "_*.details", "*.part", "*.ytdl", "*.part-Frag*") for path in RAW_DIR.glob(pattern)]
+    leftovers += [path for pattern in ("_*.part", "_cut_*") for path in CUT_DIR.glob(pattern)]
+    for path in dict.fromkeys(leftovers):
+        try:
+            if path.stat().st_mtime < started - 1:
+                continue
+            if path.is_dir():
+                shutil.rmtree(path, ignore_errors=True)
+            else:
+                path.unlink(missing_ok=True)
+        except OSError:
+            continue
 
 
 def _found_moments():
@@ -322,11 +399,12 @@ def _copy_to_clipboard(text):
         user32.CloseClipboard()
 
 
+STYLE_KEYS = {"font": "subtitle_font", "hook_font": "hook_font", "fall_in": "subtitle_fall_in", "fall_out": "subtitle_fall_out"}
 PREVIEW_FOLDERS = {"cut": CUT_DIR, "ready": READY_DIR, "final": FINAL_DIR}
 
 
 def _preview_clips():
-    clips = [{"id": f"cut/{p.name}", "name": p.name, "folder": "cut", "editable": True} for p in _list_cuts()]
+    clips = [{"id": f"cut/{p.name}", "name": p.name, "label": _clip_label(p.stem), "folder": "cut", "editable": True} for p in _list_cuts()]
     for folder in ("ready", "final"):
         clips += [{"id": f"{folder}/{p.name}", "name": p.name, "folder": folder, "editable": False} for p in _list_mp4(PREVIEW_FOLDERS[folder])]
     return clips
@@ -349,7 +427,10 @@ class Api:
         self.job_lines = []
         self.job_results = []
         self.job_progress = None
+        self.job_step = None
+        self.job_phase = 1
         self.job_exit_code = None
+        self.stopping = False
         self._lock = threading.Lock()
 
     def _snapshot_job(self):
@@ -361,6 +442,9 @@ class Api:
                 "lines_tail": self.job_lines[-200:],
                 "results": list(self.job_results),
                 "progress": self.job_progress,
+                "step": self.job_step,
+                "phase": self.job_phase,
+                "can_stop": self.proc is not None and not self.stopping,
             }
 
     def _push_line(self, line):
@@ -373,10 +457,21 @@ class Api:
             with self._lock:
                 self.job_progress = int(line[len(add_video.PROGRESS_PREFIX):])
             return
+        if line.startswith(add_video.STEP_PREFIX):
+            with self._lock:
+                self.job_step = [int(number) for number in line[len(add_video.STEP_PREFIX):].split()]
+                self.job_progress = None
+            return
         with self._lock:
             self.job_lines.append(line)
             if len(self.job_lines) > 2000:
                 self.job_lines = self.job_lines[-2000:]
+            try:
+                PIPELINE_LOG.parent.mkdir(parents=True, exist_ok=True)
+                with PIPELINE_LOG.open("a", encoding="utf-8") as log_file:
+                    log_file.write(f"{line}\n")
+            except OSError:
+                pass
         self.log_q.put(("line", line))
 
     def poll_job(self):
@@ -430,6 +525,7 @@ class Api:
         rules = {
             "cut_mode": ("none", "silence", "interesting"),
             "interesting_method": ("analysis", "audio"),
+            "subtitles_in": ("english", "spoken"),
         }
         if key not in rules:
             return {"ok": False, "error": "Unsupported cut option."}
@@ -442,14 +538,9 @@ class Api:
     def get_dashboard(self):
         c = _counts()
         posts = [post for clip in _post_clips() for post in clip["posts"]]
-        recent = []
-        log_lines = _read_last_lines(PIPELINE_LOG, 120).splitlines()
-        interesting = [ln for ln in log_lines if any(x in ln for x in ("[INFO]", "[ERROR]", "[WARN]", "Uploaded", "Render", "Fetch", "Hook", "Saved", "clip"))]
-        for ln in (interesting[-10:] if interesting else log_lines[-8:]):
-            recent.append(ln)
         return {
             "counts": c,
-            "recent": recent,
+            "recent": _recent_activity(),
             "ffmpeg_ready": bool(shutil.which("ffmpeg") and shutil.which("ffprobe")) or runtime.add_ffmpeg_to_path(),
             "last_posted_at": max((post.get("at") or "" for post in posts), default="") or None,
             "job": self._snapshot_job(),
@@ -470,6 +561,7 @@ class Api:
             "raw_files": raw[:100],
             "raw_count": len(raw),
             "found": _found_moments(),
+            "cut_mode": _load_config_value("cut_mode", "none", ("none", "silence", "interesting")),
             "job": self._snapshot_job(),
         }
 
@@ -492,6 +584,7 @@ class Api:
             "counts": c,
             "cut_mode": _load_config_value("cut_mode", "none", ("none", "silence", "interesting")),
             "interesting_method": _load_config_value("interesting_method", "analysis", ("analysis", "audio")),
+            "subtitles_in": _load_config_value("subtitles_in", "english", ("english", "spoken")),
             "job": self._snapshot_job(),
         }
 
@@ -514,6 +607,8 @@ class Api:
             "captions": look.all_captions(data) if data else [],
             "edited": bool(data) and "captions" in data,
             "version": data.get("created_at") if data else None,
+            "silence": look.silence_question(data),
+            "no_speech": bool(data) and bool(data.get("no_speech")),
             "hook": look.clean_hook(
                 data.get("hook") if data else None,
                 _load_int_config_value("hook_safe_zone_top", look.HOOK_TOP, look.HOOK_TOP_MIN, look.HOOK_TOP_MAX),
@@ -527,6 +622,9 @@ class Api:
             "margin_max": look.MARGIN_MAX,
             "font_size": _load_int_config_value("subtitle_font_size", look.DEFAULT_FONT_SIZE, 8, 200),
             "background": look.resolve_background(_load_config_value("background", ""), _load_config_value("layout", "")),
+            "style": look.clean_style({key: _load_config_value(name, "") for key, name in STYLE_KEYS.items()}),
+            "fonts": fonts.list_fonts(),
+            "fall": {"seconds": look.FALL_SECONDS, "share": look.FALL_SHARE, "distance": look.FALL_DISTANCE},
             "width": width,
             "height": height,
             "job": self._snapshot_job(),
@@ -552,11 +650,53 @@ class Api:
             return {"ok": False, "error": str(exc)}
         return {"ok": True, "hook": data["hook"]}
 
-    def draw_hook(self, text):
+    def answer_silence(self, target_name, version, answer):
+        """Remember whether to cut the silent parts of a clip, and cut it again if that changes it."""
+        folder, _, name = str(target_name or "").partition("/")
+        if folder != "cut" or Path(name).name != name:
+            return {"ok": False, "error": "This video cannot be edited."}
+        if self._snapshot_job()["busy"]:
+            return {"ok": False, "error": "Masih ada proses yang berjalan."}
+        source = RAW_DIR / name
+        try:
+            if not source.is_file():
+                raise ValueError("The original video is no longer in videos/raw.")
+            data = look.save_silence_answer(CUT_DIR, Path(name).stem, version, answer)
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+        if not look.silence_pending(data):
+            return {"ok": True, "silence": data["silence"], "started": False}
+        job = self._start_job([str(SCRIPTS_DIR / "process.py"), "--cut-only", "--file", str(source)], f"Process {name}")
+        return {**job, "started": job["ok"]}
+
+    def add_font(self):
+        """Let the user pick a font file and copy it into data/fonts/."""
+        import webview
+
+        indonesian = _load_config_value("ui_language", "en", ("en", "id")) == "id"
+        pattern = ";".join(f"*{ext}" for ext in fonts.FONT_EXTENSIONS)
+        picked = webview.windows[0].create_file_dialog(webview.OPEN_DIALOG, file_types=(f"{'File font' if indonesian else 'Font files'} ({pattern})",))
+        if not picked:
+            return {"ok": True, "cancelled": True}
+        try:
+            return {"ok": True, "id": fonts.add(picked[0]), "fonts": fonts.list_fonts()}
+        except fonts.FontError as exc:
+            return {"ok": False, "reason": str(exc)}
+        except OSError as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def font_data(self, font_id):
+        """Return an added font, so Preview can draw with it."""
+        path = fonts.find(font_id)
+        if not path:
+            return {"ok": False, "error": f"Font not found: {font_id}"}
+        return {"ok": True, "data": base64.b64encode(path.read_bytes()).decode("ascii")}
+
+    def draw_hook(self, text, font_id=""):
         """Return the hook exactly as the renderer draws it."""
         try:
             width, _ = look.target_dimensions(_load_config_value("video_orientation", "vertical", ("vertical", "horizontal")))
-            image = look.draw_hook(look.clean_hook({"text": text})["text"], width, _load_int_config_value("hook_font_size", look.HOOK_FONT_SIZE, 8, 200))
+            image = look.draw_hook(look.clean_hook({"text": text})["text"], width, _load_int_config_value("hook_font_size", look.HOOK_FONT_SIZE, 8, 200), fonts.find(font_id))
             if image is None:
                 return {"ok": True, "image": None}
             buffer = io.BytesIO()
@@ -569,7 +709,7 @@ class Api:
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
-    def apply_preview(self, target_name, margin_v=look.CAPTION_MARGIN_V, background="blur"):
+    def apply_preview(self, target_name, margin_v=look.CAPTION_MARGIN_V, background="blur", style=None):
         folder, _, name = str(target_name or "").partition("/")
         clip_id = Path(name).stem
         data = look.read_cut(CUT_DIR, clip_id) if folder == "cut" and Path(name).name == name else None
@@ -583,11 +723,15 @@ class Api:
             self.job_lines = []
             self.job_results = []
             self.job_progress = None
+            self.job_step = None
+            self.job_phase = 1
             self.job_exit_code = None
+            self.stopping = False
         code = 1
         try:
             margin = look.clamp_margin(margin_v)
             background = look.resolve_background(background)
+            style = look.clean_style(style)
             font_size = _load_int_config_value("subtitle_font_size", look.DEFAULT_FONT_SIZE, 8, 200)
             orientation = _load_config_value("video_orientation", "vertical", ("vertical", "horizontal"))
             video_path, _data_path = look.cut_paths(CUT_DIR, clip_id)
@@ -604,6 +748,7 @@ class Api:
                 background=background, margin_v=margin, font_size=font_size, orientation=orientation,
                 encoder=_load_config_value("ffmpeg_encoder", "libx264", tuple(look.ENCODER_FLAGS)),
                 hook=hook, hook_font_size=_load_int_config_value("hook_font_size", look.HOOK_FONT_SIZE, 8, 200),
+                style=style,
             )
             if not ok:
                 return {"ok": False, "error": error}
@@ -613,6 +758,8 @@ class Api:
                 _save_config_value("hook_seconds", hook["seconds"])
             _save_config_value("subtitle_margin_v", margin)
             _save_config_value("background", background)
+            for key, name in STYLE_KEYS.items():
+                _save_config_value(name, style[key])
             state = load_state()
             processed = state.setdefault("processed", {})
             entry = processed.setdefault(find_state_key(processed, clip_id) or clip_id, {})
@@ -754,7 +901,11 @@ class Api:
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
-    def _start_job(self, args, name):
+    def _start_job(self, args, name, then=None, after=None):
+        """Run a script in the background.
+
+        then may return the arguments of a second script; after runs at the end.
+        """
         with self._lock:
             if self.busy:
                 return {"ok": False, "error": "Masih ada proses yang berjalan."}
@@ -765,52 +916,93 @@ class Api:
             self.job_lines = []
             self.job_results = []
             self.job_progress = None
+            self.job_step = None
+            self.job_phase = 1
             self.job_exit_code = None
+            self.stopping = False
 
-        cmd = [str(PY), "-u"] + [str(a) for a in args]
+        started = time.time()
         self._push_line(f">>> {name}")
-        self._push_line(" ".join(cmd))
 
         def worker():
             code = 1
             try:
-                proc = subprocess.Popen(
-                    cmd,
-                    cwd=str(BASE_DIR),
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    creationflags=CREATE_NO_WINDOW,
-                )
-                with self._lock:
-                    self.proc = proc
-                assert proc.stdout is not None
-                for line in proc.stdout:
-                    self._push_line(line.rstrip())
-                code = proc.wait()
+                code = self._run_script(args)
+                following = then() if then and not self.stopping else None
+                if following:
+                    with self._lock:
+                        self.job_phase = 2
+                    code = max(code, self._run_script(following))
             except Exception as e:
                 self._push_line(f"[GUI ERROR] {e}")
                 self._push_line(traceback.format_exc())
                 code = 1
             finally:
+                if after:
+                    after()
+                stopped = self.stopping
+                if stopped:
+                    _clear_unfinished(started)
                 with self._lock:
                     self.proc = None
                     self.busy = False
                     self.job_exit_code = code
-                self.log_q.put(("done", {"name": name, "exit_code": code}))
+                self.log_q.put(("done", {"name": name, "exit_code": code, "stopped": stopped}))
 
         threading.Thread(target=worker, daemon=True).start()
         return {"ok": True, "name": name}
 
+    def _run_script(self, args):
+        cmd = [str(PY), "-u"] + [str(a) for a in args]
+        self._push_line(" ".join(cmd))
+        proc = subprocess.Popen(
+            cmd,
+            cwd=str(BASE_DIR),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=CREATE_NO_WINDOW,
+        )
+        with self._lock:
+            self.proc = proc
+            self.job_step = None
+            stopping = self.stopping
+        if stopping:
+            stop_process(proc)
+        for line in proc.stdout:
+            self._push_line(line.rstrip())
+        code = proc.wait()
+        with self._lock:
+            self.proc = None
+        return code
+
+    def stop_job(self):
+        """Stop the running script and everything it started, such as a download."""
+        with self._lock:
+            proc = self.proc
+            if not self.busy or proc is None:
+                return {"ok": False, "error": "Nothing to stop."}
+            self.stopping = True
+        stop_process(proc)
+        return {"ok": True}
+
+    def shutdown(self):
+        """Leave nothing running after the window closes."""
+        self.stopping = True
+        self.stop_job()
+        deadline = time.time() + 10
+        while self.busy and time.time() < deadline:
+            time.sleep(0.1)
+
     def run_fetch(self):
         return self._start_job([str(SCRIPTS_DIR / "fetch.py")], "Fetch")
 
-    def _start_add(self, kind, items, name):
+    def _start_add(self, kind, items, name, **following):
         listing = Path(tempfile.gettempdir()) / f"roman_add_{kind}.txt"
         listing.write_text("\n".join(items) + "\n", encoding="utf-8")
-        return self._start_job([str(SCRIPTS_DIR / "add_video.py"), kind, str(listing)], name)
+        return self._start_job([str(SCRIPTS_DIR / "add_video.py"), kind, str(listing)], name, **following)
 
     def add_videos(self):
         """Let the user pick video files, then copy them into videos/raw/."""
@@ -844,8 +1036,12 @@ class Api:
             return {"ok": False, "error": str(exc)}
         return self._start_add("scan", [video_id], "Find moments")
 
-    def download_moments(self, video_id, ranges):
-        """Download the chosen [start, end] parts of a long video, each as its own video."""
+    def download_moments(self, video_id, ranges, prepare=False):
+        """Download the chosen [start, end] parts of a long video, each as its own video.
+
+        With prepare, the same videos are then cut and get subtitles, ready for Preview.
+        """
+        clip_ids = []
         try:
             duration = float(add_video.read_moments(video_id)["duration"])
             lines = []
@@ -854,11 +1050,27 @@ class Api:
                 if not 0 <= start < end <= duration + 1:
                     raise ValueError(f"Invalid time: {start}-{end}")
                 lines.append(f"{video_id} {start} {end}")
+                clip_ids.append(add_video.moment_id(video_id, start, end))
             if not lines:
                 raise ValueError("Choose at least one moment.")
         except (OSError, ValueError, TypeError, KeyError) as exc:
             return {"ok": False, "error": str(exc)}
-        return self._start_add("cut", lines, "Download moments")
+        if not prepare:
+            return self._start_add("cut", lines, "Download moments")
+
+        def cut_saved():
+            waiting = [RAW_DIR / f"{clip_id}.mp4" for clip_id in clip_ids if look.read_cut(CUT_DIR, clip_id) is None]
+            files = [value for path in waiting if path.is_file() for value in ("--file", path)]
+            return [SCRIPTS_DIR / "process.py", "--cut-only", *files] if files else None
+
+        def report():
+            for clip_id in clip_ids:
+                if look.read_cut(CUT_DIR, clip_id) is not None:
+                    self.job_results.append({"name": clip_id, "status": "prepared", "reason": "", "detail": ""})
+                elif (RAW_DIR / f"{clip_id}.mp4").is_file():
+                    self.job_results.append({"name": clip_id, "status": "unprepared", "reason": "", "detail": ""})
+
+        return self._start_add("cut", lines, "Prepare moments", then=cut_saved, after=report)
 
     def close_moments(self, video_id):
         try:
@@ -878,13 +1090,29 @@ class Api:
         except (OSError, ValueError, KeyError) as exc:
             return {"ok": False, "error": str(exc)}
 
-    def run_process(self, target_name=None):
+    def _replaces_edits(self, clip_id):
+        """True when processing this clip now would throw away subtitles the user edited."""
+        data = look.read_cut(CUT_DIR, clip_id) or {}
+        if "captions" not in data:
+            return False
+        current = {
+            "cut_mode": _load_config_value("cut_mode", "none", ("none", "silence", "interesting")),
+            "subtitles_in": _load_config_value("subtitles_in", "english", ("english", "spoken")),
+        }
+        if current["cut_mode"] == "interesting":
+            current["interesting_method"] = _load_config_value("interesting_method", "analysis", ("analysis", "audio"))
+        saved = {"subtitles_in": "english", **data}
+        return look.silence_pending(data) or any(saved.get(key) != value for key, value in current.items())
+
+    def run_process(self, target_name=None, replace_edits=False):
         target = (target_name or "").strip()
         if not target or target == "all":
             return self._start_job([str(SCRIPTS_DIR / "process.py"), "--cut-only"], "Process Pending")
         candidate = RAW_DIR / target
         if not candidate.exists():
             return {"ok": False, "error": f"File raw tidak ditemukan: {target}"}
+        if not replace_edits and self._replaces_edits(candidate.stem):
+            return {"ok": True, "cancelled": True, "replaces_edits": True}
         return self._start_job([str(SCRIPTS_DIR / "process.py"), "--cut-only", "--file", str(candidate)], f"Process {target}")
 
 
@@ -921,6 +1149,7 @@ def main():
 
     threading.Thread(target=lambda: (time.sleep(1.5), _apply_winforms_icon()), daemon=True).start()
     webview.start(func=_on_started, debug=False, icon=icon)
+    api.shutdown()
 
 
 def _app_icon_path():

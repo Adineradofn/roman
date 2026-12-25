@@ -25,9 +25,10 @@ It works with **your own videos**: vlogs, gameplay, podcasts, tutorials, phone r
 | Implant | What you get |
 |---|---|
 | **Auto-cut** | Removes silent parts, or keeps only the most active part of a long video. |
-| **Auto-subtitles** | Listens to the speech and writes short, timed subtitles. Other languages are translated to English. |
+| **Auto-subtitles** | Listens to the speech and writes short, timed subtitles. Subtitles are in English, or in the language spoken in the video if you choose that. |
 | **Live preview** | Fix or remove subtitle lines, move them, and see every change before you render. |
 | **Hook** | Opening text with emoji support. Drag it into place, then keep it on screen or fade it out after a few seconds. |
+| **Your style** | Use your own font for subtitles and hook, and let subtitles fall in and out, fast or slow. |
 | **Background** | Blurred bars, black bars, or crop to fill. |
 | **Format** | Vertical 9:16 (1080x1920) for Shorts, Reels and TikTok, or horizontal 16:9 (1920x1080). |
 | **Ready to post** | Suggests a title and description to copy, and remembers where you posted. |
@@ -77,17 +78,22 @@ Things to know:
 
 ### 2. Process — the ripperdoc's chair
 
-Pick a **Cut Mode**, select your video, then choose **Process Selected**.
+Pick **How to shorten it** and the **Subtitle language**, choose your video, then click **Process this video**.
 
-| Cut Mode | Best for |
+| How to shorten it | Best for |
 |---|---|
-| **Leave as is** | Videos that are already edited. Only quiet time before the first and after the last words is trimmed. |
+| **Don't shorten** | Videos that are already edited. Only silence before the first and after the last words is trimmed. |
 | **Cut silent parts** | Vlogs, podcasts, tutorials and anything with long pauses. |
-| **Cut to interesting part** | Long videos. Keeps about 30 seconds where the most is happening. |
+| **Keep only the best part** | Long videos. Keeps about 30 seconds where the most is happening. Clips up to 90 seconds stay whole. |
+
+If a quarter or more of a clip is silent, Roman keeps it whole and asks in Preview: **Cut silent parts** or **Keep whole clip**. Clips with little or no speech are saved without subtitles.
 
 ### 3. Preview — your braindance editor
 
 Play the video, fix the subtitles, add a hook, and set the background. Edits save as you go. Choose **Apply / Render** to create the finished video in `videos/final/`.
+
+- **Your own font:** in **Subtitle font** or **Hook font**, choose **Add your own font...** and pick a `.ttf` or `.otf` file. Letters the font doesn't have use the standard one. Variable fonts don't work: use a file from the font's `static` folder. If you earn money from your videos, check that the font's licence allows it.
+- **Fall in / Fall off:** how subtitles appear and disappear. **Instant** is the standard; **Fast** and **Slow** let them drop in and out.
 
 ### 4. Ready to post — meet the fixer
 
@@ -96,8 +102,7 @@ Copy the title and description, post the video yourself, then choose **Mark as p
 ### Known glitches
 
 - Videos with sound but almost no speech, such as music only, are skipped. Videos with no audio track work, without subtitles.
-- Subtitles are always in English, whatever language is spoken.
-- **Cut silent parts** fails on videos with more than about 80 pauses, which long recordings can have. Use another cut mode for those.
+- Subtitles can be in English or in the language spoken in the video, not in a third language.
 - Add your videos with the **Add video** page. Files copied into `videos/raw/` by hand must be `.mp4`, with only letters, numbers, `-` and `_` in the name.
 
 ---

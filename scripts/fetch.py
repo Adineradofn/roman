@@ -53,6 +53,9 @@ SOURCE_URL = "https://twitchtracker.com/clips"
 REQUEST_TIMEOUT = 30
 DOWNLOAD_TIMEOUT = 300  # seconds per yt-dlp call
 DOWNLOAD_ATTEMPTS = 4  # YouTube refuses some requests at random
+FAST_FORMATS = "lang,res:1080,fps,proto:m3u8"  # YouTube slows down cutting from its other formats
+BACKUP_FORMATS = "res:1080"
+CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 MAX_STATE_ENTRIES = 1000  # trim state.json so it does not grow forever
 
 # Twitch VOD / YouTube video detection
@@ -404,6 +407,35 @@ def yt_dlp_command():
             return [executable]
     return None
 
+
+def stop_process(process):
+    """Stop a process and everything it started; ffmpeg would otherwise keep running."""
+    if process.poll() is None:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, creationflags=CREATE_NO_WINDOW)
+        else:
+            process.kill()
+
+
+def run_tool(command, timeout):
+    """Run a command and return (exit code, output lines). Nothing is left running after the timeout."""
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    try:
+        output, _ = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        stop_process(process)
+        try:
+            process.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
+        raise
+    return process.returncode, [line for line in output.splitlines() if line.strip()]
+
+
+def failure_reason(lines, default):
+    return next((line for line in reversed(lines) if "ERROR" in line), lines[-1] if lines else default).strip()
+
+
 def cleanup_partial_files(clip_id):
     """Remove leftover partial yt-dlp files for a clip after a failure."""
     for leftover in list(RAW_DIR.glob(f"{clip_id}.*")) + list(RAW_DIR.glob(f"{clip_id}.part*")):
@@ -487,12 +519,7 @@ def download_clip(clip_id, url, sections=None):
     ]
 
     try:
-        result = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            timeout=DOWNLOAD_TIMEOUT,
-        )
+        code, detail = run_tool(command, DOWNLOAD_TIMEOUT)
         save_clip_details(clip_id, url, details_path)
     except subprocess.TimeoutExpired:
         log(f"ERROR: download timed out for {clip_id}")
@@ -503,13 +530,11 @@ def download_clip(clip_id, url, sections=None):
         log(f"ERROR: could not run yt-dlp ({exc})")
         return None, f"could not run yt-dlp ({exc})"
 
-    if result.returncode != 0:
-        detail = (result.stderr or result.stdout or "").strip().splitlines()
+    if code != 0:
         tail = " | ".join(detail[-3:]) if detail else "no output"
         log(f"ERROR: yt-dlp failed for {clip_id}: {tail}")
         cleanup_partial_files(clip_id)
-        reason = detail[-1] if detail else "download failed"
-        return None, reason
+        return None, failure_reason(detail, "download failed")
 
     produced = target if target.exists() else None
     if produced is None:
@@ -529,7 +554,7 @@ def _ffmpeg_on_path():
     return shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
 
 
-def build_segment_download_command(output_path, url, start, end):
+def build_segment_download_command(output_path, url, start, end, formats=FAST_FORMATS):
     """Build the yt-dlp command that downloads only start-end (seconds) of a video."""
     base_cmd = yt_dlp_command()
     if not base_cmd:
@@ -540,7 +565,7 @@ def build_segment_download_command(output_path, url, start, end):
         "--retries", "3",
         "--fragment-retries", "3",
         "-N", "4",
-        "-S", "res:1080",
+        "-S", formats,
         "--download-sections", f"*{start:.3f}-{end:.3f}",
         "--force-keyframes-at-cuts",
         "--merge-output-format", "mp4",
@@ -557,26 +582,23 @@ def download_section(url, start, end, target):
     data_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="part_", dir=data_dir, ignore_cleanup_errors=True) as folder:
         output = Path(folder) / "part.mp4"
-        command = build_segment_download_command(output, url, start, end)
-        if command is None:
-            return "yt-dlp is not installed and no yt-dlp executable was found"
         error = "segment download failed"
         for attempt in range(DOWNLOAD_ATTEMPTS):
+            formats = BACKUP_FORMATS if attempt == DOWNLOAD_ATTEMPTS - 1 else FAST_FORMATS
+            command = build_segment_download_command(output, url, start, end, formats)
+            if command is None:
+                return "yt-dlp is not installed and no yt-dlp executable was found"
             try:
-                result = subprocess.run(
-                    command, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                    timeout=DOWNLOAD_TIMEOUT + 4 * (end - start),
-                )
+                code, detail = run_tool(command, DOWNLOAD_TIMEOUT + 4 * (end - start))
             except subprocess.TimeoutExpired:
                 return "segment download timed out"
             except OSError as exc:
                 return f"could not run yt-dlp ({exc})"
-            if result.returncode == 0 and output.is_file() and output.stat().st_size > 0:
+            if code == 0 and output.is_file() and output.stat().st_size > 0:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(output, target)
                 return None
-            detail = (result.stderr or result.stdout or "").strip().splitlines()
-            error = detail[-1] if detail else error
+            error = failure_reason(detail, error)
             log(f"Attempt {attempt + 1} failed: {error}")
         return error
 

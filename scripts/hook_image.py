@@ -99,8 +99,30 @@ def _load_font(candidates, size):
     return ImageFont.load_default()
 
 
+def _has_letter(font, letter):
+    """True unless the font draws this letter as its "missing" box."""
+    missing, drawn = font.getmask("\U0010FFFF"), font.getmask(letter)
+    return letter.isspace() or drawn.size != missing.size or bytes(drawn) != bytes(missing)
+
+
+def _line_parts(line, fonts):
+    """Split a line by font. Letters the chosen font lacks use the standard one."""
+    parts = []
+    for kind, part in split_hook_segments(line):
+        if kind == "emoji" or fonts["text"] is fonts["standard"]:
+            parts.append((kind, part))
+            continue
+        for letter in part:
+            use = "text" if _has_letter(fonts["text"], letter) else "standard"
+            if parts and parts[-1][0] == use:
+                parts[-1] = (use, parts[-1][1] + letter)
+            else:
+                parts.append((use, letter))
+    return parts
+
+
 def _line_width(line, fonts):
-    return sum(fonts[kind].getlength(part) for kind, part in split_hook_segments(line))
+    return sum(fonts[kind].getlength(part) for kind, part in _line_parts(line, fonts))
 
 
 def wrap_hook(text, limit, fonts):
@@ -127,12 +149,17 @@ def wrap_hook(text, limit, fonts):
     return lines
 
 
-def draw_hook(text, frame_width, font_size=HOOK_FONT_SIZE):
-    """Return a tightly sized RGBA image. The text starts HOOK_OUTLINE px inside it."""
+def draw_hook(text, frame_width, font_size=HOOK_FONT_SIZE, font=None):
+    """Return a tightly sized RGBA image. The text starts HOOK_OUTLINE px inside it.
+
+    font is the path of a font to use instead of the standard one.
+    """
     from PIL import Image, ImageDraw
 
+    standard = _load_font(TEXT_FONT_CANDIDATES, font_size)
     fonts = {
-        "text": _load_font(TEXT_FONT_CANDIDATES, font_size),
+        "text": _load_font([str(font), *TEXT_FONT_CANDIDATES], font_size) if font else standard,
+        "standard": standard,
         "emoji": _load_font(EMOJI_FONT_CANDIDATES, font_size),
     }
     lines = wrap_hook(text, frame_width - 2 * HOOK_SIDE_MARGIN, fonts)
@@ -140,16 +167,23 @@ def draw_hook(text, frame_width, font_size=HOOK_FONT_SIZE):
         return None
     widths = [_line_width(line, fonts) for line in lines]
     ascent, descent = fonts["text"].getmetrics()
+    side = 0
+    if font:
+        side = font_size // 4
+        for line in lines:
+            for kind, part in _line_parts(line, fonts):
+                _, top, _, bottom = fonts[kind].getbbox(part, anchor="ls")
+                ascent, descent = max(ascent, round(-top)), max(descent, round(bottom))
     step = round(font_size * HOOK_LINE_HEIGHT)
     pad = HOOK_OUTLINE
-    width = round(max(widths)) + 2 * pad
+    width = round(max(widths)) + 2 * (pad + side)
     height = step * (len(lines) - 1) + ascent + descent + 2 * pad
     image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
     for index, line in enumerate(lines):
         x = (width - widths[index]) / 2
         baseline = pad + ascent + index * step
-        for kind, part in split_hook_segments(line):
+        for kind, part in _line_parts(line, fonts):
             if kind == "emoji":
                 draw.text((x, baseline), part, font=fonts[kind], anchor="ls", embedded_color=True)
             else:

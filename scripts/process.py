@@ -83,10 +83,13 @@ INTERESTING_METHOD_AUDIO = "audio"
 INTERESTING_METHODS = (INTERESTING_METHOD_ANALYSIS, INTERESTING_METHOD_AUDIO)
 
 DEFAULT_INTERESTING_DURATION = 30.0
+KEEP_WHOLE_SECONDS = 90.0
+SUBTITLE_LANGUAGES = ("english", "spoken")
 SILENCE_NOISE_DB = -35.0
 SILENCE_MIN_DURATION = 0.4
 SILENCE_PAD = 0.15
 SILENCE_MIN_KEEP = 0.8
+QUIET_SHARE = 0.25
 AUDIO_WINDOW_SECONDS = 1.0
 
 MAX_WORD_GAP = 0.45
@@ -98,6 +101,7 @@ MAX_WORD_DURATION = 0.35
 
 TRANSCRIBE_TIMEOUT = 600
 RENDER_TIMEOUT = 900
+CUT_BATCH = 40
 
 class QualityGateError(RuntimeError):
     pass
@@ -315,7 +319,12 @@ def load_options():
     if interesting_duration is None or interesting_duration < 3.0:
         interesting_duration = DEFAULT_INTERESTING_DURATION
 
+    subtitles_in = pick_str("subtitles_in", SUBTITLE_LANGUAGES[0]).lower()
+    if subtitles_in not in SUBTITLE_LANGUAGES:
+        subtitles_in = SUBTITLE_LANGUAGES[0]
+
     return {
+        "subtitles_in": subtitles_in,
         "model_size": pick_str("whisper_model", DEFAULT_MODEL_SIZE),
         "device": pick_str("whisper_device", DEFAULT_DEVICE),
         "compute_type": pick_str("whisper_compute_type", DEFAULT_COMPUTE_TYPE),
@@ -324,6 +333,11 @@ def load_options():
         "margin_v": max(40, pick_int("subtitle_margin_v", CAPTION_MARGIN_V)),
         "orientation": orientation,
         "background": background,
+        "style": look.clean_style({
+            "font": pick_str("subtitle_font", ""),
+            "fall_in": pick_str("subtitle_fall_in", ""),
+            "fall_out": pick_str("subtitle_fall_out", ""),
+        }),
         "cut_mode": cut_mode,
         "interesting_method": interesting_method,
         "interesting_duration": interesting_duration,
@@ -543,7 +557,7 @@ def fit_bursts(bursts, start, duration):
 
 def _run_silencedetect(ffmpeg, video_path):
     command = [
-        ffmpeg, "-hide_banner", "-nostats", "-i", str(video_path),
+        ffmpeg, "-hide_banner", "-nostats", "-i", str(video_path), "-vn",
         "-af", f"silencedetect=noise={SILENCE_NOISE_DB}dB:d={SILENCE_MIN_DURATION}",
         "-f", "null", "-",
     ]
@@ -569,11 +583,23 @@ def _run_silencedetect(ffmpeg, video_path):
             except (IndexError, ValueError):
                 pass
             start = None
+    if start is not None:
+        intervals.append({"start": start, "end": float("inf")})
     return intervals
 
 
-def speech_segments_from_silence(ffmpeg, video_path, media_duration):
-    silences = _run_silencedetect(ffmpeg, video_path)
+def quiet_edges(silences, media_duration):
+    """How many seconds are silent at the very start and at the very end."""
+    if not silences:
+        return 0.0, 0.0
+    first, last = silences[0], silences[-1]
+    lead = min(first["end"], media_duration) if first["start"] <= 0.1 else 0.0
+    tail = max(0.0, media_duration - last["start"]) if last["end"] >= media_duration - 0.1 else 0.0
+    return lead, tail
+
+
+def segments_between(silences, media_duration):
+    """The parts with sound, or nothing when there is no silence or only silence."""
     if not silences:
         return []
     segments = []
@@ -590,6 +616,10 @@ def speech_segments_from_silence(ffmpeg, video_path, media_duration):
     if media_duration - cursor >= SILENCE_MIN_KEEP:
         segments.append((max(0.0, cursor - SILENCE_PAD), media_duration))
     return segments
+
+
+def speech_segments_from_silence(ffmpeg, video_path, media_duration):
+    return segments_between(_run_silencedetect(ffmpeg, video_path), media_duration)
 
 
 def get_frame_rate(ffprobe, video_path):
@@ -642,8 +672,20 @@ def trim_segments(segments, start, duration):
     return kept
 
 
-def write_cut_video(ffmpeg, video_path, segments, rate, with_audio, output_path):
-    """Join the selected segments into one clean clip at the source size."""
+def _run_cut(command, output_path):
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=RENDER_TIMEOUT)
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        log(f"ERROR: cut failed ({exc}).")
+        return False
+    if result.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
+        detail = (result.stderr or "").strip().splitlines()
+        log(f"ERROR: cut failed: {' | '.join(detail[-4:]) if detail else 'no output'}")
+        return False
+    return True
+
+
+def _join_segments(ffmpeg, video_path, segments, rate, with_audio, output_path, audio_flags, container):
     inputs = []
     graph = []
     labels = []
@@ -664,23 +706,39 @@ def write_cut_video(ffmpeg, video_path, segments, rate, with_audio, output_path)
             )
             labels.append(f"[a{idx}]")
     graph.append("".join(labels) + f"concat=n={len(segments)}:v=1:a={int(with_audio)}[v]" + ("[a]" if with_audio else ""))
-    command = [
+    return _run_cut([
         ffmpeg, "-hide_banner", "-loglevel", "error", "-y", *inputs,
         "-filter_complex", ";".join(graph), "-map", "[v]",
-        *(["-map", "[a]", "-c:a", "aac", "-b:a", "160k"] if with_audio else []),
+        *(["-map", "[a]", *audio_flags] if with_audio else []),
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
-        "-movflags", "+faststart", "-f", "mp4", str(output_path),
-    ]
-    try:
-        result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=RENDER_TIMEOUT)
-    except (subprocess.TimeoutExpired, OSError) as exc:
-        log(f"ERROR: cut failed ({exc}).")
-        return False
-    if result.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
-        detail = (result.stderr or "").strip().splitlines()
-        log(f"ERROR: cut failed: {' | '.join(detail[-4:]) if detail else 'no output'}")
-        return False
-    return True
+        *container, str(output_path),
+    ], output_path)
+
+
+def write_cut_video(ffmpeg, video_path, segments, rate, with_audio, output_path):
+    """Join the selected segments into one clean clip at the source size.
+
+    Many segments are cut in batches, because Windows limits the length of a
+    command. The batches are then joined without encoding the video again.
+    """
+    final_audio = ["-c:a", "aac", "-b:a", "160k"]
+    final_container = ["-movflags", "+faststart", "-f", "mp4"]
+    if len(segments) <= CUT_BATCH:
+        return _join_segments(ffmpeg, video_path, segments, rate, with_audio, output_path, final_audio, final_container)
+    with tempfile.TemporaryDirectory(prefix="_cut_", dir=output_path.parent, ignore_cleanup_errors=True) as folder:
+        batches = [segments[i:i + CUT_BATCH] for i in range(0, len(segments), CUT_BATCH)]
+        for number, batch in enumerate(batches):
+            log(f"Cutting part {number + 1} of {len(batches)}...")
+            part = Path(folder) / f"{number}.mov"
+            if not _join_segments(ffmpeg, video_path, batch, rate, with_audio, part, ["-c:a", "pcm_s16le"], ["-f", "mov"]):
+                return False
+        listing = Path(folder) / "list.txt"
+        listing.write_text("".join(f"file {number}.mov\n" for number in range(len(batches))), encoding="ascii")
+        return _run_cut([
+            ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-i", str(listing),
+            "-map", "0:v", *(["-map", "0:a", *final_audio] if with_audio else []),
+            "-c:v", "copy", *final_container, str(output_path),
+        ], output_path)
 
 
 def _audio_energy_windows(audio, sample_rate=16000, window_seconds=AUDIO_WINDOW_SECONDS):
@@ -771,7 +829,7 @@ def pick_interesting_window(ffmpeg, video_path, clip_id, state, options, audio=N
     if media_duration <= 0:
         return None
     target_duration = float(options.get("interesting_duration") or DEFAULT_INTERESTING_DURATION)
-    if media_duration <= target_duration:
+    if media_duration <= max(target_duration, KEEP_WHOLE_SECONDS + 1):
         return {"start": 0.0, "end": media_duration, "reason": "short_clip"}
     method = str(options.get("interesting_method") or INTERESTING_METHOD_ANALYSIS).lower()
     if method == INTERESTING_METHOD_ANALYSIS:
@@ -813,14 +871,15 @@ def _audio_energy_windows_from_ffmpeg(ffmpeg, video_path, media_duration, target
     return pick_audio_activity_window(audio, media_duration, target_duration)
 
 
-def select_segments(ffmpeg, video_path, clip_id, state, options, audio, media_duration):
+def select_segments(ffmpeg, video_path, clip_id, state, options, audio, media_duration, segments=None):
     """Choose which parts of the clip to keep. Returns (segments, cut_info)."""
     mode = str(options.get("cut_mode") or CUT_MODE_NONE).lower()
     info = {"cut_mode": mode, "cut_applied": False}
     whole = [(0.0, media_duration)]
     if mode == CUT_MODE_SILENCE:
-        segments = speech_segments_from_silence(ffmpeg, video_path, media_duration)
-        if len(segments) < 2:
+        if segments is None:
+            segments = speech_segments_from_silence(ffmpeg, video_path, media_duration)
+        if not segments or total_duration(segments) > media_duration - SILENCE_MIN_DURATION:
             log(f"Silence cut: no removable silence in {clip_id}; keeping the whole clip.")
             return whole, info
         log(f"Silence cut: kept {len(segments)} speech segment(s).")
@@ -840,11 +899,13 @@ def select_segments(ffmpeg, video_path, clip_id, state, options, audio, media_du
     return whole, info
 
 
-def transcribe(model, audio, options, media_duration, args=None):
+def transcribe(model, audio, options, media_duration, args=None, edges=None):
     """Transcribe audio into burst captions. Returns (bursts, trim_start, trim_duration).
 
-    Uses task="translate" so non-English speech is rendered as English
-    subtitles; English passes through unchanged. Speech is chunked into punchy
+    edges is the silent time at the start and end; nothing louder is trimmed there.
+
+    Subtitles are English (task="translate") unless subtitles_in is "spoken",
+    which keeps the language of the video. Speech is chunked into punchy
     2-4 word bursts with tight timing so captions close promptly.
 
     Audio is decoded by ffmpeg to 16 kHz mono PCM and passed to faster-whisper
@@ -856,16 +917,18 @@ def transcribe(model, audio, options, media_duration, args=None):
       2. Retry with a larger model (small, then medium) if available.
     Every attempt logs whether it recovered bursts.
     """
+    spoken = options.get("subtitles_in") == "spoken"
+    task = "transcribe" if spoken else "translate"
     segments, info = model.transcribe(
         audio,
-        task="translate",     # always produce English captions
+        task=task,
         vad_filter=True,      # skip silence so short clips do not get junk
         beam_size=5,
         word_timestamps=True,  # needed for burst chunking
     )
     log(
         f"Detected language: {info.language} "
-        f"(p={info.language_probability:.2f}) -> English subtitles"
+        f"(p={info.language_probability:.2f}) -> {'subtitles in that language' if spoken else 'English subtitles'}"
     )
     bursts = _segments_to_bursts(segments)
     retry_note = ""
@@ -903,16 +966,17 @@ def transcribe(model, audio, options, media_duration, args=None):
                     device=options["device"],
                     compute_type=options["compute_type"],
                     download_root=DEFAULT_MODEL_DIR,
+                    local_files_only=True,
                 )
                 segments3, _ = bigger.transcribe(
                     audio,
-                    task="translate",
+                    task=task,
                     vad_filter=True,
                     beam_size=5,
                     word_timestamps=True,
                 )
-            except Exception as exc:  # model may not be downloadable/available
-                log(f"WARNING: larger model '{size}' unavailable ({exc}).")
+            except Exception:  # only used when it is already on this PC
+                log(f"Larger model '{size}' is not installed; skipping it.")
                 continue
             bursts = _segments_to_bursts(segments3)
             if bursts:
@@ -926,6 +990,12 @@ def transcribe(model, audio, options, media_duration, args=None):
         raise QualityGateError(reason)
 
     auto_start, auto_duration = speech_trim_window(bursts, media_duration)
+    if edges is not None:
+        auto_end = media_duration if auto_duration is None else auto_start + auto_duration
+        auto_start = min(auto_start, edges[0])
+        auto_duration = max(auto_end, media_duration - edges[1]) - auto_start
+        if auto_start <= 0 and auto_duration >= media_duration - 0.05:
+            auto_start, auto_duration = 0.0, None
     trim_start, trim_duration = resolve_trim_window(auto_start, auto_duration, media_duration, args=args, options=options)
     if trim_start > 0 or trim_duration is not None:
         if auto_start != trim_start or auto_duration != trim_duration:
@@ -1076,7 +1146,7 @@ def relative(path):
 
 
 def cut_settings(options):
-    settings = {"cut_mode": options["cut_mode"]}
+    settings = {"cut_mode": options["cut_mode"], "subtitles_in": options["subtitles_in"]}
     if options["cut_mode"] == CUT_MODE_INTERESTING:
         settings["interesting_method"] = options["interesting_method"]
         settings["interesting_duration"] = options["interesting_duration"]
@@ -1117,15 +1187,32 @@ def cut_clip(get_model, clip_path, entry, state, options, args=None):
     with_audio = has_audio(ffprobe, clip_path)
     audio = decode_audio(clip_path) if with_audio else None
 
-    segments, cut_info = select_segments(ffmpeg, clip_path, clip_id, state, options, audio, media_duration)
+    previous = look.read_cut(CUT_DIR, clip_id) or {}
+    silence = previous.get("silence") if isinstance(previous.get("silence"), dict) else None
+    chosen, sounds, edges = options, None, None
+    if audio is not None and options["cut_mode"] != CUT_MODE_INTERESTING:
+        silences = _run_silencedetect(ffmpeg, clip_path)
+        sounds = segments_between(silences, media_duration)
+        share = 1 - total_duration(sounds) / media_duration if sounds else 0.0
+        answer = (silence or {}).get("answer") or ""
+        silence = None
+        if share >= QUIET_SHARE and (answer or getattr(args, "cut_only", False)):
+            chosen = {**options, "cut_mode": CUT_MODE_SILENCE if answer == "cut" else CUT_MODE_NONE}
+            silence = {"share": round(share, 2), "answer": answer, "cut": answer == "cut"}
+            log(f"{share:.0%} of this clip is silent; " + (f"your choice: {answer}." if answer else "keeping it whole. Preview asks what to do."))
+        whole = silence is not None or chosen["cut_mode"] == CUT_MODE_SILENCE
+        edges = (0.0, 0.0) if whole else quiet_edges(silences, media_duration)
+
+    segments, cut_info = select_segments(ffmpeg, clip_path, clip_id, state, chosen, audio, media_duration, sounds)
     segments = snap_segments(segments, rate, media_duration)
     duration = total_duration(segments)
     bursts = []
+    no_speech = False
     if audio is None:
         log("WARNING: no usable audio; saving the clip without subtitles.")
     else:
         try:
-            bursts, trim_start, trim_duration = transcribe(get_model(), slice_audio(audio, segments), options, duration, args=args)
+            bursts, trim_start, trim_duration = transcribe(get_model(), slice_audio(audio, segments), options, duration, args=args, edges=edges)
             stop = duration if trim_duration is None else trim_start + trim_duration
             window = snap_segments([(trim_start, stop)], rate, duration)
             if window:
@@ -1133,21 +1220,15 @@ def cut_clip(get_model, clip_path, entry, state, options, args=None):
                 segments = trim_segments(segments, trim_start, stop - trim_start)
                 duration = total_duration(segments)
                 bursts = fit_bursts(bursts, trim_start, duration)
-        except QualityGateError as exc:
-            log(f"SKIP quality gate: {clip_id} ({exc})")
-            processed = state.setdefault("processed", {})
-            key = find_state_key(processed, clip_id) or clip_id
-            current = processed.get(key) if isinstance(processed.get(key), dict) else (entry if isinstance(entry, dict) else {})
-            processed[key] = {**current, "status": "failed", "error": f"quality_gate:{exc}", "failed_at": utc_stamp()}
-            save_state(state)
-            return False
+        except QualityGateError:
+            no_speech = True
+            log("Little or no speech found, saved without subtitles.")
         except Exception as exc:
             log(f"ERROR: transcription failed ({exc}); saving the clip without subtitles.")
             bursts = []
 
     CUT_DIR.mkdir(parents=True, exist_ok=True)
     video_path, data_path = look.cut_paths(CUT_DIR, clip_id)
-    previous = look.read_cut(CUT_DIR, clip_id) or {}
     had_edits = "captions" in previous
     part_video = CUT_DIR / f"_{clip_id}.part"
     part_data = CUT_DIR / f"_{clip_id}.json.part"
@@ -1159,6 +1240,10 @@ def cut_clip(get_model, clip_path, entry, state, options, args=None):
         "segments": [[round(start, 3), round(end, 3)] for start, end in segments],
         "created_at": utc_stamp(),
     }
+    if silence:
+        data["silence"] = silence
+    if no_speech:
+        data["no_speech"] = True
     if isinstance(previous.get("hook"), dict):
         data["hook"] = previous["hook"]
     try:
@@ -1205,7 +1290,7 @@ def render_clip(clip_id, entry, state, options):
     ok, error = look.render_look(
         video_path, look.shown_captions(data), output_path,
         background=options["background"], margin_v=options["margin_v"], font_size=options["font_size"],
-        orientation=options["orientation"], encoder=options["encoder"],
+        orientation=options["orientation"], encoder=options["encoder"], style=options["style"],
     )
     if not ok:
         log(f"ERROR: render failed: {error}")
@@ -1220,20 +1305,26 @@ def render_clip(clip_id, entry, state, options):
     return True
 
 
+def cut_changed(data, options):
+    """True when the saved cut was made with other settings. Older cuts have English subtitles."""
+    saved = {"subtitles_in": SUBTITLE_LANGUAGES[0], **data}
+    return any(saved.get(key) != value for key, value in cut_settings(options).items())
+
+
 def needs_cut(clip_id, options, args):
     """True when there is no saved cut, or a changed cut setting was asked for."""
     data = look.read_cut(CUT_DIR, clip_id)
-    if data is None:
+    if data is None or look.silence_pending(data):
         return True
     if any(getattr(args, name) is not None for name in ("trim_start", "trim_duration", "trim_start_offset", "trim_end_offset")):
         return True
     explicit = args.cut_mode is not None or (args.cut_only and args.file)
-    return bool(explicit) and any(data.get(key) != value for key, value in cut_settings(options).items())
+    return bool(explicit) and cut_changed(data, options)
 
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Process raw clips into videos/ready/ vertical videos.")
-    parser.add_argument("--file", help="Process only this raw clip (path or filename).")
+    parser.add_argument("--file", action="append", help="Process only this raw clip (path or filename). Can be repeated.")
     parser.add_argument("--trim-start", type=float, default=None, help="Absolute trim start in seconds (overrides auto).")
     parser.add_argument("--trim-duration", type=float, default=None, help="Absolute trim duration in seconds (overrides auto).")
     parser.add_argument("--trim-start-offset", type=float, default=None, help="Seconds added to auto start (negative starts earlier).")
@@ -1283,11 +1374,13 @@ def main(argv=None):
         return 0 if check_subtitle_position(options) else 1
 
     if args.file:
-        target = resolve_target_clip(args.file)
-        if target is None:
-            log(f"ERROR: raw clip not found for --file: {args.file}")
-            return 1
-        clips = [target]
+        clips = []
+        for name in args.file:
+            target = resolve_target_clip(name)
+            if target is None:
+                log(f"ERROR: raw clip not found for --file: {name}")
+                return 1
+            clips.append(target)
     else:
         clips = sorted(path for path in RAW_DIR.glob("*.mp4") if path.is_file())
     if not clips:
@@ -1329,7 +1422,9 @@ def main(argv=None):
     get_model = model_loader(options)
     ready_count = 0
     failed_count = 0
-    for clip_path, entry, cut_needed in pending:
+    for number, (clip_path, entry, cut_needed) in enumerate(pending, 1):
+        if args.cut_only:
+            print(f"ROMAN_STEP {number} {len(pending)}", flush=True)
         try:
             done = not cut_needed or cut_clip(get_model, clip_path, entry, state, options, args=args)
             if done and not args.cut_only:

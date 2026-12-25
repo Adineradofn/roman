@@ -5,8 +5,11 @@ import tempfile
 import unittest
 from fractions import Fraction
 from pathlib import Path
+from unittest import mock
 
 from scripts import process, render_look as look
+
+IMPACT = Path(r"C:\Windows\Fonts\impact.ttf")
 
 
 class SegmentTests(unittest.TestCase):
@@ -21,6 +24,15 @@ class SegmentTests(unittest.TestCase):
     def test_fit_bursts_shifts_and_drops_outside(self):
         bursts = [{"start": 0, "end": 1, "text": "a"}, {"start": 2, "end": 3, "text": "b"}, {"start": 8, "end": 9, "text": "c"}]
         self.assertEqual(process.fit_bursts(bursts, 2, 4), [{"start": 0.0, "end": 1.0, "text": "b"}])
+
+
+class InterestingTests(unittest.TestCase):
+    def test_clips_up_to_90_seconds_stay_whole(self):
+        for length, whole in ((90, True), (200, False)):
+            with mock.patch.object(process, "get_media_duration", return_value=length), mock.patch.object(process, "log"), \
+                 mock.patch.object(process, "pick_audio_activity_window", return_value={"start": 5, "end": 35, "reason": "audio"}):
+                window = process.pick_interesting_window("ffmpeg", Path("x.mp4"), "x", {}, {"interesting_duration": 30}, audio=[0])
+            self.assertEqual(window["end"] - window["start"] == length, whole)
 
 
 class LookTests(unittest.TestCase):
@@ -109,6 +121,46 @@ class HookImageTests(unittest.TestCase):
         self.assertIsNone(look.draw_hook("  \n ", 1080))
 
 
+class StyleTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        patch = mock.patch.object(look.fonts, "FONTS_DIR", self.tmp / "fonts")
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def lines(self, start, end, **style):
+        text = look.build_ass([{"start": start, "end": end, "text": "hi"}], 42, 680, 1080, 1920, style)
+        return [line.split(",", 9)[1:3] + [line.split(",", 9)[9]] for line in text.splitlines() if line.startswith("Dialogue")]
+
+    def test_the_standard_look_has_no_movement(self):
+        self.assertEqual(self.lines(1, 3), [["0:00:01.00", "0:00:03.00", "hi"]])
+        self.assertEqual(look.clean_style({"font": "../x.ttf", "fall_in": "huge", "fall_out": None}), {"font": "", "hook_font": "", "fall_in": "none", "fall_out": "none"})
+
+    def test_falls_never_take_more_than_half_of_a_short_caption(self):
+        self.assertEqual(self.lines(0, 0.4, fall_in="slow", fall_out="slow"), [
+            ["0:00:00.00", "0:00:00.20", r"{\move(540,1180,540,1240,0,100)\fad(100,0)}hi"],
+            ["0:00:00.20", "0:00:00.40", r"{\move(540,1240,540,1300,100,200)\fad(0,100)}hi"],
+        ])
+        self.assertEqual(self.lines(0, 4, fall_out="fast"), [["0:00:00.00", "0:00:04.00", r"{\move(540,1240,540,1300,3850,4000)\fad(0,150)}hi"]])
+
+    def test_files_that_are_not_fonts_are_refused(self):
+        for name, content in (("a.ttf", b"nope"), ("b.ttf", b"\0\1\0\0\0\x09"), ("c.txt", b"x")):
+            (self.tmp / name).write_bytes(content)
+            with self.assertRaises(look.fonts.FontError):
+                look.fonts.add(self.tmp / name)
+        self.assertEqual(look.fonts.list_fonts(), [])
+
+    @unittest.skipUnless(IMPACT.is_file(), "needs Impact")
+    def test_a_font_is_copied_once_and_missing_letters_use_the_standard_one(self):
+        font = look.fonts.add(IMPACT)
+        self.assertEqual(look.fonts.add(IMPACT), font)
+        self.assertEqual([item["name"] for item in look.fonts.list_fonts()], ["Impact"])
+        path = look.fonts.find(font)
+        self.assertNotEqual(look.draw_hook("Hello", 1080).tobytes(), look.draw_hook("Hello", 1080, font=path).tobytes())
+        self.assertGreater(look.draw_hook("Hi \u05d0\u05d1", 1080, font=path).width, look.draw_hook("Hi", 1080, font=path).width)
+
+
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg not on PATH")
 class FfmpegTests(unittest.TestCase):
     def setUp(self):
@@ -120,11 +172,129 @@ class FfmpegTests(unittest.TestCase):
             "-f", "lavfi", "-i", "sine=d=4", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", str(self.source),
         ], check=True)
 
+    def cut(self, source, clip_id="a", words=(), mode="silence", cut_only=True, **options):
+        folder = self.tmp / "videos"
+        raw = folder / "raw" / f"{clip_id}.mp4"
+        raw.parent.mkdir(parents=True, exist_ok=True)
+        if not raw.exists():
+            shutil.copyfile(source, raw)
+        state = {"processed": {}}
+        bursts = [{"start": start, "end": start + 0.5, "text": text} for start, text in words]
+        opts = {**process.load_options(), "cut_mode": mode, "trim_start_offset": 0, "trim_end_offset": 0, "trim_start": None, "trim_duration": None, "subtitles_in": "english", **options}
+        model = mock.Mock()
+        model.transcribe.side_effect = lambda *args, **kwargs: (iter(()), mock.Mock(language="en", language_probability=1.0))
+        args = process.parse_args(["--cut-only"] if cut_only else [])
+        with mock.patch.object(process, "BASE_DIR", self.tmp), mock.patch.object(process, "CUT_DIR", folder / "cut"), \
+             mock.patch.object(process, "save_state"), mock.patch.object(process, "log"), \
+             mock.patch.object(process, "WhisperModel", side_effect=RuntimeError("not installed")), \
+             mock.patch.object(process, "_segments_to_bursts", side_effect=lambda _: [dict(b) for b in bursts]):
+            self.assertTrue(process.cut_clip(lambda: model, raw, None, state, opts, args))
+        self.tasks = [call.kwargs["task"] for call in model.transcribe.call_args_list]
+        return look.read_cut(folder / "cut", clip_id), state["processed"][clip_id], opts, args
+
+    def quiet_source(self, volume, seconds=8):
+        path = self.tmp / "quiet.mp4"
+        subprocess.run([
+            "ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=s=320x180:r=30:d={seconds}",
+            "-f", "lavfi", "-i", f"sine=d={seconds}", "-af", f"volume='{volume}':eval=frame", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", str(path),
+        ], check=True)
+        return path
+
+    WORDS = ((4.2, "one two"), (4.8, "three four"), (5.4, "five six"))
+
+    def test_quiet_clips_stay_whole_until_the_user_chooses(self):
+        source = self.quiet_source("between(t,3,6)")
+        cut_dir = self.tmp / "videos" / "cut"
+        data, _, options, args = self.cut(source, words=self.WORDS)
+        self.assertAlmostEqual(data["duration"], 8, delta=0.1)
+        self.assertEqual((data["silence"]["answer"], data["silence"]["cut"]), ("", False))
+        self.assertAlmostEqual(data["silence"]["share"], 0.6, delta=0.05)
+        self.assertFalse(look.silence_pending(data))
+
+        look.save_hook(cut_dir, "a", data["created_at"], {"text": "Hey"})
+        with self.assertRaises(ValueError):
+            look.save_silence_answer(cut_dir, "a", data["created_at"], "maybe")
+        self.assertTrue(look.silence_pending(look.save_silence_answer(cut_dir, "a", data["created_at"], "cut")))
+        with mock.patch.object(process, "CUT_DIR", cut_dir):
+            self.assertTrue(process.needs_cut("a", options, args))
+            data, _, _, _ = self.cut(source, words=((1.4, "one two"), (2, "three four")))
+            self.assertFalse(process.needs_cut("a", options, args))
+        self.assertAlmostEqual(data["duration"], 3.2, delta=0.15)
+        self.assertEqual((data["silence"]["answer"], data["silence"]["cut"], data["hook"]["text"]), ("cut", True, "Hey"))
+
+        look.save_silence_answer(cut_dir, "a", data["created_at"], "keep")
+        data, _, _, _ = self.cut(source, words=self.WORDS)
+        self.assertAlmostEqual(data["duration"], 8, delta=0.1)
+        self.assertFalse(look.silence_pending(data))
+
+    def test_automatic_runs_and_other_modes_do_not_ask(self):
+        source = self.quiet_source("between(t,3,6)")
+        data, _, _, _ = self.cut(source, "auto", self.WORDS, cut_only=False)
+        self.assertNotIn("silence", data)
+        self.assertLess(data["duration"], 4)
+        data, _, _, _ = self.cut(source, "best", self.WORDS, mode="interesting")
+        self.assertIsNone(look.silence_question(data))
+        data, _, _, _ = self.cut(self.quiet_source("lt(t,7)"), "little", self.WORDS)
+        self.assertIsNone(look.silence_question(data))
+
+    def test_clips_without_speech_are_kept_without_subtitles(self):
+        data, entry, _, _ = self.cut(self.source, words=((1, "ha"),))
+        self.assertTrue(data["no_speech"])
+        self.assertEqual(data["bursts"], [])
+        self.assertAlmostEqual(data["duration"], 4, delta=0.1)
+        self.assertNotIn("status", entry)
+
+    def test_subtitles_are_english_unless_the_spoken_language_is_chosen(self):
+        words = ((0.5, "one two"), (1.5, "three four"))
+        data, _, options, args = self.cut(self.source, "lang", words)
+        self.assertEqual((self.tasks, data["subtitles_in"]), (["translate"], "english"))
+        old = {key: value for key, value in data.items() if key != "subtitles_in"}
+        self.assertFalse(process.cut_changed(old, options))
+        self.assertTrue(process.cut_changed(old, {**options, "subtitles_in": "spoken"}))
+        data, _, _, _ = self.cut(self.source, "lang", words, subtitles_in="spoken")
+        self.assertEqual((self.tasks, data["subtitles_in"]), (["transcribe"], "spoken"))
+
+    def test_an_unused_old_setting_does_not_change_the_language(self):
+        config = self.tmp / "config.json"
+        for text, wanted in (('{"subtitle_task": "transcribe"}', "english"), ('{"subtitles_in": "spoken"}', "spoken"), ('{"subtitles_in": "x"}', "english")):
+            config.write_text(text, encoding="utf-8")
+            with mock.patch.object(process, "CONFIG_FILE", config):
+                self.assertEqual(process.load_options()["subtitles_in"], wanted)
+
+    def test_only_real_silence_is_trimmed_around_the_words(self):
+        for volume, length in (("1", 8), ("between(t,1,7.4)", 6.4)):
+            for path in (self.tmp / "videos").rglob("t.*"):
+                path.unlink()
+            data, _, _, _ = self.cut(self.quiet_source(volume), "t", self.WORDS, mode="none")
+            self.assertAlmostEqual(data["duration"], length, delta=0.2)
+
     def test_joined_segments_keep_their_full_length(self):
         output = self.tmp / "cut.part"
         ok = process.write_cut_video("ffmpeg", self.source, [(0, 1.5), (2, 3), (3.5, 4)], Fraction(30), True, output)
         self.assertTrue(ok)
         self.assertAlmostEqual(process.get_media_duration("ffprobe", output), 3.0, delta=0.05)
+
+    def test_more_parts_than_fit_on_one_command_stay_in_sync(self):
+        segments = process.snap_segments([(i * 0.03, i * 0.03 + 0.1) for i in range(120)], Fraction(30), 4)
+        for with_audio in (True, False):
+            output = self.tmp / f"many{with_audio}.part"
+            self.assertTrue(process.write_cut_video("ffmpeg", self.source, segments, Fraction(30), with_audio, output))
+            self.assertAlmostEqual(process.get_media_duration("ffprobe", output), process.total_duration(segments), delta=0.05)
+        self.assertEqual([p.name for p in self.tmp.glob("_cut_*")], [])
+
+    @unittest.skipUnless(IMPACT.is_file(), "needs Impact")
+    def test_an_added_font_changes_the_video_even_if_it_shares_a_name(self):
+        bursts = [{"start": 0, "end": 2, "text": "WWW iii"}]
+        with mock.patch.object(look.fonts, "FONTS_DIR", self.tmp / "fonts"):
+            font = look.fonts.add(IMPACT)
+            frames = []
+            for style in ({}, {"font": font}, {"font": "missing.ttf"}):
+                output = self.tmp / "font.mp4"
+                ok, error = look.render_look(self.source, bursts, output, background="keep", margin_v=680, font_size=42, orientation="vertical", style=style)
+                self.assertTrue(ok, error)
+                frames.append(subprocess.run(["ffmpeg", "-v", "error", "-ss", "1", "-i", str(output), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout)
+        self.assertNotEqual(frames[0], frames[1])
+        self.assertEqual(frames[0], frames[2])
 
     def test_every_background_renders_and_cleans_up(self):
         bursts = [{"start": 0, "end": 2, "text": "hello"}]

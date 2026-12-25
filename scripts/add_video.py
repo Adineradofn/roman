@@ -33,6 +33,7 @@ except ImportError:
 
 RESULT_PREFIX = "ROMAN_RESULT "
 PROGRESS_PREFIX = "ROMAN_PROGRESS "
+STEP_PREFIX = "ROMAN_STEP "
 MOMENTS_DIR = fetch.BASE_DIR / "data" / "moments"
 AUTO_SOUND_MB = 100
 WHOLE_SECONDS = 60
@@ -338,7 +339,8 @@ MESSAGES = {"added": "Added", "duplicate": "Already added", "choose": "Moments t
 def add_all(items, kind):
     """Add every item; one bad item never stops the others."""
     failed = 0
-    for item in items:
+    for number, item in enumerate(items, 1):
+        print(f"{STEP_PREFIX}{number} {len(items)}", flush=True)
         name = Path(item).name if kind == "files" else item
         fetch.log(f"Adding {name}")
         try:
