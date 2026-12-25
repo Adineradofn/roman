@@ -31,7 +31,7 @@ OutputBaseFilename=Roman-Setup-{#AppVersion}
 
 [Messages]
 WelcomeLabel2=This will install [name/ver] on your computer.%n%nSetup includes Python and downloads the other parts Roman needs (about 200 MB, plus ffmpeg if you don't have it), so keep your internet connection on. It usually takes a few minutes.
-FinishedLabel=Roman is installed. The first time you process a clip, it also downloads the speech model (about 500 MB).
+FinishedLabel=Roman is installed. The first time you process a video, it also downloads the speech model (about 500 MB).
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
