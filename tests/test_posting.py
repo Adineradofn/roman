@@ -23,6 +23,11 @@ class PostingTests(unittest.TestCase):
         record = posting.update_record("clip-1", lambda r: r.update(hook="Wait\nfor it"))
         self.assertEqual(posting.suggested_text(record)[0], "Wait for it")
 
+    def test_youtube_videos_are_not_called_twitch_clips(self):
+        posting.save_source("yt", {"title": "Talk", "channel": "Ado"}, "https://www.youtube.com/watch?v=abc")
+        description = posting.suggested_text(posting.read_record("yt"))[1]
+        self.assertEqual(description, "Clip from Ado on YouTube\nhttps://www.youtube.com/watch?v=abc\n\n#ado")
+
     def test_missing_details_leave_no_odd_hashtags(self):
         self.assertEqual(posting.suggested_text({}), ("", "#twitchclips"))
         self.assertEqual(posting.source_details({"categories": [None]})["game"], "")

@@ -75,31 +75,6 @@ def _is_url(source):
     return str(source or "").startswith(("http://", "https://"))
 
 
-def _resolve_url_media(url):
-    """Resolve duration and a direct audio stream URL via yt-dlp (no download)."""
-    try:
-        import yt_dlp
-    except Exception:
-        log("WARNING: yt-dlp not available; cannot resolve VOD audio for fallback.")
-        return 0.0, None
-    ydl_opts = {"quiet": True, "no_warnings": True, "skip_download": True}
-    try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=False)
-    except Exception as exc:
-        log(f"WARNING: could not resolve VOD metadata ({exc})")
-        return 0.0, None
-    duration = float(info.get("duration") or 0.0)
-    audio_url = None
-    for fmt in info.get("formats") or []:
-        if fmt.get("vcodec") == "none" and fmt.get("acodec") != "none" and fmt.get("url"):
-            audio_url = fmt["url"]
-            break
-    if not audio_url:
-        audio_url = info.get("url")
-    return duration, audio_url
-
-
 # --------------------------------------------------------------------------- #
 # Chat acquisition
 # --------------------------------------------------------------------------- #
@@ -631,21 +606,21 @@ def find_candidates(source, segments=None, duration=None, video_path=None):
                         duration = 0.0
             rms_db = read_rms_per_second(video_path)
         elif _is_url(source):
-            log("No chat candidates; falling back to URL audio-energy detection (no full VOD download).")
-            url_duration, audio_url = _resolve_url_media(source)
-            if not duration:
-                duration = url_duration
-            probe_seconds = min(float(duration or 0), 900.0) if duration else 900.0
-            if audio_url:
-                rms_db = read_rms_per_second(audio_url, duration=probe_seconds, max_seconds=probe_seconds)
-                if not duration:
-                    duration = probe_seconds
-            else:
-                log("WARNING: could not resolve audio stream for URL fallback.")
+            log("No chat candidates; looking for moments in the whole video (no full VOD download).")
+            try:
+                try:
+                    import moments
+                except ImportError:
+                    from scripts import moments
+                info, found = moments.find(source)
+                duration = duration or info["duration"]
+                candidates.extend({**item, "reason": "most replayed" if info["replays"] else "audio energy"} for item in found)
+            except moments.MomentError as exc:
+                log(f"WARNING: could not search the video ({exc})")
         if rms_db:
             candidates.extend(score_audio_windows(rms_db))
             log(f"Audio fallback: {len(candidates)} candidate(s).")
-        elif not messages:
+        elif not messages and not candidates:
             log("WARNING: no chat data and no audio samples available for highlight detection.")
 
     snapped = []

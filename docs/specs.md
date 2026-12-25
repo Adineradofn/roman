@@ -45,13 +45,14 @@
 ## Adding videos
 - `scripts/add_video.py files|links <list.txt>` is what the Add video page runs. Each item prints one `ROMAN_RESULT {json}` line (`name`, `status`: added/duplicate/failed, `reason`, `detail`).
 - Files: checked with ffprobe, then copied (`.mp4`), rewrapped without re-encoding, or converted to H.264/AAC when the format needs it. The id is made from the file name (`A-Z a-z 0-9 -`) and is never reused. State entries get `source: "local"`, `source_name` and `source_size`, which also detect files that were already added.
-- Links: Twitch clips are downloaded whole; VOD and YouTube links use the highlight ingest below.
+- Links: Twitch clips are downloaded whole. Long videos (Twitch VOD, YouTube) go through the moment search below; videos up to 60 seconds are saved whole.
 
-## VOD/YouTube highlight ingest (segment-only)
-- Input: Twitch VOD (`twitch.tv/videos/<id>`) / YouTube URL.
-- `scripts/highlights.py` detects candidates (chat spikes via TwitchDownloaderCLI when available; otherwise audio energy via the ffmpeg/yt-dlp stream URL, without downloading the full VOD) and writes `data/candidates.json`:
-  `{"source","generated_at","count","candidates":[{"start","end","score","reason"}]}`.
-- `scripts/fetch.py` / `scripts/main.py --vod-url <url>` download only the candidate sections via yt-dlp `--download-sections` + `--force-keyframes-at-cuts` (needs ffmpeg/ffprobe). There is no full-VOD fallback; without candidates or sections, the run fails with a clear error.
+## Moments in long videos (never a full download)
+- `scripts/moments.py` finds them. YouTube's most-replayed graph is used alone when its steps are at most 40 seconds. With longer steps the sound narrows each part down, and without a graph the sound decides. The sound is fetched into `data/scan/`, measured, and always deleted.
+- `add_video.py links` saves the result in `data/moments/<id>.json`. If the sound is larger than 100 MB, `moments` stays `null` until the user starts `add_video.py scan`. `add_video.py cut` (`<id> <start> <end>` per line) saves each chosen part as `videos/raw/<id>_<start>-<end>.mp4`.
+- `fetch.download_section` downloads one part with yt-dlp `--download-sections` + `--force-keyframes-at-cuts` (one range per call; yt-dlp rejects a comma-separated list). It tries up to 4 times, because YouTube refuses some requests at random (HTTP 403).
+- `ROMAN_PROGRESS <percent>` lines show progress in the window header.
+- CLI: `scripts/fetch.py <url>` and `scripts/main.py --vod-url <url>` save the best 3 parts, one file each. `scripts/highlights.py` uses chat spikes when TwitchDownloaderCLI is available, otherwise `moments.py`, and writes `data/candidates.json`.
 
 ## Verification commands
 - ` .venv\Scripts\python.exe -m py_compile scripts\<file>.py`

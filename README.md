@@ -69,8 +69,9 @@ Things to know:
 
 **From a link:** paste a Twitch or YouTube link and choose **Download**.
 
-- Twitch clips are downloaded whole.
-- For full Twitch streams (VODs) and YouTube videos, Roman looks for highlights and downloads only those parts.
+- **Twitch clips** are saved right away.
+- **Long videos** (Twitch streams and YouTube) are never downloaded whole. Roman scans them for the liveliest moments, like a netrunner skimming a braindance. Tick the ones you want, or type your own times, and each one becomes its own video.
+- YouTube often shares which parts are replayed most, so that takes only seconds. Otherwise Roman listens to the whole video, which uses about 90 MB of internet data per hour of Twitch stream, or about 20 MB per hour of YouTube video. It asks first when that is more than 100 MB, and deletes the sound afterwards.
 
 ### 2. Process — the ripperdoc's chair
 

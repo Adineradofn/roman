@@ -10,6 +10,7 @@
     dashboard: null,
     fetch: null,
     links: '',
+    picks: {},
     advancedOpen: false,
     process: null,
     post: { clips: [], tab: 'to_post', selected: '', file: '', dirty: null, saveTimer: 0, saving: Promise.resolve(true), tried: new Set(), loading: new Set() },
@@ -67,7 +68,26 @@
       'fetch.link_sub': 'Twitch clips, Twitch streams (VODs) and YouTube videos.',
       'fetch.urls_label': 'Links (one per line)',
       'fetch.link_placeholder': 'Paste a Twitch or YouTube link here',
-      'fetch.link_note': 'For streams and YouTube videos, Roman downloads only the best moments it finds.',
+      'fetch.link_note': 'Clips are saved right away. For long videos, you choose which moments to save.',
+      'fetch.moments_title': 'Choose moments',
+      'fetch.moments_sub': 'Tick what you want to keep. Each one becomes its own video.',
+      'fetch.moments_scan': 'Find the best moments',
+      'fetch.moments_scan_note': 'Roman listens to the whole video to find where it gets lively. This uses about {size} of internet data. The sound is deleted afterwards.',
+      'fetch.moments_none': 'No clear moments found. Add your own times below.',
+      'fetch.moments_seconds': '{count} sec',
+      'fetch.moments_strength': 'How lively: {percent}%',
+      'fetch.moments_watch': 'Watch',
+      'fetch.moments_watch_hint': 'Open this moment in your browser',
+      'fetch.moments_saved': 'Saved',
+      'fetch.moments_own': 'Your own time',
+      'fetch.moments_start': 'Start',
+      'fetch.moments_end': 'End',
+      'fetch.moments_add': 'Add',
+      'fetch.moments_bad_time': 'Write the times like 12:30 or 1:02:30, with the end after the start and inside the video ({length}).',
+      'fetch.moments_save': 'Save {count} selected',
+      'fetch.moments_close': 'Close',
+      'fetch.result_choose': 'Choose your moments below.',
+      'fetch.reason_scan': 'could not listen to this video.',
       'fetch.fetch_links': 'Download',
       'fetch.result_added': '{count} added.',
       'fetch.result_duplicate': '{count} already in your videos.',
@@ -95,8 +115,6 @@
       'fetch.advanced_sub': 'Automatic search and saved links',
       'fetch.scan': 'Get a new Valorant clip',
       'fetch.scan_note': 'Looks on TwitchTracker and downloads one new clip. That site often blocks Roman; then your saved links are used.',
-      'fetch.find_moments': 'Find moments in a stream',
-      'fetch.moments_note': 'Lists the best moments of the first link in the box above, without downloading. The list appears in Logs & Status.',
       'fetch.saved_label': 'Saved links (one per line)',
       'fetch.saved_note': 'Used by the Valorant search and the automatic run. Lines starting with # are ignored.',
       'fetch.save_urls': 'Save links',
@@ -227,7 +245,26 @@
       'fetch.link_sub': 'Clip Twitch, siaran Twitch (VOD), dan video YouTube.',
       'fetch.urls_label': 'Tautan (satu per baris)',
       'fetch.link_placeholder': 'Tempel tautan Twitch atau YouTube di sini',
-      'fetch.link_note': 'Untuk siaran dan video YouTube, Roman hanya mengunduh momen terbaik yang ditemukan.',
+      'fetch.link_note': 'Clip langsung disimpan. Untuk video panjang, kamu pilih momen mana yang disimpan.',
+      'fetch.moments_title': 'Pilih momen',
+      'fetch.moments_sub': 'Centang yang mau disimpan. Setiap momen jadi video sendiri.',
+      'fetch.moments_scan': 'Cari momen terbaik',
+      'fetch.moments_scan_note': 'Roman mendengarkan seluruh video untuk mencari bagian yang ramai. Ini memakai sekitar {size} data internet. Suaranya dihapus setelah itu.',
+      'fetch.moments_none': 'Tidak ada momen yang jelas. Tambahkan waktumu sendiri di bawah.',
+      'fetch.moments_seconds': '{count} dtk',
+      'fetch.moments_strength': 'Tingkat keramaian: {percent}%',
+      'fetch.moments_watch': 'Tonton',
+      'fetch.moments_watch_hint': 'Buka momen ini di browser',
+      'fetch.moments_saved': 'Tersimpan',
+      'fetch.moments_own': 'Waktumu sendiri',
+      'fetch.moments_start': 'Mulai',
+      'fetch.moments_end': 'Selesai',
+      'fetch.moments_add': 'Tambah',
+      'fetch.moments_bad_time': 'Tulis waktu seperti 12:30 atau 1:02:30, dengan selesai setelah mulai dan masih di dalam video ({length}).',
+      'fetch.moments_save': 'Simpan {count} pilihan',
+      'fetch.moments_close': 'Tutup',
+      'fetch.result_choose': 'Pilih momenmu di bawah.',
+      'fetch.reason_scan': 'video ini tidak bisa didengarkan.',
       'fetch.fetch_links': 'Unduh',
       'fetch.result_added': '{count} ditambahkan.',
       'fetch.result_duplicate': '{count} sudah ada di videomu.',
@@ -255,8 +292,6 @@
       'fetch.advanced_sub': 'Pencarian otomatis dan tautan tersimpan',
       'fetch.scan': 'Ambil clip Valorant baru',
       'fetch.scan_note': 'Mencari di TwitchTracker dan mengunduh satu clip baru. Situs itu sering memblokir Roman; kalau begitu tautan tersimpan yang dipakai.',
-      'fetch.find_moments': 'Cari momen di siaran',
-      'fetch.moments_note': 'Menampilkan momen terbaik dari tautan pertama di kotak atas, tanpa mengunduh. Daftarnya muncul di Log & Status.',
       'fetch.saved_label': 'Tautan tersimpan (satu per baris)',
       'fetch.saved_note': 'Dipakai pencarian Valorant dan proses otomatis. Baris yang diawali # diabaikan.',
       'fetch.save_urls': 'Simpan tautan',
@@ -461,7 +496,7 @@
         ? 'border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary'
         : 'border-light-success dark:border-dark-success text-light-success dark:text-dark-success');
     icon.textContent = state.busy ? 'sync' : 'check_circle';
-    text.textContent = state.busy ? `Running: ${state.job.job_name || 'job'}` : t('common.idle');
+    text.textContent = state.busy ? `Running: ${state.job.job_name || 'job'}${state.job.progress ? ` ${state.job.progress}%` : ''}` : t('common.idle');
     document.querySelectorAll('[data-busy-disable]').forEach((el) => { el.disabled = state.busy; });
   }
 
@@ -589,7 +624,135 @@
     $('page-dashboard').querySelector('[data-action="open-final"]')?.addEventListener('click', () => openPath('final'));
   }
 
-  const ADD_JOBS = ['Add videos', 'Download links'];
+  const ADD_JOBS = ['Add videos', 'Download links', 'Find moments', 'Download moments'];
+  const SUGGESTED = 3;
+
+  function clockTime(seconds) {
+    const total = Math.max(0, Math.round(seconds));
+    const parts = [Math.floor(total / 60) % 60, total % 60];
+    const hours = Math.floor(total / 3600);
+    return hours ? [hours, ...parts].map((n, i) => (i ? String(n).padStart(2, '0') : n)).join(':') : `${parts[0]}:${String(parts[1]).padStart(2, '0')}`;
+  }
+
+  function parseTime(text) {
+    const parts = String(text || '').trim().split(':');
+    if (parts.length > 3 || !parts.every((n) => /^\d+$/.test(n))) return null;
+    return parts.reduce((sum, n) => sum * 60 + Number(n), 0);
+  }
+
+  const momentKey = (m) => `${m.start}-${m.end}`;
+
+  function momentRows(video) {
+    const saved = new Set((video.saved || []).map(([start, end]) => `${start}-${end}`));
+    let picks = state.picks[video.id];
+    if (!picks || (picks.waiting && video.moments)) {
+      const best = [...(video.moments || [])].sort((a, b) => b.score - a.score).slice(0, SUGGESTED).map(momentKey);
+      picks = { waiting: !video.moments, own: picks?.own || [], on: new Set([...(picks?.on || []), ...best]) };
+      state.picks[video.id] = picks;
+    }
+    const rows = new Map();
+    for (const m of [...(video.moments || []), ...picks.own, ...(video.saved || []).map(([start, end]) => ({ start, end }))]) {
+      if (!rows.has(momentKey(m))) rows.set(momentKey(m), m);
+    }
+    return [...rows.values()].sort((a, b) => a.start - b.start).map((m) => ({ ...m, saved: saved.has(momentKey(m)), on: picks.on.has(momentKey(m)) }));
+  }
+
+  function momentPanel(video) {
+    const rows = momentRows(video);
+    const chosen = rows.filter((m) => m.on && !m.saved).length;
+    const size = video.sound_mb >= 1000 ? `${(video.sound_mb / 1000).toFixed(1)} GB` : `${video.sound_mb} MB`;
+    return `
+      <section class="panel mb-4" data-video="${esc(video.id)}" aria-label="${esc(t('fetch.moments_title'))}: ${esc(video.title)}">
+        <div class="panel-header flex items-start justify-between gap-4">
+          <div class="min-w-0">
+            <h2 class="font-headline text-headline-sm">${esc(t('fetch.moments_title'))}</h2>
+            <p class="mt-1 text-body-md moment-title">${esc(video.title)}</p>
+            <p class="small-note">${esc([video.channel, clockTime(video.duration)].filter(Boolean).join(' · '))}</p>
+          </div>
+          <button class="btn-ghost shrink-0" data-moments="close"><span class="material-symbols-outlined text-[16px]">close</span>${esc(t('fetch.moments_close'))}</button>
+        </div>
+        <div class="panel-body">
+          ${video.moments ? '' : `
+            <div class="flex items-center gap-4 mb-4">
+              <button class="btn-primary shrink-0" data-busy-disable data-moments="scan"><span class="material-symbols-outlined text-[18px]">graphic_eq</span>${esc(t('fetch.moments_scan'))}</button>
+              <p class="small-note">${esc(t('fetch.moments_scan_note', { size }))}</p>
+            </div>`}
+          ${video.moments && !video.moments.length ? `<p class="small-note mb-3">${esc(t('fetch.moments_none'))}</p>` : ''}
+          ${rows.length ? `<p class="small-note mb-2">${esc(t('fetch.moments_sub'))}</p>
+          <ul class="moment-list">${rows.map((m) => `
+            <li>
+              <label>
+                <input type="checkbox" data-moment="${momentKey(m)}" ${m.saved || m.on ? 'checked' : ''} ${m.saved ? 'disabled' : ''}>
+                <span class="mono">${clockTime(m.start)} – ${clockTime(m.end)}</span>
+                <span class="small-note">${esc(t('fetch.moments_seconds', { count: m.end - m.start }))}</span>
+              </label>
+              ${m.score ? `<span class="moment-bar" role="img" title="${esc(t('fetch.moments_strength', { percent: Math.round(m.score * 100) }))}" aria-label="${esc(t('fetch.moments_strength', { percent: Math.round(m.score * 100) }))}"><span style="width:${Math.round(m.score * 100)}%"></span></span>` : '<span></span>'}
+              ${m.saved ? `<span class="status-chip chip-done"><span class="material-symbols-outlined text-[14px]">done_all</span>${esc(t('fetch.moments_saved'))}</span>` : '<span></span>'}
+              <button class="btn-ghost" data-moments="watch" data-start="${m.start}" title="${esc(t('fetch.moments_watch_hint'))}"><span class="material-symbols-outlined text-[16px]">open_in_new</span>${esc(t('fetch.moments_watch'))}</button>
+            </li>`).join('')}</ul>` : ''}
+          <div class="moment-actions">
+            <form data-moments="own">
+              <span class="small-note">${esc(t('fetch.moments_own'))}</span>
+              <input class="input mono" name="start" placeholder="12:30" aria-label="${esc(t('fetch.moments_start'))}" autocomplete="off">
+              <span aria-hidden="true">–</span>
+              <input class="input mono" name="end" placeholder="13:10" aria-label="${esc(t('fetch.moments_end'))}" autocomplete="off">
+              <button class="btn-ghost" type="submit"><span class="material-symbols-outlined text-[16px]">add</span>${esc(t('fetch.moments_add'))}</button>
+            </form>
+            <button class="btn-primary" data-busy-disable data-moments="save" ${chosen ? '' : 'hidden'}><span class="material-symbols-outlined text-[18px]">download</span><span>${esc(t('fetch.moments_save', { count: chosen }))}</span></button>
+          </div>
+        </div>
+      </section>`;
+  }
+
+  function renderMoments() {
+    const box = $('moment-panels');
+    if (!box) return;
+    const videos = state.fetch?.found || [];
+    box.innerHTML = videos.map(momentPanel).join('');
+    videos.forEach((video) => {
+      const el = box.querySelector(`[data-video="${cssEscape(video.id)}"]`);
+      const picks = state.picks[video.id];
+      const on = (name, event, fn) => el.querySelectorAll(`[data-moments="${name}"]`).forEach((node) => node.addEventListener(event, fn));
+      el.querySelectorAll('[data-moment]').forEach((input) => input.addEventListener('change', () => {
+        picks.on[input.checked ? 'add' : 'delete'](input.dataset.moment);
+        const count = momentRows(video).filter((m) => m.on && !m.saved).length;
+        const save = el.querySelector('[data-moments="save"]');
+        save.hidden = !count;
+        save.lastElementChild.textContent = t('fetch.moments_save', { count });
+      }));
+      on('watch', 'click', async (e) => {
+        const r = await apiCall('watch_moment', video.id, Number(e.currentTarget.dataset.start));
+        if (!r.ok) toast(r.error, 'error');
+      });
+      on('scan', 'click', () => runAction(() => apiCall('scan_moments', video.id)));
+      on('save', 'click', () => runAction(() => apiCall('download_moments', video.id, momentRows(video).filter((m) => m.on && !m.saved).map((m) => [m.start, m.end]))));
+      on('close', 'click', async () => {
+        const r = await apiCall('close_moments', video.id);
+        if (!r.ok) { toast(r.error, 'error'); return; }
+        delete state.picks[video.id];
+        state.fetch.found = state.fetch.found.filter((v) => v.id !== video.id);
+        renderMoments();
+      });
+      on('own', 'submit', (e) => {
+        e.preventDefault();
+        const start = parseTime(e.target.start.value);
+        const end = parseTime(e.target.end.value);
+        if (start === null || end === null || end <= start || end > Math.ceil(video.duration)) {
+          toast(t('fetch.moments_bad_time', { length: clockTime(video.duration) }), 'warn');
+          return;
+        }
+        picks.own.push({ start, end });
+        picks.on.add(`${start}-${end}`);
+        renderMoments();
+      });
+    });
+    setBusyUI(state.job);
+  }
+
+  function resultName(name) {
+    const cut = /^(vod_[\w-]+) (\d+) (\d+)$/.exec(name);
+    return cut ? `${clockTime(cut[2])} – ${clockTime(cut[3])}` : name;
+  }
 
   function addResult(job) {
     const results = job?.results || [];
@@ -598,13 +761,14 @@
     const failed = of('failed');
     const added = of('added').length;
     const duplicate = of('duplicate').length;
+    if (!added && !duplicate && !failed.length) return '';
     const known = (reason) => (i18n.en[`fetch.reason_${reason}`] ? reason : 'other');
     return `
       <section class="panel add-result ${failed.length ? 'has-problem' : ''}" role="status">
         <div class="min-w-0">
           ${added || duplicate ? `<p class="font-semibold">${added ? esc(t('fetch.result_added', { count: added })) : ''} ${duplicate ? esc(t('fetch.result_duplicate', { count: duplicate })) : ''}</p>` : ''}
           ${failed.length ? `<p class="font-semibold">${esc(t('fetch.result_failed', { count: failed.length }))}</p>
-          <ul class="add-problems">${failed.map((r) => `<li><span class="mono">${esc(r.name)}</span>: ${esc(t(`fetch.reason_${known(r.reason)}`))}${r.detail ? `<span class="small-note block">${esc(r.detail)}</span>` : ''}</li>`).join('')}</ul>` : ''}
+          <ul class="add-problems">${failed.map((r) => `<li><span class="mono">${esc(resultName(r.name))}</span>: ${esc(t(`fetch.reason_${known(r.reason)}`))}${r.detail ? `<span class="small-note block">${esc(r.detail)}</span>` : ''}</li>`).join('')}</ul>` : ''}
         </div>
         ${added || duplicate ? `<button class="btn-ghost" data-action="go-process">${esc(t('fetch.next'))}<span class="material-symbols-outlined text-[16px]">arrow_forward</span></button>` : ''}
       </section>`;
@@ -622,6 +786,7 @@
     const text = [
       added && t('fetch.result_added', { count: added }),
       duplicate && t('fetch.result_duplicate', { count: duplicate }),
+      results.some((r) => r.status === 'choose') && t('fetch.result_choose'),
       failed && t('fetch.result_failed', { count: failed }).replace(/:$/, '.'),
     ].filter(Boolean).join(' ');
     toast(text || t('toast.job_failed', { name: job.job_name, code: job.exit_code }), failed || !text ? 'error' : 'success');
@@ -647,6 +812,7 @@
         <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(t('fetch.subtitle'))}</p>
       </div>
       ${addResult(state.job)}
+      <div id="moment-panels"></div>
       <div class="grid grid-cols-12 gap-4">
         ${panel(t('fetch.file_title'), t('fetch.file_sub'), `
           <button class="btn-primary add-choose" data-busy-disable data-action="add-videos"><span class="material-symbols-outlined text-[28px]">video_file</span>${esc(t('fetch.choose'))}</button>
@@ -702,10 +868,6 @@
               <p class="small-note mt-2">${esc(t('fetch.scan_note'))}</p>
             </div>
             <div>
-              <button class="btn-ghost" data-busy-disable data-action="find-moments"><span class="material-symbols-outlined text-[16px]">auto_awesome</span>${esc(t('fetch.find_moments'))}</button>
-              <p class="small-note mt-2">${esc(t('fetch.moments_note'))}</p>
-            </div>
-            <div>
               <label class="field-label" for="manual-urls">${esc(t('fetch.saved_label'))}</label>
               <textarea id="manual-urls" class="textarea mono" spellcheck="false">${esc(d.manual_urls || '')}</textarea>
               <p class="small-note mt-2">${esc(t('fetch.saved_note'))}</p>
@@ -757,11 +919,7 @@
       await runAction(() => apiCall('run_fetch_links', state.links));
     });
     p.querySelector('[data-action="scan-channel"]').addEventListener('click', async () => { await runAction(() => apiCall('run_fetch')); });
-    p.querySelector('[data-action="find-moments"]').addEventListener('click', async () => {
-      const first = state.links.split(/\r?\n/).map(s=>s.trim()).find(s=>s && !s.startsWith('#'));
-      if (!first) { toast(t('toast.paste_url'), 'warn'); return; }
-      await runAction(() => apiCall('run_find_moments', first));
-    });
+    renderMoments();
   }
   async function loadProcess() {
     const d = await apiCall('get_process_data');

@@ -8,7 +8,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from scripts import add_video, fetch, posting
+from scripts import add_video, fetch, moments, posting
 
 
 class AddVideoTests(unittest.TestCase):
@@ -27,6 +27,7 @@ class AddVideoTests(unittest.TestCase):
             (fetch, "RAW_DIR", self.raw),
             (fetch, "STATE_FILE", self.dir / "data" / "state.json"),
             (posting, "POSTS_DIR", self.dir / "data" / "posts"),
+            (add_video, "MOMENTS_DIR", self.dir / "data" / "moments"),
         ):
             patch = mock.patch.object(module, name, value)
             patch.start()
@@ -58,9 +59,11 @@ class AddVideoTests(unittest.TestCase):
         self.assertEqual(add_video.unique_id("trip", used), "trip-4")
 
     def test_links_are_recognised(self):
-        self.assertEqual(add_video.link_id("clips.twitch.tv/Abc-1?x=1"), ("Abc-1", "https://clips.twitch.tv/Abc-1", "manual"))
+        self.assertEqual(add_video.link_id("clips.twitch.tv/Abc-1?x=1"), ("Abc-1", "https://clips.twitch.tv/Abc-1", False))
         self.assertEqual(add_video.link_id("https://www.twitch.tv/videos/123")[0], "vod_123")
-        self.assertEqual(add_video.link_id("https://youtu.be/dQw4w9WgXcQ")[0], "vod_dQw4w9WgXcQ")
+        youtube = ("vod_dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", True)
+        for link in ("https://youtu.be/dQw4w9WgXcQ?si=a", "youtube.com/watch?list=PL1&v=dQw4w9WgXcQ&t=9s", "https://www.youtube.com/shorts/dQw4w9WgXcQ"):
+            self.assertEqual(add_video.link_id(link), youtube)
         self.assertIsNone(add_video.link_id("https://example.com/video"))
 
     def test_a_downloaded_link_keeps_earlier_work(self):
@@ -79,6 +82,35 @@ class AddVideoTests(unittest.TestCase):
         entry = fetch.load_state()["processed"]["Abc"]
         self.assertEqual(entry["final_file"], "videos/final/Abc.mp4")
         self.assertNotIn("error", entry)
+
+    def test_long_videos_offer_moments_and_save_the_chosen_ones(self):
+        info = {
+            "title": "Big stream", "channel": "Ado", "duration": 7200.0, "sound_mb": 200, "replays": [],
+            "chapters": [{"title": "Just Chatting", "start": 0}, {"title": "VALORANT", "start": 3000}],
+        }
+        found = [{"start": 3600, "end": 3635, "score": 1.0}]
+        link = "https://www.twitch.tv/videos/123"
+        with mock.patch.object(moments, "lookup", return_value=info), mock.patch.object(moments, "find_moments", return_value=found) as find:
+            self.assertEqual(self.run_all([link], "links")[0]["status"], "choose")
+            find.assert_not_called()
+            self.assertIsNone(add_video.read_moments("vod_123")["moments"])
+            self.assertEqual(self.run_all(["vod_123"], "scan")[0]["status"], "choose")
+            self.assertEqual(add_video.read_moments("vod_123")["moments"], found)
+
+        def download(url, start, end, target):
+            if start == 1:
+                return "HTTP Error 403"
+            target.write_bytes(b"x")
+
+        with mock.patch.object(fetch, "download_section", side_effect=download):
+            results = self.run_all(["vod_123 3600 3635", "vod_123 1 9", "vod_123 3600 3635"], "cut")
+        self.assertEqual([r["status"] for r in results], ["added", "failed", "duplicate"])
+        self.assertTrue((self.raw / "vod_123_3600-3635.mp4").is_file())
+        title, description = posting.suggested_text(posting.read_record("vod_123_3600-3635"))
+        self.assertEqual(title, "Big stream")
+        self.assertIn("#ado #valorant #twitchclips", description)
+        with self.assertRaises(ValueError):
+            add_video.moments_file("../state")
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
     def test_files_become_mp4_and_the_original_is_kept(self):

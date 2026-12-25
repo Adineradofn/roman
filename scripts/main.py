@@ -692,9 +692,7 @@ def step_vod_url(url: str) -> tuple[str, list[Path], str | None]:
         print(reason)
         return "FAILED", [], reason
     before = snapshot_paths(RAW_DIR, "*.mp4")
-    vod_match = fetch_module.VOD_URL_RE.search(url)
-    vod_id = vod_match.group(1) if vod_match else f"vod_{abs(hash(url)) % 10**8}"
-    clip_id = f"vod_{vod_id}"
+    clip_id = f"vod_{(fetch_module.VOD_URL_RE.search(url) or fetch_module.YOUTUBE_VIDEO_RE.search(url)).group(1)}"
     path, error = fetch_module.download_clip(clip_id, url, sections=None)
     new_files = detect_new_mp4_files(RAW_DIR, before)
     if path is None:

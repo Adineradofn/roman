@@ -52,6 +52,9 @@ desktop.ini
 data/state.json
 data/posts/
 data/workflow_state.json
+data/moments/
+data/scan/
+data/part_*/
 !videos/raw/.gitkeep
 !videos/ready/.gitkeep
 !videos/final/.gitkeep

@@ -76,15 +76,26 @@ class LayoutTests(unittest.TestCase):
 
 
 class FetchSegmentTests(unittest.TestCase):
-    def test_build_segment_download_command(self):
-        cmd = fetch.build_segment_download_command(
-            Path("D:/tmp/out.mp4"), "https://www.twitch.tv/videos/123", [(10.0, 40.0), (70.0, 95.0)]
-        )
-        joined = " ".join(cmd)
-        self.assertIn("--download-sections", cmd)
-        self.assertIn("*10.000-40.000,*70.000-95.000", joined)
+    def test_segment_command_is_accepted_by_the_downloader(self):
+        import yt_dlp
+
+        cmd = fetch.build_segment_download_command(Path("D:/tmp/out.mp4"), "https://www.twitch.tv/videos/123", 10, 40)
         self.assertIn("--force-keyframes-at-cuts", cmd)
-        self.assertIn("--write-info-json", cmd)
+        options = yt_dlp.parse_options(cmd[cmd.index("--no-playlist"):]).ydl_opts
+        parts = list(options["download_ranges"]({"chapters": [], "duration": 99}, None))
+        self.assertEqual([(part["start_time"], part["end_time"]) for part in parts], [(10, 40)])
+
+    def test_each_section_becomes_its_own_file_and_one_failure_is_not_fatal(self):
+        def download(url, start, end, target):
+            if start == 70:
+                return "failed"
+            target.write_bytes(b"x")
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(fetch, "RAW_DIR", Path(folder)), \
+             mock.patch.object(fetch, "download_section", side_effect=download):
+            path, error = fetch.download_vod_segments("u", [(10, 40), (70, 95), (100, 120)], "vod_1")
+            self.assertEqual((path.name, error), ("vod_1_10-40.mp4", None))
+            self.assertEqual(sorted(p.name for p in Path(folder).iterdir()), ["vod_1_10-40.mp4", "vod_1_100-120.mp4"])
 
     def test_vod_without_sections_refuses_full_download(self):
         with mock.patch.object(fetch, "_ffmpeg_on_path", return_value=True), \

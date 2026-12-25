@@ -108,12 +108,13 @@ def suggested_text(record):
     if source.get("local"):
         return title, ""
     streamer = source.get("streamer") or ""
+    youtube = "youtube.com/" in str(source.get("url") or "")
     lines = []
     if streamer:
-        lines.append(f"Clip from {streamer} on Twitch")
+        lines.append(f"Clip from {streamer} on {'YouTube' if youtube else 'Twitch'}")
     if source.get("url"):
         lines.append(source["url"])
-    tags = [_hashtag(streamer), _hashtag(source.get("game")), "#twitchclips"]
+    tags = [_hashtag(streamer), _hashtag(source.get("game")), "" if youtube else "#twitchclips"]
     if lines:
         lines.append("")
     lines.append(" ".join(dict.fromkeys(tag for tag in tags if tag)))

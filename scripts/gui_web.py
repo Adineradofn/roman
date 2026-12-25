@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import traceback
+import webbrowser
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -44,9 +45,9 @@ except Exception:
     from scripts import posting
 
 try:
-    from add_video import RESULT_PREFIX, VIDEO_EXTENSIONS
+    import add_video
 except ImportError:
-    from scripts.add_video import RESULT_PREFIX, VIDEO_EXTENSIONS
+    from scripts import add_video
 
 SCRIPTS_DIR = BASE_DIR / "scripts"
 CONFIG_FILE = BASE_DIR / "config" / "config.json"
@@ -137,6 +138,24 @@ def _raw_rows():
             "status": "DONE" if p.name in done else "READY" if p.name in ready_names else "CUT" if p.name in cut_names else "PENDING",
         })
     return rows
+
+
+def _found_moments():
+    """Long videos whose moments the user can still choose from, newest first."""
+    found = []
+    paths = add_video.MOMENTS_DIR.glob("*.json") if add_video.MOMENTS_DIR.is_dir() else []
+    for path in sorted(paths, key=lambda p: p.stat().st_mtime, reverse=True):
+        try:
+            data = add_video.read_moments(path.stem)
+            saved = []
+            for clip in RAW_DIR.glob(f"{path.stem}_*-*.mp4"):
+                start, _, end = clip.stem[len(path.stem) + 1:].partition("-")
+                if start.isdigit() and end.isdigit():
+                    saved.append([int(start), int(end)])
+            found.append({**data, "id": path.stem, "saved": saved})
+        except (OSError, ValueError):
+            continue
+    return found
 
 
 def _post_clips(processed=None):
@@ -329,6 +348,7 @@ class Api:
         self.job_name = None
         self.job_lines = []
         self.job_results = []
+        self.job_progress = None
         self.job_exit_code = None
         self._lock = threading.Lock()
 
@@ -340,12 +360,18 @@ class Api:
                 "exit_code": self.job_exit_code,
                 "lines_tail": self.job_lines[-200:],
                 "results": list(self.job_results),
+                "progress": self.job_progress,
             }
 
     def _push_line(self, line):
-        if line.startswith(RESULT_PREFIX):
+        if line.startswith(add_video.RESULT_PREFIX):
             with self._lock:
-                self.job_results.append(json.loads(line[len(RESULT_PREFIX):]))
+                self.job_results.append(json.loads(line[len(add_video.RESULT_PREFIX):]))
+                self.job_progress = None
+            return
+        if line.startswith(add_video.PROGRESS_PREFIX):
+            with self._lock:
+                self.job_progress = int(line[len(add_video.PROGRESS_PREFIX):])
             return
         with self._lock:
             self.job_lines.append(line)
@@ -443,6 +469,7 @@ class Api:
             "video_orientation": _load_config_value("video_orientation", "vertical", ("vertical", "horizontal")),
             "raw_files": raw[:100],
             "raw_count": len(raw),
+            "found": _found_moments(),
             "job": self._snapshot_job(),
         }
 
@@ -555,6 +582,7 @@ class Api:
             self.job_name = f"Apply {name}"
             self.job_lines = []
             self.job_results = []
+            self.job_progress = None
             self.job_exit_code = None
         code = 1
         try:
@@ -736,6 +764,7 @@ class Api:
             self.job_name = name
             self.job_lines = []
             self.job_results = []
+            self.job_progress = None
             self.job_exit_code = None
 
         cmd = [str(PY), "-u"] + [str(a) for a in args]
@@ -790,7 +819,7 @@ class Api:
         import webview
 
         indonesian = _load_config_value("ui_language", "en", ("en", "id")) == "id"
-        pattern = ";".join(f"*{ext}" for ext in VIDEO_EXTENSIONS)
+        pattern = ";".join(f"*{ext}" for ext in add_video.VIDEO_EXTENSIONS)
         picked = webview.windows[0].create_file_dialog(
             webview.OPEN_DIALOG,
             allow_multiple=True,
@@ -807,11 +836,47 @@ class Api:
             return {"ok": False, "error": "Tempel minimal 1 link VOD/clip."}
         return self._start_add("links", links, "Download links")
 
-    def run_find_moments(self, url):
-        url = (url or "").strip()
-        if not url:
-            return {"ok": False, "error": "URL kosong."}
-        return self._start_job([str(SCRIPTS_DIR / "find_moments.py"), url], f"Find Moments")
+    def scan_moments(self, video_id):
+        """Listen to a long video to find its best moments."""
+        try:
+            add_video.read_moments(video_id)
+        except (OSError, ValueError) as exc:
+            return {"ok": False, "error": str(exc)}
+        return self._start_add("scan", [video_id], "Find moments")
+
+    def download_moments(self, video_id, ranges):
+        """Download the chosen [start, end] parts of a long video, each as its own video."""
+        try:
+            duration = float(add_video.read_moments(video_id)["duration"])
+            lines = []
+            for start, end in ranges:
+                start, end = int(start), int(end)
+                if not 0 <= start < end <= duration + 1:
+                    raise ValueError(f"Invalid time: {start}-{end}")
+                lines.append(f"{video_id} {start} {end}")
+            if not lines:
+                raise ValueError("Choose at least one moment.")
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            return {"ok": False, "error": str(exc)}
+        return self._start_add("cut", lines, "Download moments")
+
+    def close_moments(self, video_id):
+        try:
+            add_video.moments_file(video_id).unlink(missing_ok=True)
+            return {"ok": True}
+        except (OSError, ValueError) as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def watch_moment(self, video_id, start):
+        """Open the video in the browser at this time."""
+        try:
+            url = add_video.read_moments(video_id)["url"]
+            start = int(start)
+            twitch_time = f"{start // 3600}h{start // 60 % 60}m{start % 60}s"
+            webbrowser.open(f"{url}&t={start}s" if "youtube.com/" in url else f"{url}?t={twitch_time}")
+            return {"ok": True}
+        except (OSError, ValueError, KeyError) as exc:
+            return {"ok": False, "error": str(exc)}
 
     def run_process(self, target_name=None):
         target = (target_name or "").strip()

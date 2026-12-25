@@ -26,6 +26,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import traceback
 from datetime import datetime, timezone
 from pathlib import Path
@@ -51,6 +52,7 @@ CLIP_EXTENSIONS = (".mp4", ".mkv", ".webm", ".mov")
 SOURCE_URL = "https://twitchtracker.com/games/516575/clips"
 REQUEST_TIMEOUT = 30
 DOWNLOAD_TIMEOUT = 300  # seconds per yt-dlp call
+DOWNLOAD_ATTEMPTS = 4  # YouTube refuses some requests at random
 MAX_STATE_ENTRIES = 1000  # trim state.json so it does not grow forever
 
 # Twitch VOD / YouTube video detection
@@ -59,7 +61,7 @@ VOD_URL_RE = re.compile(
     re.IGNORECASE,
 )
 YOUTUBE_VIDEO_RE = re.compile(
-    r"(?:youtube\.com/watch\?v=|youtu\.be/)([A-Za-z0-9_-]{6,})",
+    r"(?:youtube\.com/(?:watch\?(?:[^#\s]*&)?v=|shorts/|live/)|youtu\.be/)([A-Za-z0-9_-]{6,})",
     re.IGNORECASE,
 )
 
@@ -527,106 +529,91 @@ def _ffmpeg_on_path():
     return shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
 
 
-def build_segment_download_command(output_path, url, sections):
-    """Build yt-dlp command to download only the given sections.
-
-    sections: list of (start_sec, end_sec) floats.
-    Uses --download-sections, --force-keyframes-at-cuts, --write-info-json.
-    """
+def build_segment_download_command(output_path, url, start, end):
+    """Build the yt-dlp command that downloads only start-end (seconds) of a video."""
     base_cmd = yt_dlp_command()
     if not base_cmd:
         return None
-    sections_str = ",".join(f"*{s:.3f}-{e:.3f}" for s, e in sections)
-    command = base_cmd + [
+    return base_cmd + [
         "--no-playlist",
         "--no-warnings",
         "--retries", "3",
         "--fragment-retries", "3",
-        "--download-sections", sections_str,
+        "-N", "4",
+        "-S", "res:1080",
+        "--download-sections", f"*{start:.3f}-{end:.3f}",
         "--force-keyframes-at-cuts",
-        "--write-info-json",
         "--merge-output-format", "mp4",
         "-o", str(output_path),
         url,
     ]
-    return command
+
+
+def download_section(url, start, end, target):
+    """Download start-end of a long video to target. Returns None, or an error message."""
+    if not _ffmpeg_on_path():
+        return "ffmpeg/ffprobe not found on PATH; cannot download VOD segments."
+    data_dir = BASE_DIR / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="part_", dir=data_dir, ignore_cleanup_errors=True) as folder:
+        output = Path(folder) / "part.mp4"
+        command = build_segment_download_command(output, url, start, end)
+        if command is None:
+            return "yt-dlp is not installed and no yt-dlp executable was found"
+        error = "segment download failed"
+        for attempt in range(DOWNLOAD_ATTEMPTS):
+            try:
+                result = subprocess.run(
+                    command, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                    timeout=DOWNLOAD_TIMEOUT + 4 * (end - start),
+                )
+            except subprocess.TimeoutExpired:
+                return "segment download timed out"
+            except OSError as exc:
+                return f"could not run yt-dlp ({exc})"
+            if result.returncode == 0 and output.is_file() and output.stat().st_size > 0:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(output, target)
+                return None
+            detail = (result.stderr or result.stdout or "").strip().splitlines()
+            error = detail[-1] if detail else error
+            log(f"Attempt {attempt + 1} failed: {error}")
+        return error
 
 
 def download_vod_segments(source_url, sections, clip_id):
-    """Download only the highlighted sections of a Twitch VOD / YouTube video.
+    """Download the highlighted sections of a Twitch VOD / YouTube video, one file each.
 
-    Falls back to a full-download warning only when sections are empty.
-    Requires ffmpeg on PATH; raises a clear error if missing.
-    Returns (path, None) on success or (None, error_message) on failure.
+    A single section is saved as <clip_id>.mp4, several as <clip_id>_<start>-<end>.mp4.
+    Returns (first path, None) on success or (None, error_message) on failure.
     """
-    RAW_DIR.mkdir(parents=True, exist_ok=True)
-    target = RAW_DIR / f"{clip_id}.mp4"
-    if target.exists() and target.stat().st_size > 0:
-        log(f"File already exists, reusing: {target.name}")
-        return target, None
-
-    if not _ffmpeg_on_path():
-        message = "ffmpeg/ffprobe not found on PATH; cannot download VOD segments."
-        log(f"ERROR: {message}")
-        return None, message
-
-    normalized = []
-    for sec in (sections or []):
-        if sec is None:
-            continue
-        start, end = sec
-        if start is None or end is None:
-            continue
-        start = max(0.0, float(start))
-        end = float(end)
-        if end > start:
-            normalized.append((start, end))
-    sections = normalized
-    if not sections:
+    wanted = []
+    for section in sections or []:
+        start, end = section if section else (None, None)
+        if start is not None and end is not None and float(end) > max(0.0, float(start)):
+            wanted.append((max(0.0, float(start)), float(end)))
+    if not wanted:
         message = "no highlight sections provided; refusing full VOD download"
         log(f"ERROR: {message}")
         return None, message
 
-    command = build_segment_download_command(target, source_url, sections)
-    if command is None:
-        message = "yt-dlp is not installed and no yt-dlp executable was found"
-        log(f"ERROR: {message}")
-        return None, message
-
-    log(f"Downloading segment(s) for {clip_id} from {source_url}")
-    try:
-        result = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            timeout=DOWNLOAD_TIMEOUT,
-        )
-    except subprocess.TimeoutExpired:
-        log(f"ERROR: segment download timed out for {clip_id}")
-        cleanup_partial_files(clip_id)
-        return None, "segment download timed out"
-    except OSError as exc:
-        log(f"ERROR: could not run yt-dlp ({exc})")
-        return None, f"could not run yt-dlp ({exc})"
-
-    if result.returncode != 0:
-        detail = (result.stderr or result.stdout or "").strip().splitlines()
-        log(f"ERROR: segment download failed for {clip_id}: "
-            f"{detail[-1] if detail else 'no output'}")
-        cleanup_partial_files(clip_id)
-        return None, "segment download failed"
-
-    produced = target if target.exists() else None
-    if produced is None:
-        matches = sorted(RAW_DIR.glob(f"{clip_id}.*"))
-        produced = matches[0] if matches else None
-    if produced is None or produced.stat().st_size == 0:
-        log(f"ERROR: yt-dlp finished but no file was found for {clip_id}")
-        cleanup_partial_files(clip_id)
-        return None, "yt-dlp finished but produced no file"
-
-    log(f"Saved {produced.name} ({produced.stat().st_size / 1024:.0f} KB)")
-    return produced, None
+    saved, error = [], None
+    for start, end in wanted:
+        name = clip_id if len(wanted) == 1 else f"{clip_id}_{start:.0f}-{end:.0f}"
+        target = RAW_DIR / f"{name}.mp4"
+        if target.exists() and target.stat().st_size > 0:
+            log(f"File already exists, reusing: {target.name}")
+            saved.append(target)
+            continue
+        log(f"Downloading {start:.0f}s-{end:.0f}s of {source_url}")
+        problem = download_section(source_url, start, end, target)
+        if problem:
+            error = problem
+            log(f"ERROR: {problem}")
+        else:
+            log(f"Saved {target.name} ({target.stat().st_size / 1024:.0f} KB)")
+            saved.append(target)
+    return (saved[0], None) if saved else (None, error)
 
 
 def is_twitch_vod(url):
@@ -675,9 +662,7 @@ def main():
                     sections = pairs
                 else:
                     log("No valid manual sections provided; falling back to auto-detect.")
-            vod_match = VOD_URL_RE.search(first)
-            vod_id = vod_match.group(1) if vod_match else f"vod_{abs(hash(first)) % 10**8}"
-            clip_id = f"vod_{vod_id}"
+            clip_id = f"vod_{(VOD_URL_RE.search(first) or YOUTUBE_VIDEO_RE.search(first)).group(1)}"
             path, error = download_clip(clip_id, first, sections=sections)
             if path is None:
                 log(f"FAILED: {error}")
