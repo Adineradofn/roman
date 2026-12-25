@@ -94,6 +94,18 @@ class JobTests(unittest.TestCase):
         self.assertEqual(self.api.poll_job()["exit_code"], 0)
         self.assertEqual([line for line in (self.dir / "logs" / "pipeline.log").read_text(encoding="utf-8").splitlines() if line in ("one", "two")], ["one", "two"])
 
+    def test_the_speech_download_is_shown_and_can_be_tried_again(self):
+        self.api._push_line("ROMAN_STAGE speech")
+        self.api._push_line("ROMAN_PROGRESS 40")
+        job = self.api._snapshot_job()
+        self.assertEqual((job["stage"], job["progress"]), ("speech", 40))
+        self.api._push_line("ROMAN_STAGE")
+        self.assertEqual(self.api._snapshot_job()["stage"], "")
+        self.api.process_args = ["process.py", "--cut-only", "--file", "a.mp4"]
+        with mock.patch.object(self.api, "_start_job", return_value={"ok": True}) as start:
+            self.api.retry_process()
+        self.assertEqual(start.call_args.args[0], ["process.py", "--cut-only", "--file", "a.mp4"])
+
     def test_edited_subtitles_are_only_replaced_after_a_warning(self):
         (self.raw / "a.mp4").write_bytes(b"x")
         (self.cut / "a.mp4").write_bytes(b"x")

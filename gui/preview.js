@@ -4,7 +4,7 @@
     target: '',
     margin: 680,
     background: 'blur',
-    style: { font: '', hook_font: '', fall_in: 'none', fall_out: 'none' },
+    style: { font: '', hook_font: '', fall_in: 'none', fall_out: 'none', color: '#ffffff', outline: 'thin', highlight: '' },
     fontFaces: {},
     applying: false,
     seeking: false,
@@ -23,7 +23,10 @@
     resetTimer: 0,
     resetArmed: false,
     answerArmed: '',
+    againArmed: false,
     recutting: false,
+    making: false,
+    makeClips: [],
     dirty: { captions: false, hook: false },
     hook: { text: '', top: 320, seconds: 0 },
     hookImage: null,
@@ -45,6 +48,19 @@
       'mute': 'Mute',
       'unmute': 'Unmute',
       'apply': 'Apply / Render',
+      'make_all': 'Make all videos',
+      'make_title': 'Make several videos at once',
+      'make_note': 'They all get the look you see now: font, colours, movement, subtitle position and background. Each video keeps its own subtitles and hook.',
+      'make_new': 'Ready to make',
+      'make_changed': 'You changed it after it was finished',
+      'make_finished': 'Already finished. Tick it to make it again.',
+      'make_silence': 'You still have to choose what to do with its silent parts',
+      'make_select': 'Select all',
+      'make_clear': 'Select none',
+      'make_cancel': 'Cancel',
+      'make_start': 'Make {count} videos',
+      'make_start_one': 'Make 1 video',
+      'making': 'Making your videos. You can watch the progress at the top.',
       'no_video': 'No video yet. Cut a clip on the Process page first.',
       'no_subs': 'This clip has no subtitles.',
       'no_speech': 'Little or no speech found, saved without subtitles.',
@@ -98,6 +114,24 @@
       'font_unsupported': 'This font file cannot be used. Pick a .ttf or .otf file.',
       'font_variable': 'This is a variable font, which Roman cannot use. Pick a file from the "static" folder of the same download, for example the one ending in -Bold.',
       'font_error': 'The font could not be loaded. {error}',
+      'color_title': 'Text colour',
+      'highlight_title': 'Highlight the spoken word',
+      'highlight_off': 'Off',
+      'outline_title': 'Black outline',
+      'outline_thin': 'Thin',
+      'outline_medium': 'Medium',
+      'outline_thick': 'Thick',
+      'color_white': 'White',
+      'color_yellow': 'Yellow',
+      'color_green': 'Green',
+      'color_cyan': 'Light blue',
+      'color_pink': 'Pink',
+      'color_orange': 'Orange',
+      'color_custom': 'Choose another colour',
+      'highlight_old': 'This clip was processed before Roman could do this. Process it again to highlight its words.',
+      'highlight_edits': 'This replaces your edited subtitles. Click again to continue.',
+      'again': 'Process again',
+      'make_no_words': 'No word highlight: open it in Preview and click Process again first.',
       'fall_in_title': 'Fall in',
       'fall_out_title': 'Fall off',
       'fall_none': 'Instant',
@@ -126,6 +160,19 @@
       'mute': 'Bisukan',
       'unmute': 'Bunyikan',
       'apply': 'Terapkan / Render',
+      'make_all': 'Buat semua video',
+      'make_title': 'Buat beberapa video sekaligus',
+      'make_note': 'Semuanya memakai tampilan yang kamu lihat sekarang: font, warna, gerakan, posisi subtitle, dan latar. Subtitle dan hook tiap video tetap miliknya sendiri.',
+      'make_new': 'Siap dibuat',
+      'make_changed': 'Kamu mengubahnya setelah videonya jadi',
+      'make_finished': 'Sudah jadi. Centang untuk membuatnya lagi.',
+      'make_silence': 'Kamu belum memilih mau diapakan bagian heningnya',
+      'make_select': 'Pilih semua',
+      'make_clear': 'Jangan pilih semua',
+      'make_cancel': 'Batal',
+      'make_start': 'Buat {count} video',
+      'make_start_one': 'Buat 1 video',
+      'making': 'Videomu sedang dibuat. Kemajuannya terlihat di bagian atas.',
       'no_video': 'Belum ada video. Potong clip di halaman Proses dulu.',
       'no_subs': 'Clip ini tidak punya subtitle.',
       'no_speech': 'Hampir tidak ada ucapan, disimpan tanpa subtitle.',
@@ -179,6 +226,24 @@
       'font_unsupported': 'File font ini tidak bisa dipakai. Pilih file .ttf atau .otf.',
       'font_variable': 'Ini font variabel, yang tidak bisa dipakai Roman. Pilih file dari folder "static" di unduhan yang sama, misalnya yang berakhiran -Bold.',
       'font_error': 'Font tidak bisa dimuat. {error}',
+      'color_title': 'Warna teks',
+      'highlight_title': 'Sorot kata yang diucapkan',
+      'highlight_off': 'Mati',
+      'outline_title': 'Garis tepi hitam',
+      'outline_thin': 'Tipis',
+      'outline_medium': 'Sedang',
+      'outline_thick': 'Tebal',
+      'color_white': 'Putih',
+      'color_yellow': 'Kuning',
+      'color_green': 'Hijau',
+      'color_cyan': 'Biru muda',
+      'color_pink': 'Merah muda',
+      'color_orange': 'Oranye',
+      'color_custom': 'Pilih warna lain',
+      'highlight_old': 'Clip ini diproses sebelum Roman punya fitur ini. Proses ulang supaya kata-katanya bisa disorot.',
+      'highlight_edits': 'Ini mengganti subtitle yang sudah kamu ubah. Klik sekali lagi untuk lanjut.',
+      'again': 'Proses ulang',
+      'make_no_words': 'Tanpa sorotan kata: buka dulu di Pratinjau, lalu klik Proses ulang.',
       'fall_in_title': 'Jatuh masuk',
       'fall_out_title': 'Jatuh keluar',
       'fall_none': 'Langsung',
@@ -199,6 +264,7 @@
   };
 
   const FRAME_HEIGHT = 1920;
+  const COLORS = { white: '#ffffff', yellow: '#fcee0a', green: '#39ff14', cyan: '#00e5ff', pink: '#ff4fa3', orange: '#ff8a00' };
   const ARIAL_LINE = (1854 + 434) / 2048;
   const ARIAL_DESCENT = 434 / 2048;
 
@@ -242,6 +308,11 @@
   function applyLabels() {
     $('btn-refresh').innerHTML = `<span class="material-symbols-outlined text-[16px]">refresh</span>${esc(t('refresh'))}`;
     $('btn-apply').innerHTML = `<span class="material-symbols-outlined text-[18px]">check</span>${esc(t('apply'))}`;
+    $('btn-make-all').innerHTML = `<span class="material-symbols-outlined text-[18px]">movie</span>${esc(t('make_all'))}`;
+    $('make-title').textContent = t('make_title');
+    $('make-note').textContent = t('make_note');
+    $('make-cancel').textContent = t('make_cancel');
+    renderMakeList();
     $('look-title').textContent = t('look_title');
     $('look-note').textContent = t('look_note');
     $('locked-title').textContent = t('locked_title');
@@ -269,6 +340,12 @@
       el.value = state.style[el.dataset.fall];
     });
     renderFonts();
+    $('color-title').textContent = t('color_title');
+    $('highlight-title').textContent = t('highlight_title');
+    $('outline-title').textContent = t('outline_title');
+    $('btn-again').textContent = t('again');
+    document.querySelectorAll('[data-outline]').forEach((btn) => { btn.textContent = t(`outline_${btn.dataset.outline}`); });
+    renderColors();
     $('background-title').textContent = t('background_title');
     $('preview-background').innerHTML = ['blur', 'keep', 'none']
       .map((key) => `<option value="${key}">${esc(t(`background_${key}`))}</option>`).join('');
@@ -278,6 +355,86 @@
     }
     updatePlayButton();
     updateMuteButton();
+  }
+
+  function renderColors() {
+    document.querySelectorAll('[data-color]').forEach((el) => {
+      const key = el.dataset.color;
+      const value = state.style[key];
+      const names = Object.keys(COLORS).filter((name) => key === 'color' || name !== 'white');
+      const custom = value && !names.some((name) => COLORS[name] === value);
+      el.innerHTML = (key === 'highlight' ? `<button type="button" class="swatch none ${value ? '' : 'active'}" data-value="" aria-pressed="${!value}">${esc(t('highlight_off'))}</button>` : '')
+        + names.map((name) => `<button type="button" class="swatch ${COLORS[name] === value ? 'active' : ''}" style="--swatch:${COLORS[name]}" data-value="${COLORS[name]}" aria-pressed="${COLORS[name] === value}" title="${esc(t(`color_${name}`))}" aria-label="${esc(t(`color_${name}`))}"></button>`).join('')
+        + `<span class="swatch custom ${custom ? 'active' : ''}" style="--swatch:${esc(value || '#ffffff')}" title="${esc(t('color_custom'))}"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span><input type="color" value="${esc(value || '#ffffff')}" aria-label="${esc(t('color_custom'))}"></span>`;
+    });
+    document.querySelectorAll('[data-outline]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.outline === state.style.outline);
+      btn.setAttribute('aria-pressed', String(btn.dataset.outline === state.style.outline));
+    });
+  }
+
+  function renderHighlightHelp() {
+    const d = state.data;
+    const old = !!d?.editable && !d.word_times && state.captions.length > 0 && !!state.style.highlight;
+    $('highlight-help').hidden = !old;
+    $('highlight-note').textContent = t(state.againArmed ? 'highlight_edits' : 'highlight_old');
+  }
+
+  function styleChanged() {
+    renderColors();
+    setControls();
+    draw();
+  }
+
+  function bindColors() {
+    document.querySelectorAll('[data-color]').forEach((el) => {
+      const key = el.dataset.color;
+      el.addEventListener('click', (e) => {
+        const value = e.target.closest('button')?.dataset.value;
+        if (value === undefined) return;
+        state.style[key] = value;
+        styleChanged();
+        el.querySelector('button.active')?.focus();
+      });
+      el.addEventListener('input', (e) => {
+        state.style[key] = e.target.value;
+        e.target.parentElement.style.setProperty('--swatch', e.target.value);
+        draw();
+      });
+      el.addEventListener('change', styleChanged);
+    });
+    document.querySelectorAll('[data-outline]').forEach((btn) => btn.addEventListener('click', () => {
+      state.style.outline = btn.dataset.outline;
+      styleChanged();
+    }));
+    $('btn-again').addEventListener('click', processAgain);
+  }
+
+  async function processAgain() {
+    const d = state.data;
+    if (!d?.editable || state.applying || state.recutting || state.making) return;
+    await saveEdits();
+    if (state.edited && !state.againArmed) {
+      state.againArmed = true;
+      renderHighlightHelp();
+      return;
+    }
+    state.againArmed = false;
+    state.dataSeq++;
+    state.recutting = true;
+    state.loadSeq++;
+    unloadVideo();
+    showPlaceholder(t('recutting'));
+    setControls();
+    try {
+      const r = await apiCall('process_again', d.target);
+      if (!r?.ok) throw new Error(r?.error || '');
+    } catch (e) {
+      state.recutting = false;
+      toast(String(e.message || e), 'error');
+      if (state.visible) loadVideo(d.video_url);
+      setControls();
+    }
   }
 
   function renderFonts() {
@@ -468,7 +625,11 @@
       const r = await apiCall(method, target, version, value);
       if (r?.ok) {
         if (state.data?.target === target) {
-          if (kind === 'captions') state.edited = r.edited;
+          if (kind === 'captions') {
+            state.edited = r.edited;
+            r.captions.forEach((c, i) => { if (state.captions[i]?.text === c.text) state.captions[i].words = c.words; });
+            draw();
+          }
           if (!state.dirty[kind]) note(t(kind === 'hook' ? 'saved' : 'captions_saved'));
           setControls();
         }
@@ -656,7 +817,7 @@
       const button = $(`btn-silence-${value}`);
       button.textContent = t(`silence_${value}`);
       button.hidden = answer === value;
-      button.disabled = state.applying || state.recutting;
+      button.disabled = state.applying || state.recutting || state.making;
     }
   }
 
@@ -783,6 +944,11 @@
     return still;
   }
 
+  function spokenWord(burst, count) {
+    if (!state.style.highlight || burst.words?.length !== count) return -1;
+    return Math.max(0, burst.words.findLastIndex((at) => at <= video().currentTime));
+  }
+
   function drawSubtitle(ctx, scale, width, height) {
     const d = state.data;
     const burst = state.captions[captionAt(video().currentTime)];
@@ -800,9 +966,8 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.lineJoin = 'round';
-    ctx.lineWidth = 4 * scale;
+    ctx.lineWidth = 2 * d.outlines[state.style.outline] * scale;
     ctx.strokeStyle = '#000';
-    ctx.fillStyle = '#fff';
     const limit = width - 40 * scale;
     const words = String(burst.text).split(' ');
     let lines = [burst.text];
@@ -814,10 +979,26 @@
         if (widest < best) { best = widest; lines = pair; }
       }
     }
+    const spoken = spokenWord(burst, words.length);
+    let first = 0;
     lines.forEach((line, i) => {
       const y = height - margin * scale + shift - descent - (lines.length - 1 - i) * size;
       ctx.strokeText(line, width / 2, y);
-      ctx.fillText(line, width / 2, y);
+      ctx.fillStyle = state.style.color;
+      if (spoken < 0) {
+        ctx.fillText(line, width / 2, y);
+        return;
+      }
+      const parts = line.split(' ');
+      const left = width / 2 - ctx.measureText(line).width / 2;
+      ctx.textAlign = 'left';
+      parts.forEach((part, index) => {
+        const before = parts.slice(0, index).map((word) => `${word} `).join('');
+        ctx.fillStyle = first + index === spoken ? state.style.highlight : state.style.color;
+        ctx.fillText(part, left + ctx.measureText(before).width, y);
+      });
+      ctx.textAlign = 'center';
+      first += parts.length;
     });
     ctx.globalAlpha = 1;
   }
@@ -938,15 +1119,20 @@
 
   function setControls() {
     const editable = !!state.data?.editable;
-    const locked = !editable || state.applying || state.recutting;
+    const waiting = state.applying || state.recutting || state.making;
+    const locked = !editable || waiting;
     renderQuestion();
+    renderHighlightHelp();
+    $('btn-again').disabled = locked;
+    document.querySelectorAll('[data-color] button, [data-color] input, [data-outline]').forEach((el) => { el.disabled = locked; });
     $('preview-margin').disabled = locked;
     $('preview-background').disabled = locked;
     document.querySelectorAll('[data-font], [data-fall]').forEach((el) => { el.disabled = locked; });
     for (const id of ['hook-text', 'hook-top', 'hook-time', 'hook-seconds']) $(id).disabled = locked;
     $('btn-apply').disabled = locked;
-    $('preview-target').disabled = state.applying || state.recutting;
-    $('btn-refresh').disabled = state.applying || state.recutting;
+    $('preview-target').disabled = waiting;
+    $('btn-refresh').disabled = waiting;
+    $('btn-make-all').disabled = waiting || !state.data?.clips.some((c) => c.folder === 'cut');
     $('btn-reset-captions').disabled = locked || !state.edited;
     $('captions-list').querySelectorAll('input, button').forEach((el) => { el.disabled = locked; });
     document.querySelectorAll('[data-margin]').forEach((btn) => { btn.disabled = locked; });
@@ -974,6 +1160,7 @@
       state.captions = d.captions || [];
       state.edited = !!d.edited;
       state.answerArmed = '';
+      state.againArmed = false;
       if (!d.clips.length) {
         state.data = null;
         renderCaptions();
@@ -999,6 +1186,7 @@
         setMargin(d.margin_v);
       }
       renderFonts();
+      renderColors();
       loadFont(state.style.font);
       $('preview-background').value = state.background;
       renderCaptions();
@@ -1047,7 +1235,71 @@
     }
   }
 
+  function renderMakeList() {
+    $('make-list').innerHTML = state.makeClips.map((c, i) => `<li><label>
+      <input type="checkbox" data-index="${i}" ${c.chosen ? 'checked' : ''}>
+      <span><span class="block font-semibold">${esc(c.label)}</span><span class="small-note block">${esc(t(`make_${c.state}`))}</span>${c.no_words && state.style.highlight ? `<span class="small-note hook-warning block">${esc(t('make_no_words'))}</span>` : ''}</span>
+    </label></li>`).join('');
+    renderMakeButtons();
+  }
+
+  function renderMakeButtons() {
+    const count = state.makeClips.filter((c) => c.chosen).length;
+    $('make-start').textContent = count === 1 ? t('make_start_one') : t('make_start', { count });
+    $('make-start').disabled = !count;
+    $('make-toggle').textContent = t(count === state.makeClips.length ? 'make_clear' : 'make_select');
+  }
+
+  async function openMakeList() {
+    try {
+      if (!(await saveEdits())) throw new Error(t('captions_failed'));
+      const r = await apiCall('get_finish_list');
+      if (!r?.ok) throw new Error(r?.error || '');
+      state.makeClips = r.clips.map((c) => ({ ...c, chosen: c.state === 'new' || c.state === 'changed' }));
+      renderMakeList();
+      $('make-dialog').showModal();
+    } catch (e) {
+      toast(String(e.message || e), 'error');
+    }
+  }
+
+  async function makeVideos() {
+    $('make-start').disabled = true;
+    try {
+      const r = await apiCall('finish_videos', state.makeClips.filter((c) => c.chosen).map((c) => c.id), state.margin, state.background, state.style);
+      if (!r?.ok) throw new Error(r?.error || '');
+      state.making = true;
+      if (!state.data?.editable) {
+        state.loadSeq++;
+        unloadVideo();
+        showPlaceholder(t('making'));
+      }
+      toast(t('making'), 'info');
+    } catch (e) {
+      toast(String(e.message || e), 'error');
+    }
+    $('make-dialog').close();
+    setControls();
+  }
+
+  function bindMake() {
+    $('btn-make-all').addEventListener('click', openMakeList);
+    $('make-cancel').addEventListener('click', () => $('make-dialog').close());
+    $('make-start').addEventListener('click', makeVideos);
+    $('make-toggle').addEventListener('click', () => {
+      const chosen = !state.makeClips.every((c) => c.chosen);
+      state.makeClips.forEach((c) => { c.chosen = chosen; });
+      renderMakeList();
+    });
+    $('make-list').addEventListener('change', (e) => {
+      state.makeClips[Number(e.target.dataset.index)].chosen = e.target.checked;
+      renderMakeButtons();
+    });
+  }
+
   function bind() {
+    bindMake();
+    bindColors();
     const v = video();
     bindCaptions();
     bindHook();
@@ -1100,11 +1352,15 @@
         warnOverlap();
       }
     }
-    if (state.recutting) {
+    if (state.recutting || state.making) {
       const d = await apiCall('get_preview_data', state.target);
-      if (d?.job?.busy) return;
+      if (d?.job?.busy) {
+        if (state.making && state.data?.editable && !video().getAttribute('src')) loadVideo(state.data.video_url);
+        return;
+      }
+      if (state.recutting) state.resumeAt = null;
       state.recutting = false;
-      state.resumeAt = null;
+      state.making = false;
       await loadData(state.target, true);
       return;
     }

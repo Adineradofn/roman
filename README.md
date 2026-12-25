@@ -28,7 +28,8 @@ It works with **your own videos**: vlogs, gameplay, podcasts, tutorials, phone r
 | **Auto-subtitles** | Listens to the speech and writes short, timed subtitles. Subtitles are in English, or in the language spoken in the video if you choose that. |
 | **Live preview** | Fix or remove subtitle lines, move them, and see every change before you render. |
 | **Hook** | Opening text with emoji support. Drag it into place, then keep it on screen or fade it out after a few seconds. |
-| **Your style** | Use your own font for subtitles and hook, and let subtitles fall in and out, fast or slow. |
+| **Your style** | Choose the text colour and outline, light up each word as it is spoken, use your own font, and let subtitles fall in and out. |
+| **Many at once** | Set the look once, then make all your finished videos with one button. |
 | **Background** | Blurred bars, black bars, or crop to fill. |
 | **Format** | Vertical 9:16 (1080x1920) for Shorts, Reels and TikTok, or horizontal 16:9 (1920x1080). |
 | **Ready to post** | Suggests a title and description to copy, and remembers where you posted. |
@@ -62,7 +63,7 @@ The installer includes Python and downloads the other parts Roman needs, includi
 
 Things to know:
 
-- The first **Process** run downloads the speech model (about 500 MB), so it takes longer.
+- The first **Process** run downloads the speech tool (about 500 MB) and shows how far it is. If the internet drops, click **Try again** and it continues where it stopped.
 - If you move or rename the folder, run `setup.bat` again.
 - To install ffmpeg yourself, run `winget install Gyan.FFmpeg`, or put `ffmpeg.exe` and `ffprobe.exe` in a `bin/` folder inside Roman.
 - On Windows 10, the window may need the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows 11 already includes it.
@@ -99,6 +100,8 @@ If a quarter or more of a clip is silent, Roman keeps it whole and asks in Previ
 
 Play the video, fix the subtitles, add a hook, and set the background. Edits save as you go. Choose **Apply / Render** to create the finished video in `videos/final/`.
 
+- **Text colour, outline and spoken word:** pick a colour, a thin, medium or thick outline, and a colour for **Highlight the spoken word**. Videos processed with Roman 1.2 or older need **Process again** for the highlight; Roman asks first if that replaces subtitles you edited.
+- **Make all videos:** makes several finished videos with the look on your screen. Each one keeps its own subtitles and hook, and you can untick the ones you don't want.
 - **Your own font:** in **Subtitle font** or **Hook font**, choose **Add your own font...** and pick a `.ttf` or `.otf` file. Letters the font doesn't have use the standard one. Variable fonts don't work: use a file from the font's `static` folder. If you earn money from your videos, check that the font's licence allows it.
 - **Fall in / Fall off:** how subtitles appear and disappear. **Instant** is the standard; **Fast** and **Slow** let them drop in and out.
 

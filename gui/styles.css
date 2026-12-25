@@ -221,3 +221,11 @@ html:not(.dark) .update-bar { background:#FFFFFF; border-bottom-color:#D8D8D2; b
 .settings-action { display:flex; align-items:center; justify-content:space-between; gap:16px; }
 .settings-action + .settings-action { margin-top:16px; padding-top:16px; border-top:1px solid #2E323B; }
 html:not(.dark) .settings-action + .settings-action { border-top-color:#D8D8D2; }
+.update-bar.has-problem { border-left-color:#F87171; }
+html:not(.dark) .update-bar.has-problem { border-left-color:#B91C1C; }
+.welcome { margin-bottom:16px; }
+.welcome-steps { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:16px; margin:0; padding:0; list-style:none; }
+.welcome-steps li { padding-left:12px; border-left:3px solid #3F4550; font-size:13px; line-height:20px; }
+.welcome-steps li:first-child { border-left-color:#FCEE0A; }
+html:not(.dark) .welcome-steps li { border-left-color:#BFBFB7; }
+html:not(.dark) .welcome-steps li:first-child { border-left-color:#D9C900; }

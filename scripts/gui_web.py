@@ -16,7 +16,6 @@ import threading
 import time
 import traceback
 import webbrowser
-from datetime import datetime, timezone
 from pathlib import Path
 
 if os.name == "nt":
@@ -27,9 +26,9 @@ if os.name == "nt":
         pass
 
 try:
-    from fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, find_state_key, load_state, save_state, stop_process
+    from fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, find_state_key, load_state, stop_process
 except Exception:
-    from scripts.fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, find_state_key, load_state, save_state, stop_process
+    from scripts.fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, find_state_key, load_state, stop_process
 
 try:
     import render_look as look
@@ -48,10 +47,12 @@ except Exception:
 
 try:
     import add_video
+    import finish
     import fonts
+    import speech_model
     import updates
 except ImportError:
-    from scripts import add_video, fonts, updates
+    from scripts import add_video, finish, fonts, speech_model, updates
 
 SCRIPTS_DIR = BASE_DIR / "scripts"
 CONFIG_FILE = BASE_DIR / "config" / "config.json"
@@ -95,17 +96,10 @@ def _processed_entries():
         return {}
 
 
-def _final_from_preview(entry):
-    """Return the final video that Preview made for this clip, if it still exists."""
-    name = entry.get("final_file") if isinstance(entry, dict) else None
-    path = BASE_DIR / name if isinstance(name, str) and name else None
-    return path if path and path.is_file() and path.stat().st_size > 0 else None
-
-
 def _counts():
     state_err = _read_json_file(STATE_FILE)["error"]
     processed = _processed_entries()
-    done = {str(key).casefold() for key, entry in processed.items() if _final_from_preview(entry)}
+    done = {str(key).casefold() for key, entry in processed.items() if finish.made_by_preview(entry)}
     raw = _list_mp4(RAW_DIR)
     cuts = {p.stem.casefold() for p in _list_cuts()}
     ready = {p.stem.casefold() for p in _list_mp4(READY_DIR)}
@@ -193,7 +187,7 @@ def _raw_rows():
     rows = []
     for p in raw:
         entry = processed.get(find_state_key(processed, p.stem) or "")
-        status = "DONE" if _final_from_preview(entry) else "READY" if p.name in ready_names else "CUT" if p.name in cut_names else "FAILED" if _problem(entry) else "PENDING"
+        status = "DONE" if finish.made_by_preview(entry) else "READY" if p.name in ready_names else "CUT" if p.name in cut_names else "FAILED" if _problem(entry) else "PENDING"
         rows.append({
             "name": p.name,
             "label": _clip_label(p.stem),
@@ -218,16 +212,21 @@ def _clear_unfinished(started):
     leftovers = [add_video.moments.SCAN_DIR, *(BASE_DIR / "data").glob("part_*")]
     leftovers += [path for pattern in ("_*.part", "_*.details", "*.part", "*.ytdl", "*.part-Frag*") for path in RAW_DIR.glob(pattern)]
     leftovers += [path for pattern in ("_*.part", "_cut_*") for path in CUT_DIR.glob(pattern)]
+    leftovers += FINAL_DIR.glob("_roman_*")
     for path in dict.fromkeys(leftovers):
-        try:
-            if path.stat().st_mtime < started - 1:
-                continue
-            if path.is_dir():
-                shutil.rmtree(path, ignore_errors=True)
-            else:
-                path.unlink(missing_ok=True)
-        except OSError:
-            continue
+        for _ in range(20):
+            try:
+                if path.stat().st_mtime < started - 1:
+                    break
+                if path.is_dir():
+                    shutil.rmtree(path, ignore_errors=True)
+                else:
+                    path.unlink(missing_ok=True)
+                break
+            except FileNotFoundError:
+                break
+            except OSError:
+                time.sleep(0.1)
 
 
 def _found_moments():
@@ -412,7 +411,6 @@ def _copy_to_clipboard(text):
         user32.CloseClipboard()
 
 
-STYLE_KEYS = {"font": "subtitle_font", "hook_font": "hook_font", "fall_in": "subtitle_fall_in", "fall_out": "subtitle_fall_out"}
 PREVIEW_FOLDERS = {"cut": CUT_DIR, "ready": READY_DIR, "final": FINAL_DIR}
 
 
@@ -441,9 +439,11 @@ class Api:
         self.job_results = []
         self.job_progress = None
         self.job_step = None
+        self.job_stage = ""
         self.job_phase = 1
         self.job_exit_code = None
         self.stopping = False
+        self.process_args = None
         self.release = None
         self._lock = threading.Lock()
 
@@ -458,6 +458,7 @@ class Api:
                 "progress": self.job_progress,
                 "step": self.job_step,
                 "phase": self.job_phase,
+                "stage": self.job_stage,
                 "can_stop": self.proc is not None and not self.stopping and self.job_name != UPDATE_DOWNLOADER,
             }
 
@@ -470,6 +471,11 @@ class Api:
         if line.startswith(add_video.PROGRESS_PREFIX):
             with self._lock:
                 self.job_progress = int(line[len(add_video.PROGRESS_PREFIX):])
+            return
+        if line.startswith(add_video.STAGE_PREFIX):
+            with self._lock:
+                self.job_stage = line[len(add_video.STAGE_PREFIX):].strip()
+                self.job_progress = None
             return
         if line.startswith(add_video.STEP_PREFIX):
             with self._lock:
@@ -556,9 +562,15 @@ class Api:
             "counts": c,
             "recent": _recent_activity(),
             "ffmpeg_ready": bool(shutil.which("ffmpeg") and shutil.which("ffprobe")) or runtime.add_ffmpeg_to_path(),
+            "welcome": c["final"] == 0 and _load_config_value("welcome_closed", "no") != "yes",
+            "speech_ready": speech_model.installed(),
             "last_posted_at": max((post.get("at") or "" for post in posts), default="") or None,
             "job": self._snapshot_job(),
         }
+
+    def close_welcome(self):
+        _save_config_value("welcome_closed", "yes")
+        return {"ok": True}
 
     def get_fetch_data(self):
         manual = ""
@@ -621,6 +633,8 @@ class Api:
             "captions": look.all_captions(data) if data else [],
             "edited": bool(data) and "captions" in data,
             "version": data.get("created_at") if data else None,
+            "word_times": bool(data) and look.has_word_times(data),
+            "outlines": look.OUTLINES,
             "silence": look.silence_question(data),
             "no_speech": bool(data) and bool(data.get("no_speech")),
             "hook": look.clean_hook(
@@ -636,7 +650,7 @@ class Api:
             "margin_max": look.MARGIN_MAX,
             "font_size": _load_int_config_value("subtitle_font_size", look.DEFAULT_FONT_SIZE, 8, 200),
             "background": look.resolve_background(_load_config_value("background", ""), _load_config_value("layout", "")),
-            "style": look.clean_style({key: _load_config_value(name, "") for key, name in STYLE_KEYS.items()}),
+            "style": look.clean_style({key: _load_config_value(name, "") for key, name in look.STYLE_KEYS.items()}),
             "fonts": fonts.list_fonts(),
             "fall": {"seconds": look.FALL_SECONDS, "share": look.FALL_SHARE, "distance": look.FALL_DISTANCE},
             "width": width,
@@ -683,6 +697,16 @@ class Api:
         job = self._start_job([str(SCRIPTS_DIR / "process.py"), "--cut-only", "--file", str(source)], f"Process {name}")
         return {**job, "started": job["ok"]}
 
+    def process_again(self, target_name):
+        """Process a clip again with the same settings, so Roman knows when each word is spoken."""
+        folder, _, name = str(target_name or "").partition("/")
+        if folder != "cut" or Path(name).name != name:
+            return {"ok": False, "error": NOT_EDITABLE}
+        source = RAW_DIR / name
+        if not source.is_file():
+            return {"ok": False, "error": "The original video was moved or deleted, so it can't be cut again."}
+        return self._start_job([str(SCRIPTS_DIR / "process.py"), "--cut-only", "--again", "--file", str(source)], f"Process {name}")
+
     def add_font(self):
         """Let the user pick a font file and copy it into data/fonts/."""
         import webview
@@ -723,6 +747,44 @@ class Api:
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
+    def _look(self, margin_v, background, style):
+        """The look chosen in Preview, with the settings that are the same for every video."""
+        return {
+            **finish.saved_look(), "margin_v": look.clamp_margin(margin_v),
+            "background": look.resolve_background(background), "style": look.clean_style(style),
+        }
+
+    def _save_look(self, settings):
+        _save_config_value("subtitle_margin_v", settings["margin_v"])
+        _save_config_value("background", settings["background"])
+        for key, name in look.STYLE_KEYS.items():
+            _save_config_value(name, settings["style"][key])
+
+    def get_finish_list(self):
+        """Every clip that can be finished, and whether that was already done."""
+        processed = _processed_entries()
+        return {"ok": True, "clips": [
+            {
+                "id": path.stem, "label": _clip_label(path.stem),
+                "state": finish.clip_state(path.stem, processed.get(find_state_key(processed, path.stem) or "")),
+                "no_words": bool(data["bursts"]) and not look.has_word_times(data),
+            }
+            for path in _list_cuts() for data in [look.read_cut(CUT_DIR, path.stem)] if data
+        ]}
+
+    def finish_videos(self, clip_ids, margin_v, background, style):
+        """Make several finished videos in a row with the same look."""
+        if self._snapshot_job()["busy"]:
+            return {"ok": False, "error": BUSY}
+        known = [path.stem for path in _list_cuts()]
+        chosen = [clip_id for clip_id in known if clip_id in set(map(str, clip_ids or []))]
+        if not chosen:
+            return {"ok": False, "error": "Choose at least one video."}
+        self._save_look(self._look(margin_v, background, style))
+        listing = Path(tempfile.gettempdir()) / "roman_finish.txt"
+        listing.write_text("\n".join(chosen) + "\n", encoding="utf-8")
+        return self._start_job([str(SCRIPTS_DIR / "finish.py"), str(listing)], "Make videos")
+
     def apply_preview(self, target_name, margin_v=look.CAPTION_MARGIN_V, background="blur", style=None):
         folder, _, name = str(target_name or "").partition("/")
         clip_id = Path(name).stem
@@ -743,52 +805,14 @@ class Api:
             self.stopping = False
         code = 1
         try:
-            margin = look.clamp_margin(margin_v)
-            background = look.resolve_background(background)
-            style = look.clean_style(style)
-            font_size = _load_int_config_value("subtitle_font_size", look.DEFAULT_FONT_SIZE, 8, 200)
-            orientation = _load_config_value("video_orientation", "vertical", ("vertical", "horizontal"))
-            video_path, _data_path = look.cut_paths(CUT_DIR, clip_id)
-            hook = look.clean_hook(data.get("hook"))
-            entry = _processed_entries()
-            entry = entry.get(find_state_key(entry, clip_id) or "")
-            output = _final_from_preview(entry) or FINAL_DIR / f"{clip_id}.mp4"
-            number = 2
-            while output.exists() and output != _final_from_preview(entry):
-                output = FINAL_DIR / f"{clip_id}_{number}.mp4"
-                number += 1
-            ok, error = look.render_look(
-                video_path, look.shown_captions(data), output,
-                background=background, margin_v=margin, font_size=font_size, orientation=orientation,
-                encoder=_load_config_value("ffmpeg_encoder", "libx264", tuple(look.ENCODER_FLAGS)),
-                hook=hook, hook_font_size=_load_int_config_value("hook_font_size", look.HOOK_FONT_SIZE, 8, 200),
-                style=style,
-            )
-            if not ok:
-                return {"ok": False, "error": error}
-            posting.update_record(clip_id, lambda record: record.update(hook=hook["text"]))
+            settings = self._look(margin_v, background, style)
+            output, hook = finish.finish_clip(clip_id, settings)
             if hook["text"]:
                 _save_config_value("hook_safe_zone_top", hook["top"])
                 _save_config_value("hook_seconds", hook["seconds"])
-            _save_config_value("subtitle_margin_v", margin)
-            _save_config_value("background", background)
-            for key, name in STYLE_KEYS.items():
-                _save_config_value(name, style[key])
-            state = load_state()
-            processed = state.setdefault("processed", {})
-            entry = processed.setdefault(find_state_key(processed, clip_id) or clip_id, {})
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-            entry.update({
-                "final_file": str(output.relative_to(BASE_DIR)).replace("\\", "/"),
-                "processed_at": now,
-                "preview_applied_at": now,
-                "subtitle_margin_v": margin,
-                "background": background,
-                "orientation": orientation,
-            })
-            save_state(state)
+            self._save_look(settings)
             code = 0
-            return {"ok": True, "output": f"final/{output.name}", "margin_v": margin, "background": background}
+            return {"ok": True, "output": f"final/{output.name}", "margin_v": settings["margin_v"], "background": settings["background"]}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
         finally:
@@ -984,6 +1008,9 @@ class Api:
         with self._lock:
             self.proc = proc
             self.job_step = None
+            self.job_stage = ""
+            if Path(str(args[0])).name == "process.py":
+                self.process_args = list(args)
             stopping = self.stopping
         if stopping:
             stop_process(proc)
@@ -1178,6 +1205,10 @@ class Api:
         if not replace_edits and self._replaces_edits(candidate.stem):
             return {"ok": True, "cancelled": True, "replaces_edits": True}
         return self._start_job([str(SCRIPTS_DIR / "process.py"), "--cut-only", "--file", str(candidate)], f"Process {target}")
+
+    def retry_process(self):
+        """Process the same videos again, after the speech model could not be downloaded."""
+        return self._start_job(self.process_args or [str(SCRIPTS_DIR / "process.py"), "--cut-only"], "Process Pending")
 
 
 def main():

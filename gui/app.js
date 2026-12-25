@@ -33,6 +33,20 @@
       'common.stop': 'Stop',
       'common.stopping': 'Stopping...',
       'job.running': 'Working',
+      'job.speech': 'Downloading the speech tool (first time only)',
+      'welcome.title': 'Welcome to Roman',
+      'welcome.sub': 'From video to finished post in four steps.',
+      'welcome.fetch': 'Add a video from your PC, or paste a Twitch or YouTube link.',
+      'welcome.process': 'Roman shortens the video and writes the subtitles.',
+      'welcome.preview': 'Fix the subtitles, add a hook, choose the look. Then click Apply.',
+      'welcome.post': 'Copy the title and description, then post the video yourself.',
+      'welcome.download': 'The first time you process a video, Roman downloads its speech tool (about 500 MB). This happens only once.',
+      'welcome.start': 'Add your first video',
+      'welcome.close': 'Close',
+      'speech.failed': 'The speech tool could not be downloaded, so your videos are still waiting.',
+      'speech.internet': 'Check your internet, then try again. The download continues where it stopped.',
+      'speech.space': 'There is not enough free space on the drive. Free up about 1 GB, then try again.',
+      'speech.retry': 'Try again',
       'job.Fetch': 'Getting a new video',
       'job.Add videos': 'Adding video',
       'job.Download links': 'Checking link',
@@ -41,6 +55,10 @@
       'job.Prepare moments': 'Saving clip',
       'job.Process': 'Cutting and adding subtitles',
       'job.Apply': 'Making the finished video',
+      'job.Make videos': 'Making finished video',
+      'make.done': '{count} videos are finished. You find them on the Ready to post page.',
+      'make.done_one': '1 video is finished. You find it on the Ready to post page.',
+      'make.failed': '{count} could not be made. Open them in Preview and click Apply to try again.',
       'job.step': '{name} {current} of {total}',
       'common.refresh': 'Refresh',
       'common.open': 'Open',
@@ -277,6 +295,20 @@
       'common.stop': 'Hentikan',
       'common.stopping': 'Menghentikan...',
       'job.running': 'Sedang bekerja',
+      'job.speech': 'Mengunduh alat pengenal suara (hanya sekali)',
+      'welcome.title': 'Selamat datang di Roman',
+      'welcome.sub': 'Dari video sampai siap diposting dalam empat langkah.',
+      'welcome.fetch': 'Tambahkan video dari PC-mu, atau tempel tautan Twitch atau YouTube.',
+      'welcome.process': 'Roman memendekkan videonya dan menulis subtitle.',
+      'welcome.preview': 'Perbaiki subtitle, tambahkan hook, pilih tampilannya. Lalu klik Terapkan.',
+      'welcome.post': 'Salin judul dan deskripsinya, lalu posting sendiri videonya.',
+      'welcome.download': 'Saat pertama kali memproses video, Roman mengunduh alat pengenal suara (sekitar 500 MB). Ini hanya terjadi sekali.',
+      'welcome.start': 'Tambahkan video pertamamu',
+      'welcome.close': 'Tutup',
+      'speech.failed': 'Alat pengenal suara tidak bisa diunduh, jadi videomu masih menunggu.',
+      'speech.internet': 'Periksa internetmu, lalu coba lagi. Unduhannya lanjut dari tempat terakhir.',
+      'speech.space': 'Ruang kosong di drive tidak cukup. Kosongkan sekitar 1 GB, lalu coba lagi.',
+      'speech.retry': 'Coba lagi',
       'job.Fetch': 'Mengambil video baru',
       'job.Add videos': 'Menambahkan video',
       'job.Download links': 'Memeriksa tautan',
@@ -285,6 +317,10 @@
       'job.Prepare moments': 'Menyimpan clip',
       'job.Process': 'Memotong dan menambah subtitle',
       'job.Apply': 'Membuat video jadi',
+      'job.Make videos': 'Membuat video jadi',
+      'make.done': '{count} video sudah jadi. Lihat di halaman Siap diposting.',
+      'make.done_one': '1 video sudah jadi. Lihat di halaman Siap diposting.',
+      'make.failed': '{count} tidak bisa dibuat. Buka di Pratinjau, lalu klik Terapkan untuk mencoba lagi.',
       'job.step': '{name} {current} dari {total}',
       'common.refresh': 'Segarkan',
       'common.open': 'Buka',
@@ -561,6 +597,7 @@
     });
     renderNav();
     renderUpdateBar();
+    renderNotice();
     setBusyUI(state.job);
     $('page-title').textContent = t(navItems.find((n) => n.key === state.page)?.label || state.page);
     $('sidebar-note').textContent = t('header.sidebar_note');
@@ -574,6 +611,7 @@
   }
 
   const errorsId = {
+    "Choose at least one video.": "Pilih minimal satu video.",
     "Roman did not start completely. Close it and open it again.": "Roman belum terbuka sepenuhnya. Tutup, lalu buka lagi.",
     "Roman is still working on something. Wait until it is done, or click Stop.": "Roman masih mengerjakan sesuatu. Tunggu sampai selesai, atau klik Hentikan.",
     "This video can't be edited. Process it first, then open it in Preview.": "Video ini tidak bisa diedit. Proses dulu, lalu buka di Pratinjau.",
@@ -672,6 +710,7 @@
     const label = i18n.en[`job.${key}`] ? t(`job.${key}`) : t('job.running');
     const [current, total] = job?.step || [];
     const progress = job?.progress ? ` ${job.progress}%` : '';
+    if (job?.stage === 'speech') return t('job.speech') + progress;
     return (total > 1 ? t('job.step', { name: label, current, total }) : label) + progress;
   }
 
@@ -753,6 +792,27 @@
     }).catch((e) => toast(String(e.message || e), 'error'));
   }
 
+  function welcomeBox(speechReady) {
+    const steps = ['fetch', 'process', 'preview', 'post'];
+    return `
+      <section class="panel welcome" aria-labelledby="welcome-title">
+        <div class="panel-header flex items-start justify-between gap-4">
+          <div>
+            <h2 id="welcome-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">${esc(t('welcome.title'))}</h2>
+            <p class="mt-1 small-note">${esc(t('welcome.sub'))}</p>
+          </div>
+          <button class="btn-ghost shrink-0" data-action="welcome-close"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">close</span>${esc(t('welcome.close'))}</button>
+        </div>
+        <div class="panel-body">
+          <ol class="welcome-steps">${steps.map((key, i) => `<li><p class="font-semibold">${i + 1}. ${esc(t(`nav.${key}`))}</p><p class="small-note">${esc(t(`welcome.${key}`))}</p></li>`).join('')}</ol>
+          <div class="mt-4 flex items-center gap-4">
+            <button class="btn-primary shrink-0" data-action="welcome-start">${esc(t('welcome.start'))}</button>
+            ${speechReady ? '' : `<p class="small-note">${esc(t('welcome.download'))}</p>`}
+          </div>
+        </div>
+      </section>`;
+  }
+
   async function loadDashboard() {
     const d = await apiCall('get_dashboard');
     state.dashboard = d;
@@ -770,6 +830,7 @@
       </div>
 
       ${d.ffmpeg_ready === false ? `<p class="panel panel-body mb-4 text-body-md text-light-error dark:text-dark-error" role="alert">${esc(t('dashboard.no_ffmpeg'))}</p>` : ''}
+      ${d.welcome ? welcomeBox(d.speech_ready) : ''}
 
       <div class="grid grid-cols-4 gap-4 mb-4">
         ${statCard(t('dashboard.raw'), c.raw ?? 0, t('dashboard.raw_note'))}
@@ -812,6 +873,11 @@
   }
 
   function bindDashboardActions() {
+    $('page-dashboard').querySelector('[data-action="welcome-start"]')?.addEventListener('click', () => goPage('fetch'));
+    $('page-dashboard').querySelector('[data-action="welcome-close"]')?.addEventListener('click', async () => {
+      await apiCall('close_welcome');
+      await loadDashboard();
+    });
     $('page-dashboard').querySelector('[data-action="refresh-dashboard"]')?.addEventListener('click', loadDashboard);
     $('page-dashboard').querySelector('[data-action="run-fetch"]')?.addEventListener('click', async () => { await runAction(() => apiCall('run_fetch')); });
     $('page-dashboard').querySelector('[data-action="run-process"]')?.addEventListener('click', async () => { await runAction(() => apiCall('run_process', 'all')); });
@@ -1033,6 +1099,17 @@
       results.some((r) => r.status === 'unprepared') && t('fetch.result_unprepared', { count: results.filter((r) => r.status === 'unprepared').length }),
       results.some((r) => r.status === 'choose') && t('fetch.result_choose'),
       failed && t('fetch.result_failed', { count: failed }).replace(/:$/, '.'),
+    ].filter(Boolean).join(' ');
+    toast(text || t('toast.job_failed', { name: jobLabel({ job_name: job.job_name }) }), failed || !text ? 'error' : 'success');
+  }
+
+  function finishMaking(job) {
+    const results = job.results || [];
+    const done = results.filter((r) => r.status === 'finished').length;
+    const failed = results.filter((r) => r.status === 'unfinished').length;
+    const text = [
+      done && t(done === 1 ? 'make.done_one' : 'make.done', { count: done }),
+      failed && t('make.failed', { count: failed }),
     ].filter(Boolean).join(' ');
     toast(text || t('toast.job_failed', { name: jobLabel({ job_name: job.job_name }) }), failed || !text ? 'error' : 'success');
   }
@@ -1714,6 +1791,25 @@
     bar.querySelector('[data-update="go"]').addEventListener('click', () => (update.can_install ? runAction(() => apiCall('update_roman')) : apiCall('open_download_page')));
   }
 
+  function renderNotice() {
+    const bar = $('notice-bar');
+    bar.hidden = !state.notice;
+    if (!state.notice) return;
+    bar.innerHTML = `
+      <span class="material-symbols-outlined" aria-hidden="true">error</span>
+      <div class="min-w-0 flex-1">
+        <p class="font-semibold">${esc(t('speech.failed'))}</p>
+        <p class="small-note">${esc(t(state.notice === 'space' ? 'speech.space' : 'speech.internet'))}</p>
+      </div>
+      <button type="button" class="btn-primary shrink-0" data-busy-disable>${esc(t('speech.retry'))}</button>`;
+    bar.querySelector('button').addEventListener('click', async () => {
+      const r = await runAction(() => apiCall('retry_process'));
+      if (!r?.ok) return;
+      state.notice = '';
+      renderNotice();
+    });
+  }
+
   async function checkUpdate(button) {
     if (button) button.disabled = true;
     try {
@@ -1764,11 +1860,14 @@
         if (ev && ev[0] === 'done') {
           const payload = ev[1] || {};
           const ok = payload.exit_code === 0;
+          const speech = (snap.results || []).find((r) => r.status === 'speech_tool');
+          if (speech) { state.notice = speech.reason; renderNotice(); }
           if (payload.stopped) toast(t('toast.job_stopped'), 'info');
           else if (ADD_JOBS.includes(payload.name)) finishAddJob(snap);
+          else if (payload.name === 'Make videos') finishMaking(snap);
           else if (payload.name === 'Update downloader') finishFixLinks(snap);
           else if (payload.name === 'Update Roman' && ok) { await installUpdate(); continue; }
-          else if (!String(payload.name || '').startsWith('Apply ')) toast(ok
+          else if (!speech && !String(payload.name || '').startsWith('Apply ')) toast(ok
             ? t('toast.job_done', { name: jobLabel({ job_name: payload.name }) })
             : t('toast.job_failed', { name: jobLabel({ job_name: payload.name }) }), ok ? 'success' : 'error');
           await refreshCurrent();

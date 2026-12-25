@@ -58,6 +58,11 @@ try:
 except ImportError:
     from scripts import render_look as look
 
+try:
+    import speech_model
+except ImportError:
+    from scripts import speech_model
+
 VIDEOS_DIR = BASE_DIR / "videos"
 RAW_DIR = VIDEOS_DIR / "raw"
 CUT_DIR = VIDEOS_DIR / "cut"
@@ -102,6 +107,7 @@ MAX_WORD_DURATION = 0.35
 TRANSCRIBE_TIMEOUT = 600
 RENDER_TIMEOUT = 900
 CUT_BATCH = 40
+CUT_SETTINGS = ("cut_mode", "subtitles_in", "interesting_method", "interesting_duration")
 
 class QualityGateError(RuntimeError):
     pass
@@ -161,9 +167,22 @@ def _normalize_words(words):
             end = start
         if end - start > MAX_WORD_DURATION:
             end = start + MAX_WORD_DURATION
+        if normalized and text[0] == "-" and not _word_text(word)[0].isspace():
+            normalized[-1]["text"] += text
+            normalized[-1]["end"] = prev_end = max(prev_end, end)
+            continue
         normalized.append({"text": text, "start": start, "end": end})
         prev_end = end
     return normalized
+
+def _word_starts(words):
+    """The start of every word in the joined text; a token with several words shares its time."""
+    starts = []
+    for word in words:
+        parts = word["text"].split()
+        step = (word["end"] - word["start"]) / len(parts)
+        starts += [word["start"] + step * index for index in range(len(parts))]
+    return starts
 
 def make_bursts(words):
     """Group word timestamps into 2-4 word bursts with gap-aware timing.
@@ -211,8 +230,9 @@ def make_bursts(words):
             bursts[-1]["text"] = (bursts[-1]["text"] + " " + text).strip()
             bursts[-1]["end"] = min(last_end + MAX_BURST_TAIL, end)
             bursts[-1]["end"] = max(bursts[-1]["start"], bursts[-1]["end"])
+            bursts[-1]["words"] += _word_starts(normalized[i:i + count])
         elif text:
-            bursts.append({"start": start, "end": end, "text": text})
+            bursts.append({"start": start, "end": end, "text": text, "words": _word_starts(normalized[i:i + count])})
 
         i += count
     return bursts
@@ -253,11 +273,13 @@ def fallback_bursts(text, start, end):
         if remaining == 1 and bursts:
             bursts[-1]["text"] = (bursts[-1]["text"] + " " + chunk[0]).strip()
             bursts[-1]["end"] = max(bursts[-1]["end"], cue_end)
+            bursts[-1]["words"].append(cue_start)
         else:
             bursts.append({
                 "start": cue_start,
                 "end": max(cue_start, cue_end),
                 "text": " ".join(chunk),
+                "words": [start + speech * ((i + index) / n) for index in range(len(chunk))],
             })
         i += size
     return bursts
@@ -333,11 +355,7 @@ def load_options():
         "margin_v": max(40, pick_int("subtitle_margin_v", CAPTION_MARGIN_V)),
         "orientation": orientation,
         "background": background,
-        "style": look.clean_style({
-            "font": pick_str("subtitle_font", ""),
-            "fall_in": pick_str("subtitle_fall_in", ""),
-            "fall_out": pick_str("subtitle_fall_out", ""),
-        }),
+        "style": look.clean_style({key: pick_str(name, "") for key, name in look.STYLE_KEYS.items()}),
         "cut_mode": cut_mode,
         "interesting_method": interesting_method,
         "interesting_duration": interesting_duration,
@@ -437,7 +455,8 @@ def clean_bursts(bursts):
         limit = max(1, word_count) * MAX_WORD_DURATION + MAX_BURST_TAIL
         if end - start > limit:
             end = start + limit
-        cleaned.append({"start": start, "end": end, "text": text})
+        times = burst.get("words") or []
+        cleaned.append({"start": start, "end": end, "text": text, **({"words": times} if len(times) == word_count else {})})
     cleaned.sort(key=lambda b: b["start"])
     return cleaned
 
@@ -551,7 +570,8 @@ def fit_bursts(bursts, start, duration):
         begin = max(0.0, float(burst["start"]) - start)
         end = min(duration, float(burst["end"]) - start)
         if end > begin:
-            fitted.append({"start": round(begin, 3), "end": round(end, 3), "text": burst["text"]})
+            words = [round(max(begin, float(at) - start), 3) for at in burst.get("words") or []]
+            fitted.append({"start": round(begin, 3), "end": round(end, 3), "text": burst["text"], **({"words": words} if words else {})})
     return fitted
 
 
@@ -1163,11 +1183,18 @@ def model_loader(options):
                 f"Loading faster-whisper model '{options['model_size']}' "
                 f"({options['device']}, {options['compute_type']})..."
             )
+            folder = speech_model.find(options["model_size"], DEFAULT_MODEL_DIR)
+            if folder is None:
+                log("The speech model is not on this PC yet; downloading it (only the first time).")
+                print("ROMAN_STAGE speech", flush=True)
+                folder = speech_model.download(
+                    options["model_size"], DEFAULT_MODEL_DIR, lambda percent: print(f"ROMAN_PROGRESS {percent}", flush=True),
+                )
+                print("ROMAN_STAGE", flush=True)
             loaded.append(WhisperModel(
-                options["model_size"],
+                folder,
                 device=options["device"],
                 compute_type=options["compute_type"],
-                download_root=DEFAULT_MODEL_DIR,
             ))
         return loaded[0]
 
@@ -1223,6 +1250,8 @@ def cut_clip(get_model, clip_path, entry, state, options, args=None):
         except QualityGateError:
             no_speech = True
             log("Little or no speech found, saved without subtitles.")
+        except speech_model.SpeechModelError:
+            raise
         except Exception as exc:
             log(f"ERROR: transcription failed ({exc}); saving the clip without subtitles.")
             bursts = []
@@ -1316,6 +1345,8 @@ def needs_cut(clip_id, options, args):
     data = look.read_cut(CUT_DIR, clip_id)
     if data is None or look.silence_pending(data):
         return True
+    if args.again and args.file:
+        return True
     if any(getattr(args, name) is not None for name in ("trim_start", "trim_duration", "trim_start_offset", "trim_end_offset")):
         return True
     explicit = args.cut_mode is not None or (args.cut_only and args.file)
@@ -1325,6 +1356,7 @@ def needs_cut(clip_id, options, args):
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Process raw clips into videos/ready/ vertical videos.")
     parser.add_argument("--file", action="append", help="Process only this raw clip (path or filename). Can be repeated.")
+    parser.add_argument("--again", action="store_true", help="Process the --file clips again with the settings they were cut with.")
     parser.add_argument("--trim-start", type=float, default=None, help="Absolute trim start in seconds (overrides auto).")
     parser.add_argument("--trim-duration", type=float, default=None, help="Absolute trim duration in seconds (overrides auto).")
     parser.add_argument("--trim-start-offset", type=float, default=None, help="Seconds added to auto start (negative starts earlier).")
@@ -1426,13 +1458,19 @@ def main(argv=None):
         if args.cut_only:
             print(f"ROMAN_STEP {number} {len(pending)}", flush=True)
         try:
-            done = not cut_needed or cut_clip(get_model, clip_path, entry, state, options, args=args)
+            saved = look.read_cut(CUT_DIR, clip_path.stem) if args.again else None
+            chosen = {**options, "subtitles_in": SUBTITLE_LANGUAGES[0], **{key: saved[key] for key in CUT_SETTINGS if key in saved}} if saved else options
+            done = not cut_needed or cut_clip(get_model, clip_path, entry, state, chosen, args=args)
             if done and not args.cut_only:
                 done = render_clip(clip_path.stem, entry, state, options)
             if done:
                 ready_count += 1
             else:
                 failed_count += 1
+        except speech_model.SpeechModelError as exc:
+            log(f"ERROR: the speech model could not be downloaded (reason: {exc}). The clips stay unprocessed; run this again later.")
+            print("ROMAN_RESULT " + json.dumps({"name": "speech", "status": "speech_tool", "reason": str(exc), "detail": ""}), flush=True)
+            return 1
         except Exception:
             log(f"ERROR: unexpected failure on {clip_path.name}:")
             traceback.print_exc()

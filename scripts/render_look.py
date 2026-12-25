@@ -1,5 +1,6 @@
 """Subtitle and background renderer shared by the Preview page and automatic runs."""
 
+import difflib
 import json
 import os
 import re
@@ -38,6 +39,12 @@ ARIAL_LINE = (1854 + 434) / 2048
 FALL_SECONDS = {"none": 0, "fast": 0.15, "slow": 0.4}
 FALL_SHARE = 0.25
 FALL_DISTANCE = 60
+STYLE_KEYS = {
+    "font": "subtitle_font", "hook_font": "hook_font", "fall_in": "subtitle_fall_in", "fall_out": "subtitle_fall_out",
+    "color": "subtitle_color", "outline": "subtitle_outline", "highlight": "subtitle_highlight",
+}
+OUTLINES = {"thin": 2, "medium": 4, "thick": 7}
+WHITE = "#ffffff"
 _cut_data_lock = threading.Lock()
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
@@ -97,14 +104,27 @@ def clean_hook(hook, top=HOOK_TOP, seconds=0):
 
 
 def clean_style(style=None):
-    """Return valid fonts and subtitle movement. Empty and "none" are the standard look."""
+    """Return a valid subtitle look. Empty, "none", "thin" and white are the standard look."""
     style = style if isinstance(style, dict) else {}
     path = {key: fonts.find(style.get(key)) for key in ("font", "hook_font")}
     fall = {key: str(style.get(key) or "none").lower() for key in ("fall_in", "fall_out")}
     return {
         **{key: value.name if value else "" for key, value in path.items()},
         **{key: value if value in FALL_SECONDS else "none" for key, value in fall.items()},
+        "color": _color(style.get("color")) or WHITE,
+        "outline": style["outline"] if style.get("outline") in OUTLINES else "thin",
+        "highlight": _color(style.get("highlight")),
     }
+
+
+def _color(value):
+    """Return a color as #rrggbb, or an empty string."""
+    value = str(value or "").strip().lower()
+    return value if re.fullmatch(r"#[0-9a-f]{6}", value) else ""
+
+
+def _ass_color(color):
+    return f"&H{color[5:7]}{color[3:5]}{color[1:3]}&".upper()
 
 
 def format_ass_timestamp(seconds):
@@ -130,6 +150,36 @@ def reading_time(text):
     return max(READ_MIN_SECONDS, len(text) / READ_CHARS_PER_SECOND)
 
 
+def has_word_times(data):
+    """False for clips cut before Roman saved when each word is spoken."""
+    return any(burst.get("words") for burst in data["bursts"])
+
+
+def _word_times(burst, text):
+    times = burst.get("words")
+    return [float(at) for at in times] if isinstance(times, list) and len(times) == len(text.split(" ")) else []
+
+
+def move_word_times(caption, text):
+    """When the words of an edited text are spoken: known words keep their time, others share the time between them."""
+    times = caption.get("words") or []
+    old, new = (value.lower().split(" ") for value in (caption["text"], text))
+    if not times:
+        return []
+    known = {}
+    for _, first, last, start, stop in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        if last - first == stop - start:
+            known.update(zip(range(start, stop), times[first:last]))
+    known.setdefault(0, times[0])
+    known[len(new)] = max(caption["end"], times[-1])
+    marks = sorted(known)
+    moved = []
+    for first, last in zip(marks, marks[1:]):
+        step = (known[last] - known[first]) / (last - first)
+        moved += [round(known[first] + step * index, 3) for index in range(last - first)]
+    return moved
+
+
 def readable_bursts(bursts, duration=None):
     """Return captions that stay up long enough to read.
 
@@ -140,7 +190,7 @@ def readable_bursts(bursts, duration=None):
     for burst in sorted(bursts, key=lambda b: float(b["start"])):
         text = sanitize_subtitle_text(burst.get("text", ""))
         if text and not is_noise(text):
-            cues.append({"start": float(burst["start"]), "end": float(burst["end"]), "text": text})
+            cues.append({"start": float(burst["start"]), "end": float(burst["end"]), "text": text, "words": _word_times(burst, text)})
     if not cues:
         return []
     limit = float(duration) if duration else cues[-1]["end"] + READ_MIN_SECONDS
@@ -175,6 +225,7 @@ def readable_bursts(bursts, duration=None):
             "start": first["start"],
             "end": max(first["end"], second["end"]),
             "text": f"{first['text']} {second['text']}",
+            "words": first["words"] + second["words"] if first["words"] and second["words"] else [],
         }
         blocked.clear()
 
@@ -183,14 +234,24 @@ def readable_bursts(bursts, duration=None):
         stop = cues[index + 1]["start"] if index + 1 < len(cues) else limit
         end = min(stop, max(cue["end"] + READ_TAIL, cue["start"] + reading_time(cue["text"])))
         if end > cue["start"]:
-            result.append({"start": round(cue["start"], 3), "end": round(end, 3), "text": cue["text"]})
+            result.append({
+                "start": round(cue["start"], 3), "end": round(end, 3), "text": cue["text"],
+                **({"words": [round(at, 3) for at in cue["words"]]} if cue["words"] else {}),
+            })
     return result
 
 
 def all_captions(data):
     """Return every caption of a cut, including edited and hidden ones."""
     saved = data.get("captions")
-    return saved if isinstance(saved, list) else readable_bursts(data["bursts"], data.get("duration"))
+    original = readable_bursts(data["bursts"], data.get("duration"))
+    if not isinstance(saved, list):
+        return original
+    spoken = {caption["start"]: caption for caption in original if caption.get("words")}
+    return [
+        {**caption, "words": move_word_times(spoken[caption["start"]], caption["text"])} if caption["start"] in spoken else caption
+        for caption in saved
+    ]
 
 
 def shown_captions(data):
@@ -221,6 +282,25 @@ def falling_parts(start, end, style, width, height, margin):
     return [(start, middle, enter), leave] if fall_in else [leave]
 
 
+def highlighted_text(text, words, start, end, style):
+    """Add .ass commands that color each word from the moment it is spoken until the next one."""
+    parts = text.split(" ")
+    if not style["highlight"] or len(words or []) != len(parts):
+        return text
+    normal, spoken = _ass_color(style["color"]), _ass_color(style["highlight"])
+    stops = [*words[1:], end + 1]
+    colored = []
+    for index, (part, begin, stop) in enumerate(zip(parts, words, stops)):
+        active = (index == 0 or begin <= start) and stop > start
+        commands = f"\\1c{spoken if active else normal}"
+        for at, color in ((begin, spoken), (stop, normal)):
+            if start < at < end and not (active and color == spoken):
+                moment = max(1, round(1000 * (at - start)))
+                commands += f"\\t({moment},{moment},\\1c{color})"
+        colored.append(f"{{{commands}}}{part}")
+    return " ".join(colored)
+
+
 def build_ass(bursts, font_size, margin_v, width, height, style=None):
     """Build .ass captions. margin_v is always given for a 1920px tall frame."""
     style = clean_style(style)
@@ -240,6 +320,7 @@ def build_ass(bursts, font_size, margin_v, width, height, style=None):
         f"PlayResY: {height}",
         "WrapStyle: 0",
         "ScaledBorderAndShadow: yes",
+        "YCbCr Matrix: None",
         "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, "
@@ -247,8 +328,8 @@ def build_ass(bursts, font_size, margin_v, width, height, style=None):
         "ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
         "MarginL, MarginR, MarginV, Encoding",
         f"Style: Default,{font_name},{size},"
-        "&H00FFFFFF,&H000000FF,&H00000000,&H00000000,"
-        f"{bold},0,0,0,100,100,0,0,1,2,0,2,20,20,{margin},1",
+        f"&H00{_ass_color(style['color'])[2:-1]},&H000000FF,&H00000000,&H00000000,"
+        f"{bold},0,0,0,100,100,0,0,1,{OUTLINES[style['outline']]},0,2,20,20,{margin},1",
         "",
         *(fonts.ass_section(font) if font else []),
         "[Events]",
@@ -259,7 +340,7 @@ def build_ass(bursts, font_size, margin_v, width, height, style=None):
         if not text or is_noise(text):
             continue
         for start, end, command in falling_parts(float(burst["start"]), float(burst["end"]), style, width, height, margin):
-            lines.append(f"Dialogue: 0,{format_ass_timestamp(start)},{format_ass_timestamp(end)},Default,,0,0,0,,{command}{text}")
+            lines.append(f"Dialogue: 0,{format_ass_timestamp(start)},{format_ass_timestamp(end)},Default,,0,0,0,,{command}{highlighted_text(text, burst.get('words'), start, end, style)}")
     return "\n".join(lines) + "\n"
 
 

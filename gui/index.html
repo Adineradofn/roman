@@ -91,6 +91,7 @@
         </div>
       </header>
 
+      <section id="notice-bar" class="update-bar has-problem" role="alert" hidden></section>
       <section id="update-bar" class="update-bar" role="status" hidden></section>
       <main class="flex-1 p-gutter-xl min-w-0">
         <div id="page-dashboard" class="page"></div>
@@ -102,6 +103,7 @@
             <select id="preview-target" class="select mono"></select>
             <span id="preview-status" class="status-chip chip-pending" role="status" hidden></span>
             <button id="btn-refresh" type="button" class="btn-ghost shrink-0"></button>
+            <button id="btn-make-all" type="button" class="btn-ghost shrink-0" disabled></button>
             <button id="btn-apply" type="button" class="btn-primary shrink-0" disabled></button>
           </div>
           <section id="preview-question" class="panel preview-question" aria-labelledby="question-text" hidden>
@@ -188,6 +190,26 @@
                       <select id="preview-font" class="select" data-font="font"></select>
                     </div>
                     <div>
+                      <span id="color-title" class="field-label"></span>
+                      <div class="swatches" role="group" aria-labelledby="color-title" data-color="color"></div>
+                    </div>
+                    <div>
+                      <span id="highlight-title" class="field-label"></span>
+                      <div class="swatches" role="group" aria-labelledby="highlight-title" data-color="highlight"></div>
+                      <div id="highlight-help" class="highlight-help" hidden>
+                        <p id="highlight-note" class="small-note" role="status"></p>
+                        <button id="btn-again" type="button" class="btn-ghost shrink-0"></button>
+                      </div>
+                    </div>
+                    <div>
+                      <span id="outline-title" class="field-label"></span>
+                      <div class="preset-row outline-row" role="group" aria-labelledby="outline-title">
+                        <button type="button" class="preset-btn" data-outline="thin"></button>
+                        <button type="button" class="preset-btn" data-outline="medium"></button>
+                        <button type="button" class="preset-btn" data-outline="thick"></button>
+                      </div>
+                    </div>
+                    <div>
                       <div class="fall-row">
                         <div>
                           <label id="fall-in-title" for="fall-in" class="field-label"></label>
@@ -236,6 +258,19 @@
     </div>
   </div>
 
+  <dialog id="make-dialog" class="panel make-dialog" aria-labelledby="make-title">
+    <div class="panel-header">
+      <h2 id="make-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
+      <p id="make-note" class="mt-1 small-note"></p>
+    </div>
+    <ul id="make-list" class="make-list"></ul>
+    <div class="make-actions">
+      <button id="make-toggle" type="button" class="btn-ghost"></button>
+      <span class="flex-1"></span>
+      <button id="make-cancel" type="button" class="btn-ghost"></button>
+      <button id="make-start" type="button" class="btn-primary"></button>
+    </div>
+  </dialog>
   <div id="toast-wrap" class="fixed bottom-4 right-4 flex flex-col gap-2 z-50 pointer-events-none"></div>
   <script src="./preview.js"></script>
   <script src="./app.js"></script>

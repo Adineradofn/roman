@@ -25,6 +25,21 @@ class SegmentTests(unittest.TestCase):
         bursts = [{"start": 0, "end": 1, "text": "a"}, {"start": 2, "end": 3, "text": "b"}, {"start": 8, "end": 9, "text": "c"}]
         self.assertEqual(process.fit_bursts(bursts, 2, 4), [{"start": 0.0, "end": 1.0, "text": "b"}])
 
+    def test_every_word_keeps_its_time_until_the_cut_is_saved(self):
+        words = [{"word": f" {text}", "start": at, "end": at + 0.3, "probability": 1} for text, at in (("I", 2), ("really", 2.3), ("...", 2.6), ("like", 2.7), ("this.", 4))]
+        segments = [mock.Mock(words=words), mock.Mock(words=[], text="and that", start=6, end=8)]
+        bursts = process.fit_bursts(process._segments_to_bursts(segments), 1, 20)
+        self.assertEqual([(b["text"], b["words"]) for b in bursts], [("I really like", [1, 1.3, 1.7]), ("this.", [3]), ("and that", [5, 5.35])])
+
+    def test_words_with_a_hyphen_stay_together(self):
+        words = [{"word": text, "start": at, "end": at + 0.3} for text, at in ((" self", 1), ("-improvement.", 1.3), (" 14", 2), ("-day", 2.2))]
+        self.assertEqual([(b["text"], b["words"]) for b in process.make_bursts(words)], [("self-improvement. 14-day", [1, 2])])
+
+    def test_processing_again_keeps_the_settings_of_the_clip(self):
+        args = process.parse_args(["--cut-only", "--again", "--file", "a.mp4"])
+        with mock.patch.object(process.look, "read_cut", return_value={"bursts": [], "cut_mode": "none"}):
+            self.assertTrue(process.needs_cut("a", {"cut_mode": "none", "subtitles_in": "english"}, args))
+
 
 class InterestingTests(unittest.TestCase):
     def test_clips_up_to_90_seconds_stay_whole(self):
@@ -92,6 +107,19 @@ class CaptionEditTests(unittest.TestCase):
         look.save_captions(self.tmp, "a", "v1", None)
         self.assertEqual(look.shown_captions(look.read_cut(self.tmp, "a"))[0]["text"], "helo there")
 
+    def test_edited_words_keep_the_time_they_are_spoken(self):
+        data = json.loads((self.tmp / "a.json").read_text(encoding="utf-8"))
+        self.assertFalse(look.has_word_times(data))
+        data["bursts"] = [{"start": 0, "end": 1, "text": "helo there", "words": [0, 0.4]}, {"start": 1, "end": 2, "text": "my friend", "words": [1, 1.4]}]
+        (self.tmp / "a.json").write_text(json.dumps(data), encoding="utf-8")
+        self.assertTrue(look.has_word_times(data))
+        self.assertEqual(look.all_captions(data)[0]["words"], [0, 0.4, 1, 1.4])
+        self.edit("hello there my friend")
+        self.edit("hello my old friend")
+        saved = look.read_cut(self.tmp, "a")
+        self.assertEqual(look.all_captions(saved)[0]["words"], [0, 1, 1.2, 1.4])
+        self.assertNotIn("words", saved["captions"][0])
+
     def test_edits_for_an_older_cut_are_refused(self):
         before = (self.tmp / "a.json").read_bytes()
         for call in (lambda: self.edit("x", "y", "z", version="v0"), lambda: self.edit("x")):
@@ -135,7 +163,25 @@ class StyleTests(unittest.TestCase):
 
     def test_the_standard_look_has_no_movement(self):
         self.assertEqual(self.lines(1, 3), [["0:00:01.00", "0:00:03.00", "hi"]])
-        self.assertEqual(look.clean_style({"font": "../x.ttf", "fall_in": "huge", "fall_out": None}), {"font": "", "hook_font": "", "fall_in": "none", "fall_out": "none"})
+        self.assertEqual(look.clean_style({"font": "../x.ttf", "fall_in": "huge", "fall_out": None}), {"font": "", "hook_font": "", "fall_in": "none", "fall_out": "none", "color": "#ffffff", "outline": "thin", "highlight": ""})
+        self.assertIn(",&H00FFFFFF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,2,0,2,", look.build_ass([], 42, 680, 1080, 1920))
+
+    def test_colors_and_outline(self):
+        style = {"color": "#FCEE0A", "outline": "thick", "highlight": "red"}
+        self.assertEqual(look.clean_style(style)["highlight"], "")
+        self.assertIn(",&H000AEEFC,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,7,0,2,", look.build_ass([], 42, 680, 1080, 1920, style))
+
+    def test_each_word_is_colored_while_it_is_spoken(self):
+        words = {"start": 1, "end": 3, "text": "one two three", "words": [1, 1.5, 2.2]}
+        style = look.clean_style({"highlight": "#0000ff"})
+        on, off = r"\1c&HFF0000&", r"\1c&HFFFFFF&"
+        self.assertEqual(
+            look.highlighted_text(words["text"], words["words"], 1, 3, style),
+            rf"{{{on}\t(500,500,{off})}}one {{{off}\t(500,500,{on})\t(1200,1200,{off})}}two {{{off}\t(1200,1200,{on})}}three",
+        )
+        self.assertEqual(look.highlighted_text(words["text"], words["words"], 2, 3, style), rf"{{{off}}}one {{{on}\t(200,200,{off})}}two {{{off}\t(200,200,{on})}}three")
+        for text, times in (("one two", words["words"]), ("one two three", None)):
+            self.assertEqual(look.highlighted_text(text, times, 1, 3, style), text)
 
     def test_falls_never_take_more_than_half_of_a_short_caption(self):
         self.assertEqual(self.lines(0, 0.4, fall_in="slow", fall_out="slow"), [
@@ -243,6 +289,21 @@ class FfmpegTests(unittest.TestCase):
         self.assertEqual(data["bursts"], [])
         self.assertAlmostEqual(data["duration"], 4, delta=0.1)
         self.assertNotIn("status", entry)
+
+    def test_nothing_is_saved_while_the_speech_model_is_missing(self):
+        raw = self.tmp / "videos" / "raw" / "new.mp4"
+        raw.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(self.source, raw)
+        printed = []
+        with mock.patch.object(process, "BASE_DIR", self.tmp), mock.patch.object(process, "RAW_DIR", raw.parent), \
+             mock.patch.object(process, "CUT_DIR", self.tmp / "videos" / "cut"), mock.patch.object(process, "load_state", return_value={}), \
+             mock.patch.object(process, "save_state") as save, mock.patch.object(process, "log"), mock.patch("builtins.print", side_effect=lambda *args, **_: printed.append(args[0])), \
+             mock.patch.object(process.speech_model, "find", return_value=None), \
+             mock.patch.object(process.speech_model, "download", side_effect=process.speech_model.SpeechModelError("internet")):
+            self.assertEqual(process.main(["--cut-only", "--file", str(raw)]), 1)
+        save.assert_not_called()
+        self.assertFalse((self.tmp / "videos" / "cut" / "new.mp4").exists())
+        self.assertIn('"status": "speech_tool", "reason": "internet"', printed[-1])
 
     def test_subtitles_are_english_unless_the_spoken_language_is_chosen(self):
         words = ((0.5, "one two"), (1.5, "three four"))
