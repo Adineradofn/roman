@@ -32,20 +32,13 @@ def saved_look():
         config = {}
     config = config if isinstance(config, dict) else {}
 
-    def number(key, default):
-        try:
-            value = int(config.get(key, default))
-        except (TypeError, ValueError):
-            return default
-        return value if 8 <= value <= 200 else default
-
     encoder = str(config.get("ffmpeg_encoder") or "").lower()
     return {
         "margin_v": look.clamp_margin(config.get("subtitle_margin_v", look.CAPTION_MARGIN_V)),
         "background": look.resolve_background(config.get("background"), config.get("layout")),
         "style": look.clean_style({key: config.get(name) for key, name in look.STYLE_KEYS.items()}),
-        "font_size": number("subtitle_font_size", look.DEFAULT_FONT_SIZE),
-        "hook_font_size": number("hook_font_size", look.HOOK_FONT_SIZE),
+        "font_size": look.clean_size(config.get("subtitle_font_size"), "size"),
+        "hook_font_size": look.clean_size(config.get("hook_font_size"), "hook_size"),
         "orientation": "horizontal" if str(config.get("video_orientation")).lower() == "horizontal" else "vertical",
         "encoder": encoder if encoder in look.ENCODER_FLAGS else "libx264",
     }

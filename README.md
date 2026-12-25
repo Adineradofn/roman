@@ -28,9 +28,9 @@ It works with **your own videos**: vlogs, gameplay, podcasts, tutorials, phone r
 | **Auto-cut** | Removes silent parts, or keeps only the most active part of a long video. |
 | **Auto-subtitles** | Listens to the speech and writes short, timed subtitles. Subtitles are in English, or in the language spoken in the video if you choose that. |
 | **Live preview** | Fix or remove subtitle lines, move them, and see every change before you render. |
-| **Hook** | Opening text with emoji support. Drag it into place, then keep it on screen or fade it out after a few seconds. |
-| **Your style** | Choose the text colour and outline, light up each word as it is spoken, use your own font, and let subtitles fall in and out. |
-| **Face cam** | For streams: the streamer's face on top and the game below. Draw a box around the face once; Roman remembers it for that streamer. |
+| **Hook** | Opening text with emoji support. Choose its size, colour and font, drag it into place, then keep it on screen or fade it out after a few seconds. |
+| **Your style** | Choose the text size, colour and outline, light up each word as it is spoken, use your own font, and let subtitles fall in and out. |
+| **Face cam** | For streams: the streamer's face on top and the game below. Drag the line between them to choose which part is bigger. Draw a box around the face once; Roman remembers it for that streamer. |
 | **Many at once** | Set the look once, then make all your finished videos with one button. |
 | **Background** | Blurred bars, black bars, or crop to fill. |
 | **Format** | Vertical 9:16 (1080x1920) for Shorts, Reels and TikTok, or horizontal 16:9 (1920x1080). |
@@ -102,8 +102,9 @@ If a quarter or more of a clip is silent, Roman keeps it whole and asks in Previ
 
 Play the video, fix the subtitles, add a hook, and set the background. Edits save as you go. Choose **Apply / Render** to create the finished video in `videos/final/`.
 
+- **Text size:** the subtitles and the hook each have their own size and colour. Roman remembers them for your next videos; **Standard look** brings back the standard size, colour and font.
 - **Text colour, outline and spoken word:** pick a colour, a thin, medium or thick outline, and a colour for **Highlight the spoken word**. Videos processed with Roman 1.2 or older need **Process again** for the highlight; Roman asks first if that replaces subtitles you edited.
-- **Face cam:** choose **On** and drag a box around the face cam. The face goes on top and the game below; move the game left or right to show the part you want. It is off by default, applies only to the video you are editing, and works only in the vertical format. For the next clip of the same streamer, one click on **On** is enough. If the streamer moves the camera, choose **Change the face** and draw the box again.
+- **Face cam:** choose **On** and drag a box around the face cam. The face goes on top and the game below. Drag the yellow line on the video to make one of them bigger, and drag the game left or right to show the part you want. **Automatic size** lets Roman choose the sizes again. It is off by default, applies only to the video you are editing, and works only in the vertical format. For the next clip of the same streamer, one click on **On** is enough. If the streamer moves the camera, choose **Change the face** and draw the box again.
 - **Make all videos:** makes several finished videos with the look on your screen. Each one keeps its own subtitles and hook, and you can untick the ones you don't want.
 - **Your own font:** in **Subtitle font** or **Hook font**, choose **Add your own font...** and pick a `.ttf` or `.otf` file. Letters the font doesn't have use the standard one. Variable fonts don't work: use a file from the font's `static` folder. If you earn money from your videos, check that the font's licence allows it.
 - **Fall in / Fall off:** how subtitles appear and disappear. **Instant** is the standard; **Fast** and **Slow** let them drop in and out.

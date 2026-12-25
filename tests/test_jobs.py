@@ -105,10 +105,18 @@ class JobTests(unittest.TestCase):
             with mock.patch.object(gui_web, "CUT_DIR", cut), mock.patch.object(gui_web.faces, "FACES_FILE", cut / "faces.json"), \
                  mock.patch.dict(gui_web.PREVIEW_FOLDERS, {"cut": cut}), mock.patch.object(gui_web, "_streamer", streamers.get):
                 box = [0, 0.1, 0.25, 0.3]
-                self.api.save_face("cut/one.mp4", "v", {"on": True, "box": box, "game": 30})
-                self.assertEqual(self.api.get_preview_data("cut/one.mp4")["face"], {"on": True, "box": box, "game": 30})
-                self.assertEqual(self.api.get_preview_data("cut/two.mp4")["face"], {"on": False, "box": box, "game": 30})
+                self.api.save_face("cut/one.mp4", "v", {"on": True, "box": box, "game": 30, "split": 0.6})
+                self.assertEqual(self.api.get_preview_data("cut/one.mp4")["face"], {"on": True, "box": box, "game": 30, "split": 0.6})
+                self.assertEqual(self.api.get_preview_data("cut/two.mp4")["face"], {"on": False, "box": box, "game": 30, "split": 0.6})
                 self.assertIsNone(self.api.get_preview_data("cut/other.mp4")["face"]["box"])
+
+    def test_sizes_and_the_hook_color_are_remembered(self):
+        config = self.dir / "config.json"
+        with mock.patch.object(gui_web, "CONFIG_FILE", config), mock.patch.object(gui_web.finish, "CONFIG_FILE", config):
+            self.assertEqual([gui_web.finish.saved_look()[key] for key in ("font_size", "hook_font_size")], [42, 64])
+            self.api._save_look(self.api._look(680, "blur", {"size": 80, "hook_size": 100, "hook_color": "#FCEE0A"}))
+            saved = gui_web.finish.saved_look()
+            self.assertEqual((saved["font_size"], saved["hook_font_size"], saved["style"]["hook_color"]), (80, 100, "#fcee0a"))
 
     def test_the_speech_download_is_shown_and_can_be_tried_again(self):
         self.api._push_line("ROMAN_STAGE speech")

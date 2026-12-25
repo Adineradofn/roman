@@ -57,6 +57,7 @@ data/scan/
 data/update/
 data/part_*/
 data/fonts/
+data/faces.json
 !videos/raw/.gitkeep
 !videos/ready/.gitkeep
 !videos/final/.gitkeep

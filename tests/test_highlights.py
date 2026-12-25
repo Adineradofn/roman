@@ -122,7 +122,7 @@ class CandidatesOutputTests(unittest.TestCase):
 
 class ConfigTests(unittest.TestCase):
     def test_config_has_layout_and_margin(self):
-        cfg = json.loads((ROOT / "config" / "config.json").read_text(encoding="utf-8"))
+        cfg = json.loads((ROOT / "config" / "config.example.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg.get("layout"), "blurred_fill")
         self.assertEqual(cfg.get("subtitle_margin_v"), 680)
 

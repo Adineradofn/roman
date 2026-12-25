@@ -140,14 +140,14 @@ class CaptionEditTests(unittest.TestCase):
         look.save_face(self.tmp, "a", "v1", {"on": True, "box": [0.9, -1, 0.5, 0.4], "game": 500})
         self.edit("x", "bad line", "last")
         data = look.read_cut(self.tmp, "a")
-        self.assertEqual(data["face"], {"on": True, "box": [0.9, 0.0, 0.1, 0.4], "game": 100})
+        self.assertEqual(data["face"], {"on": True, "box": [0.9, 0.0, 0.1, 0.4], "game": 100, "split": None})
         self.assertEqual(data["captions"][0]["text"], "x")
 
     def test_bad_face_values_fall_back(self):
-        off = {"on": False, "box": None, "game": 50}
+        off = {"on": False, "box": None, "game": 50, "split": None}
         for face in (None, {"on": True}, {"on": True, "box": [0, 0, 0.01, 1]}, {"on": True, "box": "abcd", "game": "x"}, {"on": True, "box": [0, 0, float("nan"), 1]}):
             self.assertEqual(look.clean_face(face), off)
-        self.assertEqual(look.clean_face(None, [0, 0, 0.5, 0.5], 20), {"on": False, "box": [0, 0, 0.5, 0.5], "game": 20})
+        self.assertEqual(look.clean_face(None, [0, 0, 0.5, 0.5], 20), {"on": False, "box": [0, 0, 0.5, 0.5], "game": 20, "split": None})
 
     def test_the_face_part_follows_the_shape_of_the_box(self):
         sizes = [look.face_layout({"box": [0, 0, w, h], "game": 0}, 1920, 1080, 1080, 1920) for w, h in ((0.25, 0.25), (0.5, 0.1), (0.1, 0.9))]
@@ -161,7 +161,47 @@ class CaptionEditTests(unittest.TestCase):
         self.assertEqual(look.clean_hook(None, 500, "2.0"), {"text": "", "top": 500, "seconds": 2})
 
 
+class FaceSplitTests(unittest.TestCase):
+    BOX = [0, 0, 0.25, 0.25]
+
+    def top(self, split):
+        face = look.clean_face({"on": True, "box": self.BOX, "split": split})
+        return look.face_layout(face, 1920, 1080, 1080, 1920)["top"]
+
+    def test_the_split_decides_the_height_of_the_face(self):
+        self.assertEqual([self.top(split) for split in (0.5, 0.1, 0.9)], [960, 480, 1440])
+        self.assertEqual({self.top(split) for split in (None, "x", 0, 9, float("nan"))}, {self.top(None)})
+        layout = look.face_layout(look.clean_face({"box": self.BOX, "split": 0.75, "game": 100}), 1920, 1080, 1080, 1920)
+        x, y, w, h = layout["game"]
+        self.assertEqual((x, w), (0, 1920))
+        self.assertAlmostEqual(w / h, 1080 / 480, delta=0.02)
+        self.assertGreater(y, 0)
+
+    def test_a_video_that_was_set_up_before_ignores_the_remembered_split(self):
+        remembered = {"box": [0.5, 0.5, 0.4, 0.4], "game": 10, "split": 0.7}
+        self.assertEqual(look.clean_face(None, **remembered)["split"], 0.7)
+        self.assertIsNone(look.clean_face({"on": True, "box": self.BOX, "game": 50}, **remembered)["split"])
+
+
 class HookImageTests(unittest.TestCase):
+    def test_size_and_color(self):
+        small, big = look.draw_hook("Hi", 1080, 40), look.draw_hook("Hi", 1080, 120, color="#fcee0a")
+        self.assertGreater(big.height, small.height * 2.5)
+        self.assertIn((252, 238, 10, 255), {color for _, color in big.getcolors(100000)})
+        self.assertEqual([look.clean_size(value, "hook_size") for value in ("90", None, "x", 0, 999)], [90, 64, 64, 64, 64])
+
+    @unittest.skipUnless(os.path.isfile(r"C:\Windows\Fonts\seguiemj.ttf"), "needs the Windows emoji font")
+    def test_emoji_have_a_black_outline_that_is_never_cut_off(self):
+        for size in (32, 64, 160):
+            image = look.draw_hook("\U0001f680\U0001f62d\u2764\ufe0f", 1080, size)
+            alpha = image.getchannel("A")
+            left, top, right, bottom = alpha.getbbox()
+            self.assertTrue(left > 0 and top > 0 and right < image.width and bottom < image.height, size)
+            row = [image.getpixel((x, image.height // 2)) for x in range(image.width)]
+            first = next(pixel for pixel in row if pixel[3] > 200)
+            self.assertLess(max(first[:3]), 40)
+        self.assertEqual(look.draw_hook("\u2764\ufe0f", 1080).size, look.draw_hook("\u2764", 1080).size)
+
     def test_long_hooks_wrap_inside_the_frame(self):
         one = look.draw_hook("Short", 1080)
         many = look.draw_hook("A very long hook " * 6 + "W" * 60, 1080)
@@ -184,7 +224,7 @@ class StyleTests(unittest.TestCase):
 
     def test_the_standard_look_has_no_movement(self):
         self.assertEqual(self.lines(1, 3), [["0:00:01.00", "0:00:03.00", "hi"]])
-        self.assertEqual(look.clean_style({"font": "../x.ttf", "fall_in": "huge", "fall_out": None}), {"font": "", "hook_font": "", "fall_in": "none", "fall_out": "none", "color": "#ffffff", "outline": "thin", "highlight": ""})
+        self.assertEqual(look.clean_style({"font": "../x.ttf", "fall_in": "huge", "fall_out": None}), {"font": "", "hook_font": "", "fall_in": "none", "fall_out": "none", "color": "#ffffff", "outline": "thin", "highlight": "", "hook_color": "#ffffff"})
         self.assertIn(",&H00FFFFFF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,2,0,2,", look.build_ass([], 42, 680, 1080, 1920))
 
     def test_colors_and_outline(self):

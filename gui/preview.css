@@ -99,3 +99,11 @@ html:not(.dark) .highlight-help { border-left-color: #D9C900; }
 .face-dialog { width: min(960px, calc(100vw - 48px), calc((100vh - 330px) * 1.7778 + 32px)); }
 .face-canvas { display: block; width: calc(100% - 32px); margin: 16px 16px 0; background: #101114; cursor: crosshair; touch-action: none; }
 .face-seek { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+.face-split { position: absolute; height: 22px; transform: translateY(-50%); cursor: ns-resize; touch-action: none; }
+.face-split[hidden] { display: none; }
+.face-split::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; background: #FCEE0A; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55); }
+.face-split::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 12px; margin: -6px 0 0 -22px; border-radius: 6px; background: #FCEE0A; border: 1px solid #101114; }
+.face-split:hover::after, .face-split.dragging::after { width: 60px; margin-left: -30px; }
+.face-split:focus-visible { outline: none; }
+.face-split:focus-visible::after { box-shadow: 0 0 0 2px #101114, 0 0 0 4px #00D9E8; }
+.preview-canvas.move-game { cursor: ew-resize; }

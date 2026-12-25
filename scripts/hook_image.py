@@ -1,5 +1,7 @@
 """Draw hook text, including emoji, as a transparent image."""
 
+import math
+
 HOOK_FONT_SIZE = 64
 HOOK_OUTLINE = 3
 HOOK_SIDE_MARGIN = 40
@@ -88,6 +90,32 @@ def split_hook_segments(text):
             merged.append((kind, s))
     return merged
 
+def outline_width(font_size):
+    """The outline grows with the text; HOOK_OUTLINE belongs to the standard size."""
+    return max(2, round(HOOK_OUTLINE * font_size / HOOK_FONT_SIZE))
+
+
+def image_pad(font_size):
+    """Empty space around the text, so that outlines and tall emoji fit."""
+    return outline_width(font_size) + max(2, font_size // 16)
+
+
+def _emoji_outline(emoji, width):
+    """A black shape around the emoji in a transparent image."""
+    from PIL import Image, ImageChops
+
+    shape = emoji.getchannel("A")
+    grown = shape
+    for radius in range(1, width + 1):
+        steps = 8 * radius
+        for step in range(steps):
+            angle = 2 * math.pi * step / steps
+            grown = ImageChops.lighter(grown, ImageChops.offset(shape, round(radius * math.cos(angle)), round(radius * math.sin(angle))))
+    outline = Image.new("RGBA", emoji.size, (0, 0, 0, 255))
+    outline.putalpha(grown)
+    return outline
+
+
 def _load_font(candidates, size):
     from PIL import ImageFont
 
@@ -109,6 +137,8 @@ def _line_parts(line, fonts):
     """Split a line by font. Letters the chosen font lacks use the standard one."""
     parts = []
     for kind, part in split_hook_segments(line):
+        if kind == "emoji":
+            part = part.replace("\ufe0f", "").replace("\ufe0e", "")
         if kind == "emoji" or fonts["text"] is fonts["standard"]:
             parts.append((kind, part))
             continue
@@ -149,8 +179,8 @@ def wrap_hook(text, limit, fonts):
     return lines
 
 
-def draw_hook(text, frame_width, font_size=HOOK_FONT_SIZE, font=None):
-    """Return a tightly sized RGBA image. The text starts HOOK_OUTLINE px inside it.
+def draw_hook(text, frame_width, font_size=HOOK_FONT_SIZE, font=None, color="#ffffff"):
+    """Return a tightly sized RGBA image. The text starts image_pad(font_size) px inside it.
 
     font is the path of a font to use instead of the standard one.
     """
@@ -175,21 +205,29 @@ def draw_hook(text, frame_width, font_size=HOOK_FONT_SIZE, font=None):
                 _, top, _, bottom = fonts[kind].getbbox(part, anchor="ls")
                 ascent, descent = max(ascent, round(-top)), max(descent, round(bottom))
     step = round(font_size * HOOK_LINE_HEIGHT)
-    pad = HOOK_OUTLINE
+    pad, outline = image_pad(font_size), outline_width(font_size)
     width = round(max(widths)) + 2 * (pad + side)
     height = step * (len(lines) - 1) + ascent + descent + 2 * pad
-    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(image)
+    text_layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    emoji_layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw_text, draw_emoji = ImageDraw.Draw(text_layer), ImageDraw.Draw(emoji_layer)
+    has_emoji = False
     for index, line in enumerate(lines):
         x = (width - widths[index]) / 2
         baseline = pad + ascent + index * step
         for kind, part in _line_parts(line, fonts):
             if kind == "emoji":
-                draw.text((x, baseline), part, font=fonts[kind], anchor="ls", embedded_color=True)
+                has_emoji = True
+                draw_emoji.text((x, baseline), part, font=fonts[kind], anchor="ls", embedded_color=True)
             else:
-                draw.text(
-                    (x, baseline), part, font=fonts[kind], anchor="ls", fill=(255, 255, 255, 255),
-                    stroke_width=HOOK_OUTLINE, stroke_fill=(0, 0, 0, 255),
+                draw_text.text(
+                    (x, baseline), part, font=fonts[kind], anchor="ls", fill=color,
+                    stroke_width=outline, stroke_fill=(0, 0, 0, 255),
                 )
             x += fonts[kind].getlength(part)
+    if not has_emoji:
+        return text_layer
+    image = _emoji_outline(emoji_layer, outline)
+    image.alpha_composite(text_layer)
+    image.alpha_composite(emoji_layer)
     return image

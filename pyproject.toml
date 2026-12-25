@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "roman"
-version = "1.4.1"
+version = "1.5.0"
 description = "Roman — open-source desktop video editor: fetch, optional cut, optional subtitles, hook, preview, upload."
 readme = "README.md"
 requires-python = ">=3.12"

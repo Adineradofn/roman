@@ -120,6 +120,7 @@
               <div class="preview-stage">
                 <div id="preview-placeholder" class="small-note preview-placeholder"></div>
                 <canvas id="preview-canvas" class="preview-canvas hidden" aria-label="Video preview"></canvas>
+                <div id="face-split" class="face-split" role="slider" tabindex="0" aria-orientation="vertical" hidden></div>
                 <video id="preview-video" class="preview-source" playsinline preload="auto"></video>
               </div>
               <div class="preview-transport">
@@ -144,9 +145,12 @@
               </section>
               <div class="preview-settings">
                 <section class="panel" aria-labelledby="hook-title">
-                  <div class="panel-header">
-                    <h2 id="hook-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
-                    <p id="hook-hint" class="mt-1 small-note"></p>
+                  <div class="panel-header flex items-start justify-between gap-gutter-md">
+                    <div class="min-w-0">
+                      <h2 id="hook-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
+                      <p id="hook-hint" class="mt-1 small-note"></p>
+                    </div>
+                    <button type="button" class="btn-ghost shrink-0" data-standard="hook"></button>
                   </div>
                   <div class="panel-body preview-fields">
                     <div>
@@ -159,6 +163,17 @@
                     <div>
                       <label id="hook-font-title" for="hook-font" class="field-label"></label>
                       <select id="hook-font" class="select" data-font="hook_font"></select>
+                    </div>
+                    <div>
+                      <div class="field-row">
+                        <label id="hook-size-title" for="hook-size" class="field-label mb-0"></label>
+                        <span class="mono text-body-sm text-light-secondary dark:text-dark-secondary" data-size-label="hook_size"></span>
+                      </div>
+                      <input id="hook-size" type="range" min="32" max="160" step="2" value="64" class="slider" data-size="hook_size">
+                    </div>
+                    <div>
+                      <span id="hook-color-title" class="field-label"></span>
+                      <div class="swatches" role="group" aria-labelledby="hook-color-title" data-color="hook_color"></div>
                     </div>
                     <div>
                       <div class="field-row">
@@ -192,6 +207,12 @@
                       </div>
                       <button id="btn-face" type="button" class="btn-ghost shrink-0"></button>
                     </div>
+                    <div id="face-split-wrap">
+                      <div class="flex items-center justify-between gap-gutter-md">
+                        <p id="face-drag" class="small-note"></p>
+                        <button id="btn-face-auto" type="button" class="btn-ghost shrink-0"></button>
+                      </div>
+                    </div>
                     <div id="face-game-wrap">
                       <label id="face-game-title" for="face-game" class="field-label"></label>
                       <input id="face-game" type="range" min="0" max="100" step="1" value="50" class="slider">
@@ -200,14 +221,24 @@
                   </div>
                 </section>
                 <section class="panel" aria-labelledby="look-title">
-                  <div class="panel-header">
-                    <h2 id="look-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
-                    <p id="look-note" class="mt-1 small-note"></p>
+                  <div class="panel-header flex items-start justify-between gap-gutter-md">
+                    <div class="min-w-0">
+                      <h2 id="look-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
+                      <p id="look-note" class="mt-1 small-note"></p>
+                    </div>
+                    <button type="button" class="btn-ghost shrink-0" data-standard="subtitle"></button>
                   </div>
                   <div class="panel-body preview-fields">
                     <div>
                       <label id="font-title" for="preview-font" class="field-label"></label>
                       <select id="preview-font" class="select" data-font="font"></select>
+                    </div>
+                    <div>
+                      <div class="field-row">
+                        <label id="size-title" for="preview-size" class="field-label mb-0"></label>
+                        <span class="mono text-body-sm text-light-secondary dark:text-dark-secondary" data-size-label="size"></span>
+                      </div>
+                      <input id="preview-size" type="range" min="24" max="120" step="2" value="42" class="slider" data-size="size">
                     </div>
                     <div>
                       <span id="color-title" class="field-label"></span>

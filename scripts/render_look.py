@@ -12,10 +12,10 @@ from pathlib import Path
 
 try:
     import fonts
-    from hook_image import HOOK_FONT_SIZE, HOOK_OUTLINE, draw_hook
+    from hook_image import HOOK_FONT_SIZE, draw_hook, image_pad
 except ImportError:
     from scripts import fonts
-    from scripts.hook_image import HOOK_FONT_SIZE, HOOK_OUTLINE, draw_hook
+    from scripts.hook_image import HOOK_FONT_SIZE, draw_hook, image_pad
 
 TARGET_WIDTH = 1080
 TARGET_HEIGHT = 1920
@@ -43,10 +43,16 @@ FALL_DISTANCE = 60
 STYLE_KEYS = {
     "font": "subtitle_font", "hook_font": "hook_font", "fall_in": "subtitle_fall_in", "fall_out": "subtitle_fall_out",
     "color": "subtitle_color", "outline": "subtitle_outline", "highlight": "subtitle_highlight",
+    "hook_color": "hook_color",
+}
+SIZES = {
+    "size": {"key": "subtitle_font_size", "least": 24, "most": 120, "standard": DEFAULT_FONT_SIZE},
+    "hook_size": {"key": "hook_font_size", "least": 32, "most": 160, "standard": HOOK_FONT_SIZE},
 }
 OUTLINES = {"thin": 2, "medium": 4, "thick": 7}
 WHITE = "#ffffff"
 FACE_MIN, FACE_MAX, FACE_BOX_MIN = 0.3, 0.45, 0.03
+SPLIT_MIN = 0.25
 _cut_data_lock = threading.Lock()
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
@@ -105,9 +111,14 @@ def clean_hook(hook, top=HOOK_TOP, seconds=0):
     }
 
 
-def clean_face(face, box=None, game=50):
-    """Return a valid face cam choice. box is [x, y, width, height] as parts of the picture, or None."""
+def clean_face(face, box=None, game=50, split=None):
+    """Return a valid face cam choice. box is [x, y, width, height] as parts of the picture, or None.
+
+    split is the part of the height that the face gets; None lets the shape of the box decide.
+    """
     face = face if isinstance(face, dict) else {}
+    if face.get("box"):
+        split = face.get("split")
     try:
         x, y, w, h = (float(value) for value in (face.get("box") or box))
         x, y = max(0.0, x), max(0.0, y)
@@ -116,10 +127,15 @@ def clean_face(face, box=None, game=50):
     except (TypeError, ValueError):
         box = None
     try:
-        game = max(0, min(100, int(face.get("game", game))))
-    except (TypeError, ValueError, OverflowError):
+        game = round(max(0, min(100, float(face.get("game", game)))), 1)
+        game = 50 if math.isnan(float(face.get("game", game))) else game
+    except (TypeError, ValueError):
         game = 50
-    return {"on": bool(face.get("on")) and box is not None, "box": box, "game": game}
+    try:
+        split = round(max(SPLIT_MIN, min(1 - SPLIT_MIN, float(split))), 4) if 0 < float(split) < 1 else None
+    except (TypeError, ValueError):
+        split = None
+    return {"on": bool(face.get("on")) and box is not None, "box": box, "game": game, "split": split}
 
 
 def _crop(x, y, w, h, ratio, side=0.5):
@@ -134,7 +150,8 @@ def _crop(x, y, w, h, ratio, side=0.5):
 def face_layout(face, source_width, source_height, width, height):
     """Where the face and the game come from, and how tall the face is at the top of the video."""
     x, y, w, h = (part * side for part, side in zip(face["box"], (source_width, source_height) * 2))
-    top = 2 * math.floor(max(FACE_MIN * height, min(FACE_MAX * height, width * h / w)) / 2)
+    share = face.get("split")
+    top = 2 * math.floor((share * height if share else max(FACE_MIN * height, min(FACE_MAX * height, width * h / w))) / 2)
     return {
         "top": top,
         "face": _crop(x, y, w, h, width / top),
@@ -163,7 +180,17 @@ def clean_style(style=None):
         "color": _color(style.get("color")) or WHITE,
         "outline": style["outline"] if style.get("outline") in OUTLINES else "thin",
         "highlight": _color(style.get("highlight")),
+        "hook_color": _color(style.get("hook_color")) or WHITE,
     }
+
+
+def clean_size(value, kind):
+    """Return a valid text size for "size" (subtitles) or "hook_size"."""
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return SIZES[kind]["standard"]
+    return value if 8 <= value <= 200 else SIZES[kind]["standard"]
 
 
 def _color(value):
@@ -393,7 +420,7 @@ def build_ass(bursts, font_size, margin_v, width, height, style=None):
     return "\n".join(lines) + "\n"
 
 
-def build_filter(background, width, height, ass_name=None, hook=None, layout=None):
+def build_filter(background, width, height, ass_name=None, hook=None, layout=None, hook_pad=0):
     """Return the filter graph that places the clip on the target frame."""
     fit = f"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2"
     fill = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
@@ -420,7 +447,7 @@ def build_filter(background, width, height, ass_name=None, hook=None, layout=Non
         graph += f",subtitles={ass_name}"
     if not hook:
         return graph + ",setsar=1,format=yuv420p[v]"
-    top = round(hook["top"] * height / TARGET_HEIGHT) - HOOK_OUTLINE
+    top = round(hook["top"] * height / TARGET_HEIGHT) - hook_pad
     fade = f",fade=t=out:st={hook['seconds']}:d={HOOK_FADE}:alpha=1" if hook["seconds"] else ""
     ending = "pass" if hook["seconds"] else "repeat"
     return (
@@ -450,7 +477,7 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
         if bursts:
             ass_path.write_text(build_ass(bursts, font_size, margin_v, width, height, style), encoding="utf-8")
         hook = clean_hook(hook)
-        hook_image = draw_hook(hook["text"], width, hook_font_size, fonts.find(style["hook_font"])) if hook["text"] else None
+        hook_image = draw_hook(hook["text"], width, hook_font_size, fonts.find(style["hook_font"]), style["hook_color"]) if hook["text"] else None
         hook_input = []
         if hook_image is not None:
             hook_image.save(hook_path)
@@ -458,7 +485,7 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
                 hook_input = ["-loop", "1", "-framerate", "60", "-t", str(hook["seconds"] + HOOK_FADE)]
             hook_input += ["-i", hook_path.name]
         graph = build_filter(
-            background, width, height, ass_path.name if bursts else None, hook if hook_image is not None else None, layout,
+            background, width, height, ass_path.name if bursts else None, hook if hook_image is not None else None, layout, image_pad(hook_font_size),
         )
         for name in dict.fromkeys((encoder, "libx264")):
             command = [

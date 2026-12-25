@@ -31,7 +31,7 @@ def remember(streamer, face):
     if not key:
         return
     with _lock:
-        saved = {**_read(), key: {"box": face["box"], "game": face["game"]}}
+        saved = {**_read(), key: {"box": face["box"], "game": face["game"], "split": face["split"]}}
         part = FACES_FILE.with_suffix(".json.part")
         try:
             FACES_FILE.parent.mkdir(parents=True, exist_ok=True)

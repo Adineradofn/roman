@@ -17,9 +17,9 @@ except ImportError:
     from scripts.fetch import BASE_DIR, log
 
 try:
-    from hook_image import HOOK_OUTLINE, draw_hook
+    from hook_image import HOOK_FONT_SIZE, draw_hook, image_pad
 except ImportError:
-    from scripts.hook_image import HOOK_OUTLINE, draw_hook
+    from scripts.hook_image import HOOK_FONT_SIZE, draw_hook, image_pad
 
 VIDEOS_DIR = BASE_DIR / "videos"
 READY_DIR = VIDEOS_DIR / "ready"
@@ -37,7 +37,7 @@ def render_hook_png(text, out_path):
     canvas = Image.new("RGBA", (TARGET_WIDTH, TARGET_HEIGHT), (0, 0, 0, 0))
     hook = draw_hook(text, TARGET_WIDTH)
     if hook is not None:
-        canvas.paste(hook, ((TARGET_WIDTH - hook.width) // 2, HOOK_MARGIN_TOP - HOOK_OUTLINE))
+        canvas.paste(hook, ((TARGET_WIDTH - hook.width) // 2, HOOK_MARGIN_TOP - image_pad(HOOK_FONT_SIZE)))
     out_path.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out_path)
     return out_path

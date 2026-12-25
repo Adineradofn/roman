@@ -4,7 +4,7 @@
     target: '',
     margin: 680,
     background: 'blur',
-    style: { font: '', hook_font: '', fall_in: 'none', fall_out: 'none', color: '#ffffff', outline: 'thin', highlight: '' },
+    style: { font: '', hook_font: '', fall_in: 'none', fall_out: 'none', color: '#ffffff', outline: 'thin', highlight: '', size: 42, hook_size: 64, hook_color: '#ffffff' },
     fontFaces: {},
     applying: false,
     seeking: false,
@@ -28,7 +28,7 @@
     making: false,
     makeClips: [],
     dirty: { captions: false, hook: false, face: false },
-    face: { on: false, box: null, game: 50 },
+    face: { on: false, box: null, game: 50, split: null },
     faceBox: null,
     faceStart: null,
     hook: { text: '', top: 320, seconds: 0 },
@@ -53,7 +53,7 @@
       'apply': 'Apply / Render',
       'make_all': 'Make all videos',
       'make_title': 'Make several videos at once',
-      'make_note': 'They all get the look you see now: font, colours, movement, subtitle position and background. Each video keeps its own subtitles and hook.',
+      'make_note': 'They all get the look you see now: font, size, colours, movement, subtitle position and background. Each video keeps its own subtitles and hook.',
       'make_new': 'Ready to make',
       'make_changed': 'You changed it after it was finished',
       'make_finished': 'Already finished. Tick it to make it again.',
@@ -125,6 +125,12 @@
       'face_use': 'Use this box',
       'face_covered': 'The hook covers the face. Drag it down.',
       'make_face': 'With face cam',
+      'face_split': 'Size of the face part',
+      'face_drag': 'Drag the yellow line on the video to make the face or the game bigger. Drag the game to move it.',
+      'face_auto': 'Automatic size',
+      'size_title': 'Text size',
+      'standard_look': 'Standard look',
+      'standard_note': 'Go back to the standard size, colour and font',
       'margin_title': 'Subtitle Position',
       'background_title': 'Background',
       'font_title': 'Subtitle font',
@@ -183,7 +189,7 @@
       'apply': 'Terapkan / Render',
       'make_all': 'Buat semua video',
       'make_title': 'Buat beberapa video sekaligus',
-      'make_note': 'Semuanya memakai tampilan yang kamu lihat sekarang: font, warna, gerakan, posisi subtitle, dan latar. Subtitle dan hook tiap video tetap miliknya sendiri.',
+      'make_note': 'Semuanya memakai tampilan yang kamu lihat sekarang: font, ukuran, warna, gerakan, posisi subtitle, dan latar. Subtitle dan hook tiap video tetap miliknya sendiri.',
       'make_new': 'Siap dibuat',
       'make_changed': 'Kamu mengubahnya setelah videonya jadi',
       'make_finished': 'Sudah jadi. Centang untuk membuatnya lagi.',
@@ -255,6 +261,12 @@
       'face_use': 'Pakai kotak ini',
       'face_covered': 'Hook menutupi wajah. Tarik hook ke bawah.',
       'make_face': 'Dengan kamera wajah',
+      'face_split': 'Ukuran bagian wajah',
+      'face_drag': 'Tarik garis kuning di video untuk memperbesar wajah atau game. Tarik gamenya untuk menggesernya.',
+      'face_auto': 'Ukuran otomatis',
+      'size_title': 'Ukuran teks',
+      'standard_look': 'Tampilan standar',
+      'standard_note': 'Kembali ke ukuran, warna, dan font standar',
       'margin_title': 'Posisi Subtitle',
       'background_title': 'Latar Belakang',
       'font_title': 'Font subtitle',
@@ -380,6 +392,10 @@
     });
     renderFonts();
     $('color-title').textContent = t('color_title');
+    $('hook-color-title').textContent = t('color_title');
+    $('size-title').textContent = t('size_title');
+    $('hook-size-title').textContent = t('size_title');
+    document.querySelectorAll('[data-standard]').forEach((btn) => { btn.textContent = t('standard_look'); btn.title = t('standard_note'); });
     $('highlight-title').textContent = t('highlight_title');
     $('outline-title').textContent = t('outline_title');
     $('btn-again').textContent = t('again');
@@ -387,6 +403,9 @@
     renderColors();
     $('face-title').textContent = t('face_title');
     $('face-hint').textContent = t('face_hint');
+    $('face-split').setAttribute('aria-label', t('face_split'));
+    $('face-drag').textContent = t('face_drag');
+    $('btn-face-auto').textContent = t('face_auto');
     $('face-game-title').textContent = t('face_game');
     $('face-dialog-title').textContent = t('face_dialog');
     $('face-dialog-note').textContent = t('face_dialog_note');
@@ -410,7 +429,7 @@
     document.querySelectorAll('[data-color]').forEach((el) => {
       const key = el.dataset.color;
       const value = state.style[key];
-      const names = Object.keys(COLORS).filter((name) => key === 'color' || name !== 'white');
+      const names = Object.keys(COLORS).filter((name) => key !== 'highlight' || name !== 'white');
       const custom = value && !names.some((name) => COLORS[name] === value);
       el.innerHTML = (key === 'highlight' ? `<button type="button" class="swatch none ${value ? '' : 'active'}" data-value="" aria-pressed="${!value}">${esc(t('highlight_off'))}</button>` : '')
         + names.map((name) => `<button type="button" class="swatch ${COLORS[name] === value ? 'active' : ''}" style="--swatch:${COLORS[name]}" data-value="${COLORS[name]}" aria-pressed="${COLORS[name] === value}" title="${esc(t(`color_${name}`))}" aria-label="${esc(t(`color_${name}`))}"></button>`).join('')
@@ -435,6 +454,55 @@
     draw();
   }
 
+  function renderSizes() {
+    document.querySelectorAll('[data-size]').forEach((el) => {
+      const { least, most } = state.data?.sizes?.[el.dataset.size] || { least: el.min, most: el.max };
+      el.min = String(least);
+      el.max = String(most);
+      el.value = String(state.style[el.dataset.size]);
+      document.querySelector(`[data-size-label="${el.dataset.size}"]`).textContent = String(state.style[el.dataset.size]);
+    });
+  }
+
+  function hookStyleChanged() {
+    if (!state.hook.text) return;
+    clearTimeout(state.hookTimer);
+    state.hookTimer = setTimeout(redrawHook, 60);
+    showHookNow();
+  }
+
+  function setSize(kind, value) {
+    state.style[kind] = value;
+    renderSizes();
+    setControls();
+    if (kind === 'hook_size') {
+      hookStyleChanged();
+      return;
+    }
+    draw();
+    warnOverlap();
+  }
+
+  function standardLook(part) {
+    const { size, hook_size: hookSize } = state.data.sizes;
+    return part === 'hook'
+      ? { hook_size: hookSize.standard, hook_color: COLORS.white, hook_font: '' }
+      : { size: size.standard, color: COLORS.white, font: '' };
+  }
+
+  function bindSizes() {
+    document.querySelectorAll('[data-size]').forEach((el) => el.addEventListener('input', () => setSize(el.dataset.size, Number(el.value))));
+    document.querySelectorAll('[data-standard]').forEach((btn) => btn.addEventListener('click', () => {
+      const part = btn.dataset.standard;
+      Object.assign(state.style, standardLook(part));
+      renderSizes();
+      renderFonts();
+      styleChanged();
+      if (part === 'hook') hookStyleChanged();
+      else warnOverlap();
+    }));
+  }
+
   function bindColors() {
     document.querySelectorAll('[data-color]').forEach((el) => {
       const key = el.dataset.color;
@@ -443,12 +511,14 @@
         if (value === undefined) return;
         state.style[key] = value;
         styleChanged();
+        if (key === 'hook_color') hookStyleChanged();
         el.querySelector('button.active')?.focus();
       });
       el.addEventListener('input', (e) => {
         state.style[key] = e.target.value;
         e.target.parentElement.style.setProperty('--swatch', e.target.value);
-        draw();
+        if (key === 'hook_color') hookStyleChanged();
+        else draw();
       });
       el.addEventListener('change', styleChanged);
     });
@@ -506,6 +576,7 @@
       document.fonts.add(face);
       state.fontFaces[id] = face.family;
       draw();
+      warnOverlap();
     } catch (e) {
       toast(t('font_error', { error: e.message || e }), 'error');
     }
@@ -514,11 +585,13 @@
   function setFont(key, id) {
     state.style[key] = id;
     renderFonts();
+    setControls();
     if (key === 'hook_font') {
       if (state.hook.text) redrawHook();
     } else {
       loadFont(id);
       draw();
+      warnOverlap();
     }
   }
 
@@ -729,18 +802,18 @@
   }
 
   function faceLayout() {
-    const { on, box, game } = state.face;
-    if (!on || !box || !faceUsable()) return null;
+    const { on, box, game, split } = state.face;
+    if (!on || !box || !faceUsable() || !video().videoWidth) return null;
     const { width, height, face_limits: [least, most] } = state.data;
     const { videoWidth: sourceW, videoHeight: sourceH } = video();
     const face = [box[0] * sourceW, box[1] * sourceH, box[2] * sourceW, box[3] * sourceH];
-    const top = 2 * Math.floor(Math.max(least * height, Math.min(most * height, width * face[3] / face[2])) / 2);
+    const top = 2 * Math.floor((split ? split * height : Math.max(least * height, Math.min(most * height, width * face[3] / face[2]))) / 2);
     return { top, face: cropTo(face, width / top), game: cropTo([0, 0, sourceW, sourceH], width / (height - top), game / 100) };
   }
 
   function renderFace() {
     const usable = faceUsable();
-    const { on, box, game } = state.face;
+    const { on, box, game, split } = state.face;
     const name = state.data?.streamer || '';
     document.querySelectorAll('[data-face]').forEach((btn) => {
       const active = (btn.dataset.face === 'on') === (on && usable);
@@ -750,6 +823,8 @@
     $('btn-face').textContent = t(box ? 'face_change' : 'face_choose');
     $('btn-face').hidden = !on || !usable;
     $('face-game-wrap').hidden = !on || !usable;
+    $('face-split-wrap').hidden = !on || !usable;
+    $('btn-face-auto').hidden = !split;
     $('face-game').value = String(game);
     $('background-note').textContent = on && usable ? t('face_background') : '';
     $('face-note').textContent = !usable ? t('face_vertical') : box && !on ? t(/^v\d+$/.test(name) || !name ? 'face_known_plain' : 'face_known', { name }) : '';
@@ -763,6 +838,79 @@
     draw();
     warnOverlap();
     queueSave(delay);
+  }
+
+  function shownPicture() {
+    const canvas = $('preview-canvas');
+    const rect = canvas.getBoundingClientRect();
+    const fit = Math.min(rect.width / canvas.width, rect.height / canvas.height);
+    return {
+      left: rect.left + (rect.width - canvas.width * fit) / 2,
+      top: rect.top + (rect.height - canvas.height * fit) / 2,
+      width: canvas.width * fit,
+      scale: fit * canvas.width / state.data.width,
+    };
+  }
+
+  function placeSplit() {
+    const el = $('face-split');
+    const layout = !state.applying && !state.recutting && !state.making && !$('preview-canvas').classList.contains('hidden') && faceLayout();
+    el.hidden = !layout;
+    if (!layout) return;
+    const picture = shownPicture();
+    const stage = el.parentElement.getBoundingClientRect();
+    const share = layout.top / state.data.height;
+    el.style.left = `${picture.left - stage.left}px`;
+    el.style.width = `${picture.width}px`;
+    el.style.top = `${picture.top - stage.top + layout.top * picture.scale}px`;
+    el.setAttribute('aria-valuemin', String(Math.round(state.data.face_limits[3] * 100)));
+    el.setAttribute('aria-valuemax', String(Math.round((1 - state.data.face_limits[3]) * 100)));
+    el.setAttribute('aria-valuenow', String(Math.round(share * 100)));
+    el.setAttribute('aria-valuetext', `${Math.round(share * 100)}%`);
+  }
+
+  function setSplit(share) {
+    const least = state.data.face_limits[3];
+    state.face.split = Math.round(Math.max(least, Math.min(1 - least, share)) * 10000) / 10000;
+    faceChanged(400);
+  }
+
+  function gameRoom(layout) {
+    return layout ? video().videoWidth - layout.game[2] : 0;
+  }
+
+  function onGame(point) {
+    const layout = faceLayout();
+    return gameRoom(layout) > 2 && !state.applying && !state.making && point.y > layout.top && point.y < state.data.height
+      && point.x >= 0 && point.x <= state.data.width;
+  }
+
+  function bindSplit() {
+    const el = $('face-split');
+    let grip = null;
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      grip = framePoint(e).y - faceLayout().top;
+      el.setPointerCapture(e.pointerId);
+      el.classList.add('dragging');
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (grip !== null && !el.hidden) setSplit((framePoint(e).y - grip) / state.data.height);
+    });
+    const release = () => { grip = null; el.classList.remove('dragging'); };
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointercancel', release);
+    el.addEventListener('keydown', (e) => {
+      const step = { ArrowUp: -0.01, ArrowDown: 0.01, PageUp: -0.05, PageDown: 0.05 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      setSplit(faceLayout().top / state.data.height + step);
+    });
+    $('btn-face-auto').addEventListener('click', () => {
+      state.face.split = null;
+      faceChanged();
+    });
+    new ResizeObserver(placeSplit).observe($('preview-canvas'));
   }
 
   function drawFaceDialog() {
@@ -851,7 +999,14 @@
     let overlap = false;
     if (box && state.captions.some((c) => !c.hidden && (!state.hook.seconds || c.start < state.hook.seconds))) {
       const bottom = d.height - state.margin * d.height / FRAME_HEIGHT;
-      overlap = box.y < bottom && box.y + box.h > bottom - d.font_size;
+      const ctx = $('preview-canvas').getContext('2d');
+      const { css, size } = captionFont(1);
+      ctx.save();
+      ctx.font = css;
+      const shown = state.captions.filter((c) => !c.hidden && (!state.hook.seconds || c.start < state.hook.seconds));
+      const rows = Math.max(...shown.map((c) => wrapLines(ctx, c.text, d.width - 40).length));
+      ctx.restore();
+      overlap = box.y < bottom && box.y + box.h > bottom - rows * size;
     }
     const face = box && faceLayout();
     const covered = !!face && box.y < face.top && box.y + box.h > 0;
@@ -862,7 +1017,7 @@
     const seq = ++state.hookDraw;
     let next = null;
     try {
-      const r = await apiCall('draw_hook', state.hook.text, state.style.hook_font);
+      const r = await apiCall('draw_hook', state.hook.text, state.style.hook_font, state.style.hook_size, state.style.hook_color);
       if (!r?.ok) throw new Error(r?.error || '');
       if (r.image) {
         const img = new Image();
@@ -922,14 +1077,8 @@
   }
 
   function framePoint(e) {
-    const canvas = $('preview-canvas');
-    const rect = canvas.getBoundingClientRect();
-    const fit = Math.min(rect.width / canvas.width, rect.height / canvas.height);
-    const scale = fit * canvas.width / state.data.width;
-    return {
-      x: (e.clientX - rect.left - (rect.width - canvas.width * fit) / 2) / scale,
-      y: (e.clientY - rect.top - (rect.height - canvas.height * fit) / 2) / scale,
-    };
+    const { left, top, scale } = shownPicture();
+    return { x: (e.clientX - left) / scale, y: (e.clientY - top) / scale };
   }
 
   function onHook(point) {
@@ -944,18 +1093,28 @@
       state.dragged = false;
       if (e.button !== 0 || !state.data?.editable) return;
       const point = framePoint(e);
-      if (!onHook(point)) return;
-      state.drag = { from: point.y, top: state.hook.top };
+      if (onHook(point)) state.drag = { from: point.y, top: state.hook.top };
+      else if (onGame(point)) state.drag = { from: point.x, game: state.face.game };
+      else return;
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => {
       if (!state.data?.editable) return;
       const point = framePoint(e);
-      canvas.classList.toggle('grab', onHook(point));
+      const moving = state.drag?.game !== undefined;
+      canvas.classList.toggle('grab', !moving && onHook(point));
+      canvas.classList.toggle('move-game', moving || (!state.drag && !onHook(point) && onGame(point)));
       if (!state.drag) return;
-      const moved = point.y - state.drag.from;
+      const moved = (moving ? point.x : point.y) - state.drag.from;
       if (!state.dragged && Math.abs(moved) < 12) return;
       state.dragged = true;
+      if (moving) {
+        const layout = faceLayout();
+        const change = moved * layout.game[2] / state.data.width / gameRoom(layout) * 100;
+        state.face.game = Math.round(Math.max(0, Math.min(100, state.drag.game - change)) * 10) / 10;
+        faceChanged(400);
+        return;
+      }
       canvas.classList.add('dragging');
       setHookTop(state.drag.top + moved * FRAME_HEIGHT / state.data.height);
     });
@@ -1127,36 +1286,66 @@
     return Math.max(0, burst.words.findLastIndex((at) => at <= video().currentTime));
   }
 
+  function captionFont(scale) {
+    const em = state.style.size * scale / ARIAL_LINE;
+    const family = state.fontFaces[state.style.font];
+    const font = family && state.data.fonts.find((item) => item.id === state.style.font);
+    return {
+      css: font ? `${em}px "${family}", Arial, sans-serif` : `bold ${em}px Arial, sans-serif`,
+      size: em * (font ? font.line : ARIAL_LINE),
+      descent: em * (font ? font.descent : ARIAL_DESCENT),
+    };
+  }
+
+  function wrapLines(ctx, text, limit) {
+    const words = String(text).split(' ');
+    const width = (from, to) => {
+      const { actualBoundingBoxLeft: left, actualBoundingBoxRight: right } = ctx.measureText(words.slice(from, to).join(' '));
+      return left + right;
+    };
+    const starts = new Set();
+    let start = 0;
+    for (let i = 1; i < words.length; i++) {
+      if (width(start, i + 1) < limit) continue;
+      starts.add(i);
+      start = i;
+    }
+    for (let round = 0, again = starts.size > 0; again && round < words.length; round++) {
+      again = false;
+      const marks = [0, ...[...starts].sort((a, b) => a - b), words.length];
+      for (let i = 2; i < marks.length; i++) {
+        const [first, second, end] = marks.slice(i - 2, i + 1);
+        const last = second - 1;
+        if (last <= first) continue;
+        const difference = (at) => Math.abs(width(first, at) - width(at, end));
+        if (difference(last) >= difference(second)) continue;
+        starts.delete(second);
+        starts.add(last);
+        marks[i - 1] = last;
+        again = true;
+      }
+    }
+    const marks = [0, ...[...starts].sort((a, b) => a - b), words.length];
+    return marks.slice(1).map((end, i) => words.slice(marks[i], end).join(' '));
+  }
+
   function drawSubtitle(ctx, scale, width, height) {
     const d = state.data;
     const burst = state.captions[captionAt(video().currentTime)];
     if (!burst) return;
-    const em = d.font_size * scale / ARIAL_LINE;
-    const family = state.fontFaces[state.style.font];
-    const font = family && d.fonts.find((item) => item.id === state.style.font);
-    const size = em * (font ? font.line : ARIAL_LINE);
-    const descent = em * (font ? font.descent : ARIAL_DESCENT);
+    const { css, size, descent } = captionFont(scale);
     const fall = subtitleFall(burst);
     const shift = fall.shift * Math.round(d.fall.distance * d.height / FRAME_HEIGHT) * scale;
     const margin = d.height === FRAME_HEIGHT ? state.margin : Math.max(40, Math.round(state.margin * d.height / FRAME_HEIGHT));
-    ctx.font = font ? `${em}px "${family}", Arial, sans-serif` : `bold ${em}px Arial, sans-serif`;
+    ctx.font = css;
     ctx.globalAlpha = fall.alpha;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.lineJoin = 'round';
     ctx.lineWidth = 2 * d.outlines[state.style.outline] * scale;
     ctx.strokeStyle = '#000';
-    const limit = width - 40 * scale;
     const words = String(burst.text).split(' ');
-    let lines = [burst.text];
-    if (words.length > 1 && ctx.measureText(burst.text).width > limit) {
-      let best = Infinity;
-      for (let i = 1; i < words.length; i++) {
-        const pair = [words.slice(0, i).join(' '), words.slice(i).join(' ')];
-        const widest = Math.max(...pair.map((line) => ctx.measureText(line).width));
-        if (widest < best) { best = widest; lines = pair; }
-      }
-    }
+    const lines = wrapLines(ctx, burst.text, width - 40 * scale);
     const spoken = spokenWord(burst, words.length);
     let first = 0;
     lines.forEach((line, i) => {
@@ -1230,6 +1419,7 @@
     }
     canvas.classList.remove('hidden');
     $('preview-placeholder').classList.add('hidden');
+    placeSplit();
   }
 
   function drawLoop() {
@@ -1262,6 +1452,7 @@
     $('preview-canvas').classList.add('hidden');
     $('preview-placeholder').classList.remove('hidden');
     $('preview-placeholder').textContent = text;
+    placeSplit();
   }
 
   function unloadVideo() {
@@ -1313,6 +1504,12 @@
     $('preview-background').disabled = locked || (state.face.on && faceUsable());
     $('btn-face').disabled = locked;
     $('face-game').disabled = locked;
+    $('btn-face-auto').disabled = locked;
+    document.querySelectorAll('[data-size]').forEach((el) => { el.disabled = locked; });
+    document.querySelectorAll('[data-standard]').forEach((btn) => {
+      btn.disabled = locked || Object.entries(standardLook(btn.dataset.standard)).every(([key, value]) => state.style[key] === value);
+    });
+    placeSplit();
     document.querySelectorAll('[data-face]').forEach((btn) => { btn.disabled = locked || !faceUsable(); });
     document.querySelectorAll('[data-font], [data-fall]').forEach((el) => { el.disabled = locked; });
     for (const id of ['hook-text', 'hook-top', 'hook-time', 'hook-seconds']) $(id).disabled = locked;
@@ -1373,6 +1570,7 @@
         setMargin(d.margin_v);
       }
       renderFonts();
+      renderSizes();
       renderColors();
       loadFont(state.style.font);
       $('preview-background').value = state.background;
@@ -1490,6 +1688,8 @@
     bindMake();
     bindColors();
     bindFace();
+    bindSplit();
+    bindSizes();
     const v = video();
     bindCaptions();
     bindHook();
@@ -1564,7 +1764,7 @@
     try {
       const d = await apiCall('get_preview_data', state.target);
       if (seq !== state.dataSeq || state.applying) return;
-      const same = ['target', 'video_url', 'version', 'width', 'height', 'font_size'].every((key) => d[key] === state.data[key]);
+      const same = ['target', 'video_url', 'version', 'width', 'height'].every((key) => d[key] === state.data[key]);
       if (!same) {
         state.resumeAt = null;
         await loadData(state.target, true);

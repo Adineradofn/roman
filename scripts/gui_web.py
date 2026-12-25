@@ -655,16 +655,19 @@ class Api:
             ),
             "face": look.clean_face(data.get("face"), **(faces.remembered(_streamer(path.stem)) or {})) if data else look.clean_face(None),
             "streamer": _streamer(path.stem),
-            "face_limits": [look.FACE_MIN, look.FACE_MAX, look.FACE_BOX_MIN],
+            "face_limits": [look.FACE_MIN, look.FACE_MAX, look.FACE_BOX_MIN, look.SPLIT_MIN],
             "hook_top_min": look.HOOK_TOP_MIN,
             "hook_top_max": look.HOOK_TOP_MAX,
             "hook_fade": look.HOOK_FADE,
             "margin_v": look.clamp_margin(_load_int_config_value("subtitle_margin_v", look.CAPTION_MARGIN_V)),
             "margin_min": look.MARGIN_MIN,
             "margin_max": look.MARGIN_MAX,
-            "font_size": _load_int_config_value("subtitle_font_size", look.DEFAULT_FONT_SIZE, 8, 200),
+            "sizes": look.SIZES,
             "background": look.resolve_background(_load_config_value("background", ""), _load_config_value("layout", "")),
-            "style": look.clean_style({key: _load_config_value(name, "") for key, name in look.STYLE_KEYS.items()}),
+            "style": {
+                **look.clean_style({key: _load_config_value(name, "") for key, name in look.STYLE_KEYS.items()}),
+                **{kind: look.clean_size(_load_config_value(size["key"], ""), kind) for kind, size in look.SIZES.items()},
+            },
             "fonts": fonts.list_fonts(),
             "fall": {"seconds": look.FALL_SECONDS, "share": look.FALL_SHARE, "distance": look.FALL_DISTANCE},
             "width": width,
@@ -757,11 +760,12 @@ class Api:
             return {"ok": False, "error": "This font was moved or deleted. Choose another one, or add it again."}
         return {"ok": True, "data": base64.b64encode(path.read_bytes()).decode("ascii")}
 
-    def draw_hook(self, text, font_id=""):
+    def draw_hook(self, text, font_id="", size=None, color=""):
         """Return the hook exactly as the renderer draws it."""
         try:
             width, _ = look.target_dimensions(_load_config_value("video_orientation", "vertical", ("vertical", "horizontal")))
-            image = look.draw_hook(look.clean_hook({"text": text})["text"], width, _load_int_config_value("hook_font_size", look.HOOK_FONT_SIZE, 8, 200), fonts.find(font_id))
+            size = look.clean_size(size, "hook_size")
+            image = look.draw_hook(look.clean_hook({"text": text})["text"], width, size, fonts.find(font_id), look.clean_style({"hook_color": color})["hook_color"])
             if image is None:
                 return {"ok": True, "image": None}
             buffer = io.BytesIO()
@@ -769,21 +773,25 @@ class Api:
             return {
                 "ok": True,
                 "image": "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"),
-                "pad": look.HOOK_OUTLINE,
+                "pad": look.image_pad(size),
             }
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
     def _look(self, margin_v, background, style):
         """The look chosen in Preview, with the settings that are the same for every video."""
+        style = style if isinstance(style, dict) else {}
         return {
             **finish.saved_look(), "margin_v": look.clamp_margin(margin_v),
             "background": look.resolve_background(background), "style": look.clean_style(style),
+            "font_size": look.clean_size(style.get("size"), "size"), "hook_font_size": look.clean_size(style.get("hook_size"), "hook_size"),
         }
 
     def _save_look(self, settings):
         _save_config_value("subtitle_margin_v", settings["margin_v"])
         _save_config_value("background", settings["background"])
+        _save_config_value("subtitle_font_size", settings["font_size"])
+        _save_config_value("hook_font_size", settings["hook_font_size"])
         for key, name in look.STYLE_KEYS.items():
             _save_config_value(name, settings["style"][key])
 

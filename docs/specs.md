@@ -49,7 +49,8 @@
 - `subtitle_font`, `hook_font`: file name of an added font in `data/fonts/`; empty means Arial Bold. `scripts/fonts.py` checks and copies the file. The font is written into the `[Fonts]` section of the `.ass` file under the name `RomanCaption`, so an installed font with the same name is never used instead. It is scaled to the same letter size as Arial.
 - `subtitle_fall_in`, `subtitle_fall_out`: `none` (default), `fast` (0.15 s) or `slow` (0.4 s). Each takes at most a quarter of the subtitle's time.
 - `subtitle_color`: text color as `#rrggbb` (default `#ffffff`). `subtitle_outline`: `thin` (default, 2 px), `medium` (4 px) or `thick` (7 px). `subtitle_highlight`: color of the word being spoken, or empty for none.
-- Face cam (not a config key): `face` in `videos/cut/<clip_id>.json` holds `on`, `box` (x, y, width, height as parts of the picture) and `game` (0 left to 100 right). `data/faces.json` remembers the last box per streamer.
+- `subtitle_font_size` (default 42, slider 24 to 120) and `hook_font_size` (default 64, slider 32 to 160). `hook_color`: hook text color as `#rrggbb`, empty means white. The hook outline grows with its size, and emoji get the same outline (`scripts/hook_image.py`).
+- Face cam (not a config key): `face` in `videos/cut/<clip_id>.json` holds `on`, `box` (x, y, width, height as parts of the picture) `game` (0 left to 100 right) and `split` (part of the height for the face, 0.25 to 0.75; empty means the shape of the box decides, 0.3 to 0.45). `data/faces.json` remembers the last box per streamer.
 - `subtitle_margin_v`: distance of the subtitles from the bottom (ASS `MarginV`, default 680; a higher value moves them up).
 - `layout`: `blurred_fill` (default, 16:9 foreground + blurred background, 9:16) or `center_crop`.
 
