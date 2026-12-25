@@ -117,7 +117,6 @@ Copy the title and description, post the video yourself, then choose **Mark as p
 - Videos with little or no speech, such as music only, are saved without subtitles.
 - Subtitles can be in English or in the language spoken in the video, not in a third language.
 - If a video has several soundtracks, Roman uses the first one. Copy-protected videos, such as films from streaming apps, don't work.
-- HDR videos processed with Roman 1.3 or older look gray. Choose **Process again** to give them normal colours.
 - Add your videos with the **Add video** page. Files copied into `videos/raw/` by hand must be `.mp4`, with only letters, numbers, `-` and `_` in the name.
 
 ---
