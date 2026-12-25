@@ -1018,7 +1018,7 @@ def has_ready_output(clip_id):
     return output_path.exists() and output_path.stat().st_size > 0
 
 def is_already_rendered(entry, clip_id):
-    """A clip counts as done only when its ready output exists on disk.
+    """A clip counts as done only when its ready or final output exists on disk.
 
     state.json alone is not enough: fetch.py writes a fresh download entry with
     no render fields, and an interrupted run may record a ready_file that was
@@ -1028,10 +1028,12 @@ def is_already_rendered(entry, clip_id):
         return True
     if not isinstance(entry, dict):
         return False
-    ready_file = entry.get("ready_file")
-    if not ready_file:
-        return False
-    return (BASE_DIR / ready_file).exists()
+    for key in ("ready_file", "final_file"):
+        name = entry.get(key)
+        path = BASE_DIR / name if isinstance(name, str) and name else None
+        if path and path.is_file() and path.stat().st_size > 0:
+            return True
+    return False
 
 def get_media_duration(ffprobe, video_path):
     """Return media duration in seconds, or 0.0 when unavailable."""
@@ -1140,6 +1142,8 @@ def cut_clip(get_model, clip_path, entry, state, options, args=None):
 
     CUT_DIR.mkdir(parents=True, exist_ok=True)
     video_path, data_path = look.cut_paths(CUT_DIR, clip_id)
+    previous = look.read_cut(CUT_DIR, clip_id) or {}
+    had_edits = "captions" in previous
     part_video = CUT_DIR / f"_{clip_id}.part"
     part_data = CUT_DIR / f"_{clip_id}.json.part"
     data = {
@@ -1150,6 +1154,8 @@ def cut_clip(get_model, clip_path, entry, state, options, args=None):
         "segments": [[round(start, 3), round(end, 3)] for start, end in segments],
         "created_at": utc_stamp(),
     }
+    if isinstance(previous.get("hook"), dict):
+        data["hook"] = previous["hook"]
     try:
         log("Writing the cut video...")
         if not write_cut_video(ffmpeg, clip_path, segments, rate, with_audio, part_video):
@@ -1177,6 +1183,8 @@ def cut_clip(get_model, clip_path, entry, state, options, args=None):
         **cut_info,
     })
     log(f"Saved cut: {video_path.name} ({duration:.1f}s, {len(bursts)} subtitle burst(s)).")
+    if had_edits:
+        log("NOTE: the clip was cut again, so its edited subtitles were replaced by the new transcription.")
     return True
 
 
@@ -1190,7 +1198,7 @@ def render_clip(clip_id, entry, state, options):
     output_path = READY_DIR / f"{clip_id}.mp4"
     log(f"Rendering with {options['encoder']} (background: {options['background']})...")
     ok, error = look.render_look(
-        video_path, look.readable_bursts(data["bursts"], data.get("duration")), output_path,
+        video_path, look.shown_captions(data), output_path,
         background=options["background"], margin_v=options["margin_v"], font_size=options["font_size"],
         orientation=options["orientation"], encoder=options["encoder"],
     )

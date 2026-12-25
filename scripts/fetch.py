@@ -405,6 +405,20 @@ def cleanup_partial_files(clip_id):
         elif leftover.is_file() and leftover.stat().st_size == 0:
             leftover.unlink(missing_ok=True)
 
+def save_clip_details(clip_id, url, details_path):
+    """Keep the clip's title, streamer and game for the Ready to post page."""
+    try:
+        if details_path.exists():
+            try:
+                from posting import save_source
+            except ImportError:
+                from scripts.posting import save_source
+            save_source(clip_id, json.loads(details_path.read_text(encoding="utf-8").splitlines()[0]), url)
+    except (OSError, ValueError, IndexError) as exc:
+        log(f"WARNING: could not save the title for {clip_id} ({exc}).")
+    finally:
+        details_path.unlink(missing_ok=True)
+
 def download_clip(clip_id, url, sections=None):
     """Download one clip/segment source into videos/raw/.
 
@@ -446,7 +460,12 @@ def download_clip(clip_id, url, sections=None):
         return None, message
 
     log(f"Downloading {url}")
+    details_path = RAW_DIR / f"_{clip_id}.details"
+    details_path.unlink(missing_ok=True)
     command = base_cmd + [
+        "--print-to-file",
+        "%(.{title,channel,categories,webpage_url})j",
+        str(details_path),
         "--no-playlist",
         "--no-warnings",
         "--retries",
@@ -467,8 +486,10 @@ def download_clip(clip_id, url, sections=None):
             text=True,
             timeout=DOWNLOAD_TIMEOUT,
         )
+        save_clip_details(clip_id, url, details_path)
     except subprocess.TimeoutExpired:
         log(f"ERROR: download timed out for {clip_id}")
+        details_path.unlink(missing_ok=True)
         cleanup_partial_files(clip_id)
         return None, "download timed out"
     except OSError as exc:

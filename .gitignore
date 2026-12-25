@@ -50,6 +50,7 @@ desktop.ini
 
 # Data state files (keep essential)
 data/state.json
+data/posts/
 data/workflow_state.json
 !videos/raw/.gitkeep
 !videos/ready/.gitkeep

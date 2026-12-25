@@ -5,7 +5,13 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 from pathlib import Path
+
+try:
+    from hook_image import HOOK_FONT_SIZE, HOOK_OUTLINE, draw_hook
+except ImportError:
+    from scripts.hook_image import HOOK_FONT_SIZE, HOOK_OUTLINE, draw_hook
 
 TARGET_WIDTH = 1080
 TARGET_HEIGHT = 1920
@@ -19,6 +25,14 @@ READ_CHARS_PER_SECOND = 15.0
 READ_MAX_CHARS = 42
 READ_MAX_PAUSE = 0.8
 READ_TAIL = 0.35
+HOOK_TOP = 320
+HOOK_TOP_MIN = 40
+HOOK_TOP_MAX = 1700
+HOOK_FADE = 0.5
+HOOK_SECONDS_MIN = 0.5
+HOOK_SECONDS_MAX = 600
+HOOK_MAX_CHARS = 150
+_cut_data_lock = threading.Lock()
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
 BACKGROUND_NONE = "none"
@@ -53,6 +67,27 @@ def clamp_margin(margin_v):
         return max(MARGIN_MIN, min(MARGIN_MAX, int(margin_v)))
     except (TypeError, ValueError):
         return CAPTION_MARGIN_V
+
+
+def clean_hook(hook, top=HOOK_TOP, seconds=0):
+    """Return a valid hook. seconds is how long it stays; 0 means until the end."""
+    hook = hook if isinstance(hook, dict) else {}
+    rows = [sanitize_subtitle_text(row) for row in str(hook.get("text") or "").replace("\r", "").split("\n")]
+    try:
+        top = int(hook.get("top", top))
+    except (TypeError, ValueError):
+        top = HOOK_TOP
+    try:
+        seconds = float(hook.get("seconds", seconds))
+    except (TypeError, ValueError):
+        seconds = 0
+    if not 0 < seconds < float("inf"):
+        seconds = 0
+    return {
+        "text": "\n".join(row for row in rows if row)[:HOOK_MAX_CHARS].strip(),
+        "top": max(HOOK_TOP_MIN, min(HOOK_TOP_MAX, top)),
+        "seconds": round(max(HOOK_SECONDS_MIN, min(HOOK_SECONDS_MAX, seconds)), 2) if seconds else 0,
+    }
 
 
 def format_ass_timestamp(seconds):
@@ -135,6 +170,21 @@ def readable_bursts(bursts, duration=None):
     return result
 
 
+def all_captions(data):
+    """Return every caption of a cut, including edited and hidden ones."""
+    saved = data.get("captions")
+    return saved if isinstance(saved, list) else readable_bursts(data["bursts"], data.get("duration"))
+
+
+def shown_captions(data):
+    return [caption for caption in all_captions(data) if not caption.get("hidden")]
+
+
+def caption_text(text):
+    """Clean typed text and replace characters that .ass reads as commands."""
+    return sanitize_subtitle_text(text).translate(str.maketrans("{}\\", "()/"))
+
+
 def build_ass(bursts, font_size, margin_v, width, height):
     """Build .ass captions. margin_v is always given for a 1920px tall frame."""
     margin = clamp_margin(margin_v)
@@ -171,7 +221,7 @@ def build_ass(bursts, font_size, margin_v, width, height):
     return "\n".join(lines) + "\n"
 
 
-def build_filter(background, width, height, ass_name=None):
+def build_filter(background, width, height, ass_name=None, hook=None):
     """Return the filter graph that places the clip on the target frame."""
     fit = f"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2"
     fill = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
@@ -190,11 +240,19 @@ def build_filter(background, width, height, ass_name=None):
         graph = f"[0:v]{fit},pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black"
     if ass_name:
         graph += f",subtitles={ass_name}"
-    return graph + ",setsar=1,format=yuv420p[v]"
+    if not hook:
+        return graph + ",setsar=1,format=yuv420p[v]"
+    top = round(hook["top"] * height / TARGET_HEIGHT) - HOOK_OUTLINE
+    fade = f",fade=t=out:st={hook['seconds']}:d={HOOK_FADE}:alpha=1" if hook["seconds"] else ""
+    ending = "pass" if hook["seconds"] else "repeat"
+    return (
+        f"{graph},setsar=1[look];[1:v]format=rgba{fade}[hook];"
+        f"[look][hook]overlay=(W-w)/2:{top}:eof_action={ending},setsar=1,format=yuv420p[v]"
+    )
 
 
-def render_look(source, bursts, output, *, background, margin_v, font_size, orientation, encoder="libx264"):
-    """Render source with subtitles and background. Returns (ok, error)."""
+def render_look(source, bursts, output, *, background, margin_v, font_size, orientation, encoder="libx264", hook=None, hook_font_size=HOOK_FONT_SIZE):
+    """Render source with subtitles, background and hook. Returns (ok, error)."""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         return False, "ffmpeg not found on PATH"
@@ -204,16 +262,27 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
     width, height = target_dimensions(orientation)
     ass_path = output.parent / f"_roman_{os.getpid()}.ass"
     part_path = output.parent / f"_roman_{os.getpid()}.part"
+    hook_path = output.parent / f"_roman_{os.getpid()}.png"
     background = resolve_background(background)
     error = "no output"
     try:
         if bursts:
             ass_path.write_text(build_ass(bursts, font_size, margin_v, width, height), encoding="utf-8")
-        graph = build_filter(background, width, height, ass_path.name if bursts else None)
+        hook = clean_hook(hook)
+        hook_image = draw_hook(hook["text"], width, hook_font_size) if hook["text"] else None
+        hook_input = []
+        if hook_image is not None:
+            hook_image.save(hook_path)
+            if hook["seconds"]:
+                hook_input = ["-loop", "1", "-framerate", "60", "-t", str(hook["seconds"] + HOOK_FADE)]
+            hook_input += ["-i", hook_path.name]
+        graph = build_filter(
+            background, width, height, ass_path.name if bursts else None, hook if hook_image is not None else None,
+        )
         for name in dict.fromkeys((encoder, "libx264")):
             command = [
                 ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-                "-i", str(source), "-filter_complex", graph,
+                "-i", str(source), *hook_input, "-filter_complex", graph,
                 "-map", "[v]", "-map", "0:a?",
                 "-c:v", name, *ENCODER_FLAGS.get(name, ENCODER_FLAGS["libx264"]),
                 "-c:a", "copy", "-movflags", "+faststart", "-f", "mp4", part_path.name,
@@ -236,8 +305,8 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
     except OSError as exc:
         return False, str(exc)
     finally:
-        ass_path.unlink(missing_ok=True)
-        part_path.unlink(missing_ok=True)
+        for path in (ass_path, part_path, hook_path):
+            path.unlink(missing_ok=True)
 
 
 def cut_paths(cut_dir, clip_id):
@@ -256,3 +325,49 @@ def read_cut(cut_dir, clip_id):
     if not isinstance(data, dict) or not isinstance(data.get("bursts"), list):
         return None
     return data
+
+
+def _update_cut(cut_dir, clip_id, version, change):
+    """Apply change to the saved cut data. version is its created_at."""
+    with _cut_data_lock:
+        data = read_cut(cut_dir, clip_id)
+        if data is None or data.get("created_at") != version:
+            raise ValueError("This clip was cut again. Click Refresh, then edit it.")
+        change(data)
+        _, data_path = cut_paths(cut_dir, clip_id)
+        part_path = data_path.with_name(f"_{clip_id}.edit.part")
+        try:
+            part_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            os.replace(part_path, data_path)
+        finally:
+            part_path.unlink(missing_ok=True)
+        return data
+
+
+def save_captions(cut_dir, clip_id, version, edits):
+    """Store edited text and hidden flags beside the original transcription.
+
+    edits follows the order of all_captions; None goes back to the original.
+    """
+    def change(data):
+        if edits is None:
+            data.pop("captions", None)
+            return
+        captions = all_captions(data)
+        if not isinstance(edits, list) or len(edits) != len(captions):
+            raise ValueError("The subtitle list changed. Click Refresh, then edit the subtitles.")
+        saved = []
+        for caption, edit in zip(captions, edits):
+            text = caption_text(edit.get("text", ""))
+            blank = not text or is_noise(text)
+            item = {"start": caption["start"], "end": caption["end"], "text": caption["text"] if blank else text}
+            if edit.get("hidden") or blank:
+                item["hidden"] = True
+            saved.append(item)
+        data["captions"] = saved
+
+    return _update_cut(cut_dir, clip_id, version, change)
+
+
+def save_hook(cut_dir, clip_id, version, hook):
+    return _update_cut(cut_dir, clip_id, version, lambda data: data.update(hook=clean_hook(hook)))

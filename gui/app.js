@@ -10,8 +10,7 @@
     dashboard: null,
     fetch: null,
     process: null,
-    hook: null,
-    upload: null,
+    post: { clips: [], tab: 'to_post', selected: '', file: '', dirty: null, saveTimer: 0, saving: Promise.resolve(true), tried: new Set(), loading: new Set() },
     logs: null,
     settings: null,
     pollTimer: null,
@@ -24,8 +23,7 @@
       'nav.fetch': 'Fetch',
       'nav.process': 'Process',
       'nav.preview': 'Preview',
-      'nav.hook': 'Hook',
-      'nav.upload': 'Upload',
+      'nav.post': 'Ready to post',
       'nav.logs': 'Logs & Status',
       'nav.settings': 'Settings / Paths',
       'common.idle': 'Idle',
@@ -35,15 +33,15 @@
       'header.sidebar_note': 'Ready verified by file size > 0',
       'dashboard.title': 'Dashboard',
       'dashboard.heading': 'Pipeline Dashboard',
-      'dashboard.subtitle': 'Local clip automation: fetch → process → preview → hook → (upload optional)',
+      'dashboard.subtitle': 'Local clip automation: fetch → process → preview → post',
       'dashboard.raw': 'Raw Clips',
       'dashboard.raw_note': 'Fetched videos in raw folder',
-      'dashboard.ready': 'Ready Clips',
-      'dashboard.ready_note': 'Processed & waiting for hook',
-      'dashboard.final': 'Final Clips',
-      'dashboard.final_note': 'Hooked & ready for review',
-      'dashboard.uploaded': 'Uploaded',
-      'dashboard.uploaded_note': 'Local upload records',
+      'dashboard.cut': 'To Finish',
+      'dashboard.cut_note': 'Cut clips waiting for Preview',
+      'dashboard.final': 'Final Videos',
+      'dashboard.final_note': 'Finished videos in videos/final/',
+      'dashboard.posted': 'Posted',
+      'dashboard.posted_note': 'Clips you marked as posted',
       'dashboard.recent': 'Recent Activity',
       'dashboard.recent_sub': 'Latest events from logs/pipeline.log.',
       'dashboard.recent_empty': 'No activity yet.',
@@ -51,10 +49,9 @@
       'dashboard.quick_sub': 'Main pipeline actions.',
       'dashboard.fetch_new': 'Fetch New Clips',
       'dashboard.process_pending': 'Process Pending Raw',
-      'dashboard.open_ready': 'Open Ready Folder',
-      'dashboard.pending_raw': 'Pending raw (no ready yet)',
-      'dashboard.last_upload': 'Last upload',
-      'dashboard.upload_note': 'Upload is optional. 3-hour cooldown managed by upload.py.',
+      'dashboard.open_final': 'Open Final Folder',
+      'dashboard.pending_raw': 'Raw clips not processed yet',
+      'dashboard.last_posted': 'Last posted',
       'dashboard.status': 'Pipeline Status',
       'dashboard.status_sub': 'Stage status based on local files/state.',
       'fetch.title': 'Fetch',
@@ -110,27 +107,36 @@
       'process.method_audio': 'Audio activity',
       'preview.title': 'Preview',
       'preview.open': 'Open Preview Window',
-      'preview.open_note': 'Play the video, set the subtitle position and background, then apply to create the ready video.',
+      'preview.open_note': 'Fix the subtitles, add a hook, set the background, then apply to create the final video.',
       'preview.window_ready': 'Preview window opened.',
       'preview.no_video': 'No processed video available yet.',
-      'hook.title': 'Hook',
-      'hook.heading': 'Hook',
-      'hook.subtitle': 'Burn hook text onto ready videos and save to videos/final/.',
-      'hook.editor': 'Hook Editor',
-      'hook.editor_sub': 'Pick a ready video, enter hook text, then render.',
-      'hook.target': 'Target Ready Video',
-      'hook.text': 'Hook Text',
-      'hook.apply': 'Apply Hook / Render',
-      'hook.ready_videos': 'Ready Videos',
-      'hook.final_outputs': 'Final Outputs',
-      'upload.title': 'Upload',
-      'upload.heading': 'Upload (Optional)',
-      'upload.subtitle': 'Upload to YouTube. Safe default: optional, 3-hour cooldown managed by upload.py.',
-      'upload.control': 'Upload Control',
-      'upload.target': 'Target Video',
-      'upload.run': 'Upload Selected/Next',
-      'upload.status': 'Status',
-      'upload.targets': 'Final/Ready Targets',
+      'post.title': 'Ready to post',
+      'post.subtitle': 'Copy the title and description, post the video yourself, then mark it as posted.',
+      'post.to_post': 'To post',
+      'post.posted': 'Posted',
+      'post.empty_to_post': 'Nothing waiting. Finish a clip in Preview and it shows up here.',
+      'post.empty_posted': 'Nothing marked as posted yet.',
+      'post.version': 'Version',
+      'post.video_title': 'Title',
+      'post.title_placeholder': 'Write a title',
+      'post.title_long': 'YouTube allows {limit} characters',
+      'post.description': 'Description',
+      'post.copy': 'Copy',
+      'post.copied': 'Copied.',
+      'post.show': 'Show in folder',
+      'post.loading': 'Getting the title from Twitch...',
+      'post.details_failed': 'Twitch did not give a title for this clip. It may have been deleted.',
+      'post.platform': 'Posted on',
+      'post.link': 'Link (optional)',
+      'post.mark': 'Mark as posted',
+      'post.marked': 'Marked as posted on {platform}.',
+      'post.history': 'Posted',
+      'post.remove': 'Remove',
+      'post.untitled': 'No title yet',
+      'post.saving': 'Saving...',
+      'post.saved': 'Saved',
+      'post.not_saved': 'Not saved',
+      'post.Other': 'Other',
       'logs.title': 'Logs & Status',
       'logs.heading': 'Logs & Status',
       'logs.subtitle': 'Tail local pipeline log. Filter is display-only.',
@@ -156,16 +162,13 @@
       'toast.job_failed': '{name} failed (exit {code})',
       'toast.busy': 'A process is still running.',
       'toast.paste_url': 'Paste a URL first (first line is used).',
-      'toast.select_ready': 'Select a ready video first.',
-      'toast.empty_hook': 'Hook text is empty.',
     },
     id: {
       'nav.dashboard': 'Dasbor',
       'nav.fetch': 'Ambil',
       'nav.process': 'Proses',
       'nav.preview': 'Pratinjau',
-      'nav.hook': 'Hook',
-      'nav.upload': 'Unggah',
+      'nav.post': 'Siap Diposting',
       'nav.logs': 'Log & Status',
       'nav.settings': 'Pengaturan / Path',
       'common.idle': 'Siaga',
@@ -175,15 +178,15 @@
       'header.sidebar_note': 'Ready diverifikasi dari ukuran file > 0',
       'dashboard.title': 'Dasbor',
       'dashboard.heading': 'Dasbor Pipeline',
-      'dashboard.subtitle': 'Otomasi clip lokal: ambil → proses → pratinjau → hook → (unggah opsional)',
+      'dashboard.subtitle': 'Otomasi clip lokal: ambil → proses → pratinjau → posting',
       'dashboard.raw': 'Clip Mentah',
       'dashboard.raw_note': 'Video hasil ambil di folder raw',
-      'dashboard.ready': 'Clip Siap',
-      'dashboard.ready_note': 'Sudah diproses & menunggu hook',
-      'dashboard.final': 'Clip Final',
-      'dashboard.final_note': 'Sudah di-hook & siap ditinjau',
-      'dashboard.uploaded': 'Terunggah',
-      'dashboard.uploaded_note': 'Catatan unggah lokal',
+      'dashboard.cut': 'Belum Selesai',
+      'dashboard.cut_note': 'Clip hasil cut, menunggu Pratinjau',
+      'dashboard.final': 'Video Final',
+      'dashboard.final_note': 'Video jadi di videos/final/',
+      'dashboard.posted': 'Diposting',
+      'dashboard.posted_note': 'Clip yang ditandai sudah diposting',
       'dashboard.recent': 'Aktivitas Terbaru',
       'dashboard.recent_sub': 'Event terbaru dari logs/pipeline.log.',
       'dashboard.recent_empty': 'Belum ada aktivitas.',
@@ -191,10 +194,9 @@
       'dashboard.quick_sub': 'Aksi pipeline utama.',
       'dashboard.fetch_new': 'Ambil Clip Baru',
       'dashboard.process_pending': 'Proses Raw Pending',
-      'dashboard.open_ready': 'Buka Folder Ready',
-      'dashboard.pending_raw': 'Raw pending (belum ready)',
-      'dashboard.last_upload': 'Unggah terakhir',
-      'dashboard.upload_note': 'Unggah bersifat opsional. Cooldown 3 jam dikelola upload.py.',
+      'dashboard.open_final': 'Buka Folder Final',
+      'dashboard.pending_raw': 'Raw yang belum diproses',
+      'dashboard.last_posted': 'Terakhir diposting',
       'dashboard.status': 'Status Pipeline',
       'dashboard.status_sub': 'Status tahap berdasarkan file/state lokal.',
       'fetch.title': 'Ambil',
@@ -250,27 +252,36 @@
       'process.method_audio': 'Aktivitas audio',
       'preview.title': 'Pratinjau',
       'preview.open': 'Buka Jendela Pratinjau',
-      'preview.open_note': 'Putar video, atur posisi subtitle dan latar belakang, lalu terapkan untuk membuat video ready.',
+      'preview.open_note': 'Perbaiki subtitle, tambah hook, atur latar belakang, lalu terapkan untuk membuat video final.',
       'preview.window_ready': 'Jendela pratinjau dibuka.',
       'preview.no_video': 'Belum ada video yang diproses.',
-      'hook.title': 'Hook',
-      'hook.heading': 'Hook',
-      'hook.subtitle': 'Burn teks hook ke video ready dan simpan ke videos/final/.',
-      'hook.editor': 'Editor Hook',
-      'hook.editor_sub': 'Pilih video ready, tulis hook text, lalu render.',
-      'hook.target': 'Target Video Ready',
-      'hook.text': 'Teks Hook',
-      'hook.apply': 'Terapkan Hook / Render',
-      'hook.ready_videos': 'Video Ready',
-      'hook.final_outputs': 'Hasil Final',
-      'upload.title': 'Unggah',
-      'upload.heading': 'Unggah (Opsional)',
-      'upload.subtitle': 'Unggah ke YouTube. Default aman: opsional, cooldown 3 jam dikelola upload.py.',
-      'upload.control': 'Kontrol Unggah',
-      'upload.target': 'Target Video',
-      'upload.run': 'Unggah Terpilih/Berikutnya',
-      'upload.status': 'Status',
-      'upload.targets': 'Target Final/Ready',
+      'post.title': 'Siap Diposting',
+      'post.subtitle': 'Salin judul dan deskripsi, posting videonya sendiri, lalu tandai sudah diposting.',
+      'post.to_post': 'Belum diposting',
+      'post.posted': 'Sudah diposting',
+      'post.empty_to_post': 'Tidak ada yang menunggu. Selesaikan clip di Pratinjau dan clip akan muncul di sini.',
+      'post.empty_posted': 'Belum ada yang ditandai sudah diposting.',
+      'post.version': 'Versi',
+      'post.video_title': 'Judul',
+      'post.title_placeholder': 'Tulis judul',
+      'post.title_long': 'YouTube membatasi {limit} karakter',
+      'post.description': 'Deskripsi',
+      'post.copy': 'Salin',
+      'post.copied': 'Tersalin.',
+      'post.show': 'Tampilkan di folder',
+      'post.loading': 'Mengambil judul dari Twitch...',
+      'post.details_failed': 'Twitch tidak memberi judul untuk clip ini. Mungkin sudah dihapus.',
+      'post.platform': 'Diposting di',
+      'post.link': 'Link (opsional)',
+      'post.mark': 'Tandai sudah diposting',
+      'post.marked': 'Ditandai sudah diposting di {platform}.',
+      'post.history': 'Sudah diposting',
+      'post.remove': 'Hapus',
+      'post.untitled': 'Belum ada judul',
+      'post.saving': 'Menyimpan...',
+      'post.saved': 'Tersimpan',
+      'post.not_saved': 'Belum tersimpan',
+      'post.Other': 'Lainnya',
       'logs.title': 'Log & Status',
       'logs.heading': 'Log & Status',
       'logs.subtitle': 'Tampilkan log pipeline lokal. Filter hanya untuk tampilan.',
@@ -296,8 +307,6 @@
       'toast.job_failed': '{name} gagal (exit {code})',
       'toast.busy': 'Masih ada proses yang berjalan.',
       'toast.paste_url': 'Tempel URL dulu (baris pertama dipakai).',
-      'toast.select_ready': 'Pilih video ready dulu.',
-      'toast.empty_hook': 'Hook text kosong.',
     },
   };
 
@@ -306,8 +315,7 @@
     { key: 'fetch', label: 'nav.fetch', icon: 'download' },
     { key: 'process', label: 'nav.process', icon: 'subtitles' },
     { key: 'preview', label: 'nav.preview', icon: 'visibility' },
-    { key: 'hook', label: 'nav.hook', icon: 'title' },
-    { key: 'upload', label: 'nav.upload', icon: 'upload', badge: 'OPT' },
+    { key: 'post', label: 'nav.post', icon: 'send' },
     { key: 'logs', label: 'nav.logs', icon: 'terminal', sep: true },
     { key: 'settings', label: 'nav.settings', icon: 'folder_open' },
   ];
@@ -383,10 +391,9 @@
     if (s === 'ready') return '<span class="status-chip chip-ready"><span class="material-symbols-outlined text-[14px]">check_circle</span>Ready</span>';
     if (s === 'pending') return '<span class="status-chip chip-pending"><span class="material-symbols-outlined text-[14px]">schedule</span>Pending</span>';
     if (s === 'cut') return '<span class="status-chip chip-running"><span class="material-symbols-outlined text-[14px]">content_cut</span>Cut</span>';
-    if (s === 'hooked') return '<span class="status-chip chip-hooked"><span class="material-symbols-outlined text-[14px]">done_all</span>Hooked</span>';
+    if (s === 'done') return '<span class="status-chip chip-done"><span class="material-symbols-outlined text-[14px]">done_all</span>Done</span>';
     if (s === 'failed' || s === 'error') return '<span class="status-chip chip-failed"><span class="material-symbols-outlined text-[14px]">error</span>Failed</span>';
     if (s === 'running') return '<span class="status-chip chip-running"><span class="material-symbols-outlined text-[14px]">sync</span>Running</span>';
-    if (s === 'uploaded') return '<span class="status-chip chip-uploaded"><span class="material-symbols-outlined text-[14px]">cloud_done</span>Uploaded</span>';
     return `<span class="status-chip chip-pending">${esc(status || '-')}</span>`;
   }
 
@@ -432,8 +439,7 @@
       else if (state.page === 'fetch') await loadFetch();
       else if (state.page === 'process') await loadProcess();
       else if (state.page === 'preview') await loadPreview();
-      else if (state.page === 'hook') await loadHook();
-      else if (state.page === 'upload') await loadUpload();
+      else if (state.page === 'post') await loadPost();
       else if (state.page === 'logs') await loadLogs();
       else if (state.page === 'settings') await loadSettings();
       setBusyUI(state.job);
@@ -443,6 +449,10 @@
   }
 
   async function goPage(key) {
+    if (state.page === 'post' && key !== 'post') {
+      savePostText();
+      $('post-video')?.pause();
+    }
     state.page = key;
     renderNav();
     document.querySelectorAll('.page').forEach((p) => p.classList.add('hidden'));
@@ -499,9 +509,9 @@
 
       <div class="grid grid-cols-4 gap-4 mb-4">
         ${statCard(t('dashboard.raw'), c.raw ?? 0, t('dashboard.raw_note'))}
-        ${statCard(t('dashboard.ready'), c.ready ?? 0, t('dashboard.ready_note'), 'text-light-secondary dark:text-dark-secondary')}
+        ${statCard(t('dashboard.cut'), c.to_finish ?? 0, t('dashboard.cut_note'), 'text-light-secondary dark:text-dark-secondary')}
         ${statCard(t('dashboard.final'), c.final ?? 0, t('dashboard.final_note'), 'text-light-primary dark:text-dark-primary')}
-        ${statCard(t('dashboard.uploaded'), c.uploaded ?? 0, t('dashboard.uploaded_note'))}
+        ${statCard(t('dashboard.posted'), c.posted ?? 0, t('dashboard.posted_note'))}
       </div>
 
       <div class="grid grid-cols-12 gap-4">
@@ -513,23 +523,22 @@
             <div class="flex flex-col gap-2">
               <button class="btn-primary justify-center" data-busy-disable data-action="run-fetch"><span class="material-symbols-outlined text-[18px]">download</span>${esc(t('dashboard.fetch_new'))}</button>
               <button class="btn-ghost justify-center" data-busy-disable data-action="run-process"><span class="material-symbols-outlined text-[18px]">subtitles</span>${esc(t('dashboard.process_pending'))}</button>
-              <button class="btn-ghost justify-center" data-action="open-ready"><span class="material-symbols-outlined text-[18px]">folder_open</span>${esc(t('dashboard.open_ready'))}</button>
+              <button class="btn-ghost justify-center" data-action="open-final"><span class="material-symbols-outlined text-[18px]">folder_open</span>${esc(t('dashboard.open_final'))}</button>
             </div>
             <div class="mt-4 pt-4 border-t border-light-outline dark:border-dark-outline small-note">
               <div>${esc(t('dashboard.pending_raw'))}: <span class="font-semibold text-light-on-surface dark:text-dark-on-surface">${esc(c.pending ?? 0)}</span></div>
-              <div class="mt-1">${esc(t('dashboard.last_upload'))}: <span class="mono">${esc(fmtAgo(d.last_upload_at))}</span></div>
-              <div class="mt-1">${esc(t('dashboard.upload_note'))}</div>
+              <div class="mt-1">${esc(t('dashboard.last_posted'))}: <span class="mono">${esc(fmtAgo(d.last_posted_at))}</span></div>
             </div>
           `)}
           ${panel(t('dashboard.status'), t('dashboard.status_sub'), `
             <div class="flex items-center gap-2 flex-wrap">
               ${badge(c.raw > 0 ? 'ready' : 'pending')} <span class="small-note">Fetch</span>
               <span class="text-light-on-surface-muted dark:text-dark-on-surface-muted">→</span>
-              ${badge(c.ready > 0 ? 'ready' : (c.pending > 0 ? 'pending' : 'pending'))} <span class="small-note">Process</span>
+              ${badge(c.cut > 0 || c.ready > 0 ? 'ready' : 'pending')} <span class="small-note">Process</span>
               <span class="text-light-on-surface-muted dark:text-dark-on-surface-muted">→</span>
-              ${badge(c.final > 0 ? 'hooked' : 'pending')} <span class="small-note">Hook</span>
+              ${badge(c.final > 0 ? 'done' : 'pending')} <span class="small-note">${esc(t('nav.preview'))}</span>
               <span class="text-light-on-surface-muted dark:text-dark-on-surface-muted">→</span>
-              ${badge(c.uploaded > 0 ? 'uploaded' : 'pending')} <span class="small-note">Upload</span>
+              ${badge(c.posted > 0 ? 'done' : 'pending')} <span class="small-note">${esc(t('dashboard.posted'))}</span>
             </div>
             ${c.state_error ? `<p class="mt-3 text-body-sm text-light-error dark:text-dark-error">State error: ${esc(c.state_error)}</p>` : ''}
           `)}
@@ -542,8 +551,10 @@
     $('page-dashboard').querySelector('[data-action="refresh-dashboard"]')?.addEventListener('click', loadDashboard);
     $('page-dashboard').querySelector('[data-action="run-fetch"]')?.addEventListener('click', async () => { await runAction(() => apiCall('run_fetch')); });
     $('page-dashboard').querySelector('[data-action="run-process"]')?.addEventListener('click', async () => { await runAction(() => apiCall('run_process', 'all')); });
-    $('page-dashboard').querySelector('[data-action="open-ready"]')?.addEventListener('click', () => openPath('ready'));
-  }  async function loadFetch() {
+    $('page-dashboard').querySelector('[data-action="open-final"]')?.addEventListener('click', () => openPath('final'));
+  }
+
+  async function loadFetch() {
     const d = await apiCall('get_fetch_data');
     state.fetch = d; state.job = d.job || state.job;
     const rows = (d.raw_files || []).map(r => `
@@ -796,7 +807,7 @@
           ${panel(t('preview.title'), t('preview.open_note'), `
             <div class="space-y-4">
               <div>
-                <label class="field-label" for="preview-target">${esc(t('hook.target'))}</label>
+                <label class="field-label" for="preview-target">Video</label>
                 <select id="preview-target" class="select mono">${options}</select>
               </div>
               <button class="btn-primary justify-center" data-action="open-preview-window" ${clips.length ? '' : 'disabled'}>
@@ -818,198 +829,223 @@
     });
   }
 
-  async function loadHook() {
-    const d = await apiCall('get_hook_data');
-    state.hook = d; state.job = d.job || state.job;
-    const readyRows = (d.ready || []).map(r => `
-      <tr class="border-b border-light-outline/60 dark:border-dark-outline/60">
-        <td class="px-3 py-2">${badge(r.status === 'HOOKED' ? 'hooked' : 'ready')}</td>
-        <td class="px-3 py-2 mono text-[12px]">${esc(r.name)}</td>
-        <td class="px-3 py-2">${esc(r.size)}</td>
-        <td class="px-3 py-2 muted-cell">${esc(r.mtime)}</td>
-      </tr>`).join('') || `<tr><td colspan="4" class="empty">Tidak ada file di videos/ready/.</td></tr>`;
-    const finalRows = (d.final || []).map(r => `
-      <tr class="border-b border-light-outline/60 dark:border-dark-outline/60">
-        <td class="px-3 py-2">${badge('hooked')}</td>
-        <td class="px-3 py-2 mono text-[12px]">${esc(r.name)}</td>
-        <td class="px-3 py-2">${esc(r.size)}</td>
-        <td class="px-3 py-2 muted-cell">${esc(r.mtime)}</td>
-      </tr>`).join('') || `<tr><td colspan="4" class="empty">Belum ada output di videos/final/.</td></tr>`;
-    const options = (d.ready || []).map(r => `<option value="${esc(r.name)}">${esc(r.name)}</option>`).join('')
-      || '<option value="">(belum ada video ready)</option>';
-    const selected = (d.ready && d.ready[0] && d.ready[0].name) ? d.ready[0].name : '';
+  const isPosted = (clip) => clip.posts.length > 0;
+  const postClip = () => state.post.clips.find((c) => c.clip_id === state.post.selected);
 
-    $('page-hook').innerHTML = `
+  async function loadPost() {
+    const p = state.post;
+    await savePostText();
+    const d = await apiCall('get_post_data');
+    state.job = d.job || state.job;
+    const before = postClip()?.files[0].url;
+    p.clips = d.clips;
+    if (postClip()?.files[0].url !== before) p.file = '';
+    p.platforms = d.platforms;
+    p.limit = d.title_limit;
+    p.dirty = null;
+    $('page-post').innerHTML = `
       <div class="flex items-end justify-between gap-4 mb-6">
         <div>
-          <p class="font-display text-display-md">${esc(t('hook.heading'))}</p>
-          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(t('hook.subtitle'))}</p>
+          <p class="font-display text-display-md">${esc(t('post.title'))}</p>
+          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(t('post.subtitle'))}</p>
         </div>
-        <div class="flex gap-2">
-          <button class="btn-ghost" data-action="open-ready"><span class="material-symbols-outlined text-[16px]">folder_open</span>Ready</button>
-          <button class="btn-ghost" data-action="open-final"><span class="material-symbols-outlined text-[16px]">folder_open</span>Final</button>
-        </div>
+        <button class="btn-ghost" data-action="refresh-post"><span class="material-symbols-outlined text-[16px]">refresh</span>${esc(t('common.refresh'))}</button>
       </div>
+      <div class="grid grid-cols-12 gap-4 items-start">
+        <section class="panel col-span-4">
+          <div class="post-tabs" id="post-tabs"></div>
+          <div id="post-list" class="post-list"></div>
+        </section>
+        <section class="panel col-span-8" id="post-detail"></section>
+      </div>`;
+    $('page-post').querySelector('[data-action="refresh-post"]').addEventListener('click', () => { p.tried.clear(); loadPost(); });
+    selectPost(p.selected);
+    fetchMissingDetails();
+  }
 
-      <div class="grid grid-cols-12 gap-4">
-        <div class="col-span-7">
-          ${panel(t('hook.editor'), t('hook.editor_sub'), `
-            <div class="space-y-4">
-              <div>
-                <label class="field-label" for="hook-target">${esc(t('hook.target'))}</label>
-                <div class="flex gap-2">
-                  <select id="hook-target" class="select mono">${options}</select>
-                  <button class="btn-ghost" data-action="refresh-hook"><span class="material-symbols-outlined text-[16px]">refresh</span>${esc(t('common.refresh'))}</button>
-                </div>
-              </div>
-              <div>
-                <label class="field-label" for="hook-text">${esc(t('hook.text'))}</label>
-                <textarea id="hook-text" class="textarea" placeholder="Tulis hook singkat..."></textarea>
-                <p class="small-note mt-2">Tip: singkat, kontras, aman di area atas. Emoji didukung (render PNG overlay).</p>
-              </div>
-              <div class="flex gap-2">
-                <button class="btn-primary" data-busy-disable data-action="apply-hook"><span class="material-symbols-outlined text-[18px]">title</span>${esc(t('hook.apply'))}</button>
-                <button class="btn-ghost" data-action="open-final2"><span class="material-symbols-outlined text-[16px]">folder_open</span>${esc(t('common.open'))} final</button>
-              </div>
-            </div>
-          `)}
+  function renderPostList() {
+    const p = state.post;
+    const groups = { to_post: p.clips.filter((c) => !isPosted(c)), posted: p.clips.filter(isPosted) };
+    $('post-tabs').innerHTML = Object.entries(groups).map(([key, items]) => `
+      <button type="button" class="post-tab ${p.tab === key ? 'active' : ''}" data-tab="${key}" aria-pressed="${p.tab === key}">${esc(t(`post.${key}`))} <span class="mono">${items.length}</span></button>`).join('');
+    $('post-tabs').querySelectorAll('[data-tab]').forEach((btn) => btn.addEventListener('click', () => { p.tab = btn.dataset.tab; selectPost(''); }));
+    $('post-list').innerHTML = groups[p.tab].map((c) => `
+      <button type="button" class="post-item ${c.clip_id === p.selected ? 'active' : ''}" data-clip="${esc(c.clip_id)}">
+        <span class="post-item-title">${esc(c.title || (p.loading.has(c.clip_id) ? t('post.loading') : t('post.untitled')))}</span>
+        <span class="post-item-note">${esc([c.streamer, isPosted(c) ? [...new Set(c.posts.map((x) => platformName(x.platform)))].join(', ') : c.files[0].mtime].filter(Boolean).join(' · '))}</span>
+        <span class="post-item-note mono">${esc(c.clip_id)}</span>
+      </button>`).join('') || `<p class="empty">${esc(t(`post.empty_${p.tab}`))}</p>`;
+    $('post-list').querySelectorAll('[data-clip]').forEach((btn) => btn.addEventListener('click', () => selectPost(btn.dataset.clip)));
+  }
+
+  async function selectPost(clipId) {
+    const p = state.post;
+    await savePostText();
+    const visible = p.clips.filter((c) => isPosted(c) === (p.tab === 'posted'));
+    const clip = visible.find((c) => c.clip_id === clipId) || visible[0];
+    if (clip?.clip_id !== p.selected) p.file = '';
+    p.selected = clip?.clip_id || '';
+    renderPostList();
+    renderPostDetail();
+  }
+
+  function renderPostDetail() {
+    const p = state.post;
+    const c = postClip();
+    const root = $('post-detail');
+    root.classList.toggle('hidden', !c);
+    root.innerHTML = '';
+    if (!c) return;
+    const file = c.files.find((f) => f.name === p.file) || c.files[0];
+    p.file = file.name;
+    root.innerHTML = `
+      <div class="panel-body post-detail">
+        <div class="post-video">
+          <video id="post-video" controls preload="metadata" src="${esc(file.url)}"></video>
+          ${c.files.length > 1 ? `<label class="field-label mt-3" for="post-file">${esc(t('post.version'))}</label>
+          <select id="post-file" class="select mono">${c.files.map((f) => `<option value="${esc(f.name)}" ${f === file ? 'selected' : ''}>${esc([f.mtime, f.name.slice(c.clip_id.length).replace(/^_|\.mp4$/g, '')].filter(Boolean).join(' · '))}</option>`).join('')}</select>` : ''}
+          <button type="button" class="btn-ghost justify-center w-full mt-3" data-action="show"><span class="material-symbols-outlined text-[16px]">folder_open</span>${esc(t('post.show'))}</button>
         </div>
-        <div class="col-span-5">
-          ${panel(t('hook.ready_videos'), 'videos/final/', `
-            <div class="table-wrap max-h-[420px] overflow-auto border border-light-outline dark:border-dark-outline rounded">
-              <table class="w-full text-left text-body-sm">
-                <thead class="sticky-th bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                  <tr><th class="px-3 py-2">${esc(t('fetch.status'))}</th><th class="px-3 py-2">${esc(t('fetch.file'))}</th><th class="px-3 py-2">${esc(t('fetch.size'))}</th><th class="px-3 py-2">${esc(t('fetch.modified'))}</th></tr>
-                </thead>
-                <tbody class="bg-light-surface dark:bg-dark-surface">${readyRows}</tbody>
-              </table>
-            </div>
-          `)}
-        </div>
-        <div class="col-span-12">
-          ${panel(t('hook.final_outputs'), 'videos/final/', `
-            <div class="table-wrap max-h-[260px] overflow-auto border border-light-outline dark:border-dark-outline rounded">
-              <table class="w-full text-left text-body-sm">
-                <thead class="sticky-th bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                  <tr><th class="px-3 py-2">Status</th><th class="px-3 py-2">File</th><th class="px-3 py-2">Size</th><th class="px-3 py-2">Modified</th></tr>
-                </thead>
-                <tbody class="bg-light-surface dark:bg-dark-surface">${finalRows}</tbody>
-              </table>
-            </div>
-          `)}
+        <div class="post-form">
+          <div>
+            <div class="post-label"><label class="field-label" for="post-title">${esc(t('post.video_title'))}</label><span id="post-count" class="small-note"></span></div>
+            <div class="post-copy"><input id="post-title" type="text" class="input" value="${esc(c.title)}" placeholder="${esc(t('post.title_placeholder'))}">
+            <button type="button" class="btn-ghost" data-copy="post-title"><span class="material-symbols-outlined text-[16px]">content_copy</span>${esc(t('post.copy'))}</button></div>
+          </div>
+          <div>
+            <div class="post-label"><label class="field-label" for="post-description">${esc(t('post.description'))}</label><span id="post-note" class="small-note" role="status"></span></div>
+            <div class="post-copy"><textarea id="post-description" class="textarea" rows="6">${esc(c.description)}</textarea>
+            <button type="button" class="btn-ghost" data-copy="post-description"><span class="material-symbols-outlined text-[16px]">content_copy</span>${esc(t('post.copy'))}</button></div>
+          </div>
+          <div class="post-mark">
+            <div><label class="field-label" for="post-platform">${esc(t('post.platform'))}</label>
+            <select id="post-platform" class="select">${p.platforms.map((name) => `<option value="${esc(name)}" ${name === p.platform ? 'selected' : ''}>${esc(platformName(name))}</option>`).join('')}</select></div>
+            <div class="grow"><label class="field-label" for="post-link">${esc(t('post.link'))}</label>
+            <input id="post-link" type="text" class="input" placeholder="https://"></div>
+            <button type="button" class="btn-primary" data-action="mark"><span class="material-symbols-outlined text-[18px]">check</span>${esc(t('post.mark'))}</button>
+          </div>
+          ${c.posts.length ? `<div><p class="field-label">${esc(t('post.history'))}</p>${c.posts.map((x, i) => `
+            <div class="post-history"><span class="font-semibold">${esc(platformName(x.platform))}</span><span class="small-note">${esc(fmtAgo(x.at))}</span><span class="post-link small-note">${esc(x.url)}</span>
+            ${x.automatic ? '' : `<button type="button" class="btn-ghost" data-remove="${i}">${esc(t('post.remove'))}</button>`}</div>`).join('')}</div>` : ''}
         </div>
       </div>`;
-    const sel = $('hook-target');
-    if (selected) sel.value = selected;
-    bindHookActions();
+    if (c.error) toast(c.error, 'error');
+    updatePostCount();
+    bindPostDetail(c, file);
   }
 
-  function bindHookActions() {
-    const p = $('page-hook');
-    p.querySelector('[data-action="open-ready"]').addEventListener('click', () => openPath('ready'));
-    p.querySelector('[data-action="open-final"]').addEventListener('click', () => openPath('final'));
-    p.querySelector('[data-action="open-final2"]').addEventListener('click', () => openPath('final'));
-    p.querySelector('[data-action="refresh-hook"]').addEventListener('click', loadHook);
-    p.querySelector('[data-action="apply-hook"]').addEventListener('click', async () => {
-      const target = $('hook-target').value;
-      const text = $('hook-text').value;
-      if (!target) { toast(t('toast.select_ready'), 'warn'); return; }
-      if (!text.trim()) { toast(t('toast.empty_hook'), 'warn'); return; }
-      await runAction(() => apiCall('run_hook', target, text));
-      await loadHook();
+  const platformName = (name) => (name === 'Other' ? t('post.Other') : name);
+
+  function updatePostCount() {
+    const length = [...$('post-title').value.trim()].length;
+    const long = length > state.post.limit;
+    $('post-count').textContent = long ? `${length} · ${t('post.title_long', { limit: state.post.limit })}` : `${length} / ${state.post.limit}`;
+    $('post-count').classList.toggle('post-warn', long);
+  }
+
+  function bindPostDetail(c, file) {
+    const root = $('post-detail');
+    const p = state.post;
+    for (const id of ['post-title', 'post-description']) {
+      $(id).addEventListener('input', () => {
+        p.dirty = { clip: c.clip_id, title: $('post-title').value, description: $('post-description').value };
+        $('post-note').textContent = t('post.saving');
+        updatePostCount();
+        clearTimeout(p.saveTimer);
+        p.saveTimer = setTimeout(savePostText, 600);
+      });
+      $(id).addEventListener('change', async () => {
+        await savePostText();
+        const saved = p.clips.find((x) => x.clip_id === c.clip_id);
+        if ($(id)?.value.trim() === '' && p.selected === c.clip_id && saved) {
+          $(id).value = id === 'post-title' ? saved.title : saved.description;
+          updatePostCount();
+        }
+      });
+    }
+    root.querySelectorAll('[data-copy]').forEach((btn) => btn.addEventListener('click', async () => {
+      const r = await apiCall('copy_text', $(btn.dataset.copy).value.trim());
+      toast(r?.ok ? t('post.copied') : r?.error || '', r?.ok ? 'success' : 'error');
+    }));
+    $('post-file')?.addEventListener('change', async (e) => { p.file = e.target.value; await savePostText(); renderPostDetail(); });
+    $('post-platform').addEventListener('change', (e) => { p.platform = e.target.value; });
+    root.querySelector('[data-action="show"]').addEventListener('click', async () => {
+      const r = await apiCall('show_final', file.name);
+      if (!r?.ok) toast(r?.error || '', 'error');
     });
-  }
-  async function loadUpload() {
-    const d = await apiCall('get_upload_data');
-    state.upload = d; state.job = d.job || state.job;
-    const targets = d.targets || [];
-    const options = ['<option value="auto">(auto: next pending ready/final)</option>']
-      .concat(targets.map(t => {
-        const mark = t.uploaded_at ? ' [UPLOADED]' : '';
-        return `<option value="${esc(t.label)}">${esc(t.label)}${mark}</option>`;
-      })).join('');
-    const rows = targets.map(t => `
-      <tr class="border-b border-light-outline/60 dark:border-dark-outline/60">
-        <td class="px-3 py-2">${t.uploaded_at ? badge('uploaded') : badge('ready')}</td>
-        <td class="px-3 py-2 mono text-[12px]">${esc(t.label)}</td>
-        <td class="px-3 py-2">${esc(t.size)}</td>
-        <td class="px-3 py-2 muted-cell">${esc(t.mtime)}</td>
-        <td class="px-3 py-2 mono text-[11px] muted-cell">${esc(t.uploaded_at || '-')}</td>
-      </tr>`).join('') || `<tr><td colspan="5" class="empty">Tidak ada video final/ready.</td></tr>`;
-
-    $('page-upload').innerHTML = `
-      <div class="flex items-end justify-between gap-4 mb-6">
-        <div>
-          <p class="font-display text-display-md">${esc(t('upload.heading'))}</p>
-          <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(t('upload.subtitle'))}</p>
-        </div>
-        <div class="flex gap-2">
-          <button class="btn-ghost" data-action="open-final"><span class="material-symbols-outlined text-[16px]">folder_open</span>Final</button>
-          <button class="btn-ghost" data-action="open-ready"><span class="material-symbols-outlined text-[16px]">folder_open</span>Ready</button>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-12 gap-4">
-        <div class="col-span-7">
-          ${panel(t('upload.control'), t('upload.subtitle'), `
-            <div class="space-y-4">
-              <div class="rounded border border-light-warning/40 dark:border-dark-warning/40 bg-light-warning/5 dark:bg-dark-warning/5 px-3 py-2 text-body-sm text-light-warning dark:text-dark-warning">
-                <span class="font-semibold">Optional.</span> 3-hour cooldown antar upload (kecuali override).
-              </div>
-              <div>
-                <label class="field-label" for="upload-target">${esc(t('upload.target'))}</label>
-                <select id="upload-target" class="select mono">${options}</select>
-              </div>
-              <label class="inline-flex items-center gap-2 text-body-sm text-light-on-surface dark:text-dark-on-surface">
-                <input id="upload-no-cooldown" type="checkbox" class="w-4 h-4">
-                Override cooldown (<span class="mono">--no-cooldown</span>)
-              </label>
-              <div class="flex gap-2">
-                <button class="btn-primary" data-busy-disable data-action="run-upload"><span class="material-symbols-outlined text-[18px]">upload</span>${esc(t('upload.run'))}</button>
-                <button class="btn-ghost" data-action="refresh-upload"><span class="material-symbols-outlined text-[16px]">refresh</span>${esc(t('common.refresh'))}</button>
-              </div>
-              <p class="small-note">Butuh OAuth YouTube di <span class="mono">config/</span> (client_secret/token). Jangan commit rahasia. Riwayat "uploaded" di sini berdasarkan state lokal.</p>
-            </div>
-          `)}
-        </div>
-        <div class="col-span-5">
-          ${panel(t('upload.status'), t('dashboard.uploaded_note'), `
-            <div class="space-y-2 text-body-sm">
-              <div class="flex justify-between"><span class="small-note">Final clips</span><span class="font-semibold">${esc((d.counts||{}).final ?? 0)}</span></div>
-              <div class="flex justify-between"><span class="small-note">Ready clips</span><span class="font-semibold">${esc((d.counts||{}).ready ?? 0)}</span></div>
-              <div class="flex justify-between"><span class="small-note">Local uploaded records</span><span class="font-semibold">${esc((d.counts||{}).uploaded ?? 0)}</span></div>
-              <div class="flex justify-between gap-4"><span class="small-note">Last upload (state)</span><span class="mono text-right">${esc(fmtAgo(d.last_upload_at))}</span></div>
-            </div>
-          `)}
-        </div>
-        <div class="col-span-12">
-          ${panel(t('upload.targets'), t('upload.subtitle'), `
-            <div class="table-wrap max-h-[340px] overflow-auto border border-light-outline dark:border-dark-outline rounded">
-              <table class="w-full text-left text-body-sm">
-                <thead class="sticky-th bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                  <tr><th class="px-3 py-2">${esc(t('fetch.status'))}</th><th class="px-3 py-2">${esc(t('upload.target'))}</th><th class="px-3 py-2">${esc(t('fetch.size'))}</th><th class="px-3 py-2">${esc(t('fetch.modified'))}</th><th class="px-3 py-2">${esc(t('dashboard.last_upload'))}</th></tr>
-                </thead>
-                <tbody class="bg-light-surface dark:bg-dark-surface">${rows}</tbody>
-              </table>
-            </div>
-          `)}
-        </div>
-      </div>`;
-    bindUploadActions();
-  }
-
-  function bindUploadActions() {
-    const p = $('page-upload');
-    p.querySelector('[data-action="open-final"]').addEventListener('click', () => openPath('final'));
-    p.querySelector('[data-action="open-ready"]').addEventListener('click', () => openPath('ready'));
-    p.querySelector('[data-action="refresh-upload"]').addEventListener('click', loadUpload);
-    p.querySelector('[data-action="run-upload"]').addEventListener('click', async () => {
-      const target = $('upload-target').value;
-      const noCooldown = $('upload-no-cooldown').checked;
-      await runAction(() => apiCall('run_upload', target, noCooldown));
-      await loadUpload();
+    root.querySelector('[data-action="mark"]').addEventListener('click', async (e) => {
+      e.currentTarget.disabled = true;
+      await savePostText();
+      const platform = $('post-platform').value;
+      const clip = await postCall('mark_posted', c.clip_id, platform, $('post-link').value, file.name);
+      if (!clip) { root.querySelector('[data-action="mark"]').disabled = false; return; }
+      toast(t('post.marked', { platform: platformName(platform) }), 'success');
+      selectPost(p.selected);
     });
+    root.querySelectorAll('[data-remove]').forEach((btn) => btn.addEventListener('click', async () => {
+      const post = c.posts[Number(btn.dataset.remove)];
+      if (await postCall('remove_post', c.clip_id, post.at, post.platform)) selectPost(p.selected);
+    }));
   }
+
+  async function postCall(name, ...args) {
+    try {
+      const r = await apiCall(name, ...args);
+      if (!r?.ok) throw new Error(r?.error || '');
+      state.post.clips = state.post.clips.map((c) => (c.clip_id === r.clip.clip_id ? r.clip : c));
+      return r.clip;
+    } catch (e) {
+      toast(String(e.message || e), 'error');
+      return null;
+    }
+  }
+
+  function savePostText() {
+    const p = state.post;
+    clearTimeout(p.saveTimer);
+    if (!p.dirty) return p.saving;
+    const { clip, title, description } = p.dirty;
+    p.dirty = null;
+    p.saving = p.saving.then(async () => {
+      const saved = await postCall('save_post_text', clip, title, description);
+      if (p.selected === clip && $('post-note')) $('post-note').textContent = p.dirty ? t('post.saving') : t(saved ? 'post.saved' : 'post.not_saved');
+      if (saved && $('post-list')) renderPostList();
+      return !!saved;
+    });
+    return p.saving;
+  }
+
+  async function fetchMissingDetails() {
+    const p = state.post;
+    const waiting = p.clips.filter((c) => c.missing_details && !p.tried.has(c.clip_id)).map((c) => c.clip_id);
+    waiting.forEach((id) => { p.tried.add(id); p.loading.add(id); });
+    if (!waiting.length) return;
+    renderPostList();
+    let failed = 0;
+    const worker = async () => {
+      while (waiting.length) {
+        const id = waiting.shift();
+        let clip = null;
+        try {
+          const r = await apiCall('fetch_post_details', id);
+          if (r?.ok) clip = r.clip;
+        } catch (e) { console.error(e); }
+        p.loading.delete(id);
+        if (!clip) failed++;
+        else p.clips = p.clips.map((c) => (c.clip_id === id ? clip : c));
+        if (state.page !== 'post' || !$('post-list')) continue;
+        renderPostList();
+        if (clip && p.selected === id && !p.dirty) {
+          $('post-title').value = clip.title;
+          $('post-description').value = clip.description;
+          updatePostCount();
+        } else if (!clip && p.selected === id) $('post-note').textContent = t('post.details_failed');
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    if (failed) toast(t('post.details_failed'), 'warn');
+  }
+
   async function loadLogs() {
     const d = await apiCall('get_logs');
     state.logs = d; state.job = d.job || state.job;
@@ -1221,10 +1257,10 @@
     // wait for pywebview bridge
     const waitApi = async () => {
       for (let i = 0; i < 50; i++) {
-        if (window.pywebview?.api) return true;
+        if (window.pywebview?.api?.get_bootstrap) return true;
         await new Promise(r => setTimeout(r, 100));
       }
-      return !!window.pywebview?.api;
+      return !!window.pywebview?.api?.get_bootstrap;
     };
     const ok = await waitApi();
     if (!ok) {

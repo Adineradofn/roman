@@ -64,10 +64,20 @@
     <main class="p-gutter-lg flex flex-col gap-gutter-lg min-h-0 flex-1 overflow-auto">
       <div class="panel">
         <div class="panel-body flex flex-col items-center gap-gutter-md">
-          <div class="preview-stage" id="preview-stage">
-            <div id="preview-placeholder" class="small-note text-center">Loading preview...</div>
-            <canvas id="preview-canvas" class="preview-canvas hidden" aria-label="Video preview"></canvas>
-            <video id="preview-video" class="preview-source" playsinline preload="auto"></video>
+          <div class="preview-workspace" id="preview-workspace">
+            <div class="preview-stage" id="preview-stage">
+              <div id="preview-placeholder" class="small-note text-center">Loading preview...</div>
+              <canvas id="preview-canvas" class="preview-canvas hidden" aria-label="Video preview"></canvas>
+              <video id="preview-video" class="preview-source" playsinline preload="auto"></video>
+            </div>
+            <section class="captions" id="captions" aria-labelledby="captions-title" hidden>
+              <div class="captions-head">
+                <h2 id="captions-title" class="font-headline text-headline-sm">Subtitles</h2>
+                <span id="captions-note" class="small-note" role="status"></span>
+                <button id="btn-reset-captions" type="button" class="btn-ghost">Reset</button>
+              </div>
+              <ol id="captions-list" class="captions-list"></ol>
+            </section>
           </div>
           <div class="w-full flex items-center gap-gutter-md">
             <label for="preview-target" class="field-label mb-0 shrink-0">Video</label>
@@ -78,6 +88,38 @@
             <input id="preview-seek" type="range" min="0" max="0" step="0.01" value="0" class="slider flex-1" aria-label="Position" disabled>
             <span id="preview-seek-label" class="small-note mono shrink-0">0:00 / 0:00</span>
             <button id="btn-mute" type="button" class="btn-ghost shrink-0" aria-label="Mute"><span class="material-symbols-outlined text-[18px]">volume_up</span></button>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-header">
+          <h2 id="hook-title" class="font-headline text-headline-sm">Hook</h2>
+          <p id="hook-hint" class="mt-1 font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted"></p>
+        </div>
+        <div class="panel-body flex flex-col gap-gutter-lg">
+          <div>
+            <div class="flex items-center justify-between mb-gutter-sm">
+              <label id="hook-text-title" for="hook-text" class="field-label mb-0">Hook text</label>
+              <span id="hook-note" class="small-note" role="status"></span>
+            </div>
+            <textarea id="hook-text" class="textarea hook-text" rows="2" maxlength="150" spellcheck="false"></textarea>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-gutter-sm">
+              <label id="hook-top-title" for="hook-top" class="field-label mb-0">Hook position</label>
+              <span id="hook-warning" class="small-note hook-warning" role="status"></span>
+            </div>
+            <input id="hook-top" type="range" min="40" max="1700" step="10" value="320" class="slider w-full">
+          </div>
+          <div>
+            <label id="hook-time-title" for="hook-time" class="field-label">Show the hook</label>
+            <div class="flex items-center gap-gutter-md">
+              <select id="hook-time" class="select hook-time"></select>
+              <span id="hook-seconds-wrap" class="flex items-center gap-gutter-sm" hidden>
+                <input id="hook-seconds" type="number" min="0.5" max="600" step="0.5" value="2" class="input hook-seconds">
+                <span id="hook-seconds-unit" class="small-note">seconds</span>
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -104,9 +146,6 @@
             <label id="background-title" class="field-label" for="preview-background">Background</label>
             <select id="preview-background" class="select">
             </select>
-          </div>
-          <div class="flex items-center gap-gutter-md">
-            <span id="preview-note" class="small-note"></span>
           </div>
         </div>
       </div>

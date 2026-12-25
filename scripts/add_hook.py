@@ -16,6 +16,11 @@ try:
 except ImportError:
     from scripts.fetch import BASE_DIR, log
 
+try:
+    from hook_image import HOOK_OUTLINE, draw_hook
+except ImportError:
+    from scripts.hook_image import HOOK_OUTLINE, draw_hook
+
 VIDEOS_DIR = BASE_DIR / "videos"
 READY_DIR = VIDEOS_DIR / "ready"
 FINAL_DIR = VIDEOS_DIR / "final"
@@ -23,160 +28,18 @@ DEFAULT_ENCODER = "libx264"
 ENCODER_FALLBACKS = ["libx264", "h264_nvenc", "h264_qsv", "h264_amf"]
 TARGET_WIDTH = 1080
 TARGET_HEIGHT = 1920
-HOOK_FONT_SIZE = 64
 HOOK_MARGIN_TOP = 320
-HOOK_OUTLINE = 3
-TEXT_FONT_CANDIDATES = [
-    r"C:\Windows\Fonts\arialbd.ttf",
-    r"C:\Windows\Fonts\arial.ttf",
-    r"C:\Windows\Fonts\segoeui.ttf",
-]
-EMOJI_FONT_CANDIDATES = [
-    r"C:\Windows\Fonts\seguiemj.ttf",
-    r"C:\Windows\Fonts\seguisym.ttf",
-]
 
-def _is_emoji_cp(cp):
-    return (
-        0x1F000 <= cp <= 0x1FAFF  # pictographs, symbols, supplemental
-        or 0x2600 <= cp <= 0x27BF  # misc symbols / dingbats
-        or 0x2300 <= cp <= 0x23FF  # misc technical (some emoji)
-        or 0x2B00 <= cp <= 0x2BFF  # arrows/symbols
-        or 0x1F1E6 <= cp <= 0x1F1FF  # flags
-        or 0x1F3FB <= cp <= 0x1F3FF  # skin tones
-        or cp in (0x200D, 0xFE0F, 0xFE0E, 0x20E3)  # joiner/selectors/keycap
-        or 0xE0020 <= cp <= 0xE007F  # tag sequences
-    )
-
-def _is_emoji_base(cp):
-    return _is_emoji_cp(cp) and cp not in (0x200D, 0xFE0F, 0xFE0E, 0x20E3) and not (0x1F3FB <= cp <= 0x1F3FF)
-
-def split_hook_segments(text):
-    """Split text into [('text', str), ('emoji', str)] preserving order."""
-    segments = []
-    buf = []
-    buf_kind = None
-    chars = list(text)
-    i = 0
-    while i < len(chars):
-        ch = chars[i]
-        cp = ord(ch)
-        if _is_emoji_base(cp) or (buf_kind == "emoji" and cp in (0x200D, 0xFE0F, 0xFE0E, 0x20E3) or (0x1F3FB <= cp <= 0x1F3FF)):
-            if buf_kind != "emoji":
-                if buf:
-                    segments.append((buf_kind, "".join(buf)))
-                buf = [ch]
-                buf_kind = "emoji"
-            else:
-                buf.append(ch)
-            i += 1
-            while i < len(chars):
-                ncp = ord(chars[i])
-                if ncp in (0xFE0F, 0xFE0E, 0x20E3) or (0x1F3FB <= ncp <= 0x1F3FF):
-                    buf.append(chars[i])
-                    i += 1
-                    continue
-                if ncp == 0x200D:
-                    buf.append(chars[i])
-                    i += 1
-                    if i < len(chars):
-                        buf.append(chars[i])
-                        i += 1
-                        while i < len(chars) and (ord(chars[i]) in (0xFE0F, 0xFE0E, 0x20E3) or (0x1F3FB <= ord(chars[i]) <= 0x1F3FF)):
-                            buf.append(chars[i])
-                            i += 1
-                    continue
-                break
-            continue
-        else:
-            if buf_kind != "text":
-                if buf:
-                    segments.append((buf_kind, "".join(buf)))
-                buf = [ch]
-                buf_kind = "text"
-            else:
-                buf.append(ch)
-            i += 1
-    if buf:
-        segments.append((buf_kind, "".join(buf)))
-    merged = []
-    for kind, s in segments:
-        if not s:
-            continue
-        if merged and merged[-1][0] == kind:
-            merged[-1] = (kind, merged[-1][1] + s)
-        else:
-            merged.append((kind, s))
-    return merged
-
-def _load_font(candidates, size):
-    from PIL import ImageFont
-
-    for path in candidates:
-        try:
-            return ImageFont.truetype(path, size=size)
-        except Exception:
-            continue
-    return ImageFont.load_default()
-
-def _measure_text(draw, text, font):
-    bbox = draw.textbbox((0, 0), text, font=font)
-    return bbox[2] - bbox[0], bbox[3] - bbox[1], bbox
 
 def render_hook_png(text, out_path):
-    from PIL import Image, ImageDraw
+    from PIL import Image
 
-    img = Image.new("RGBA", (TARGET_WIDTH, TARGET_HEIGHT), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-    text_font = _load_font(TEXT_FONT_CANDIDATES, HOOK_FONT_SIZE)
-    emoji_font = _load_font(EMOJI_FONT_CANDIDATES, HOOK_FONT_SIZE)
-
-    segments = split_hook_segments(text)
-    if not segments:
-        segments = [("text", text)]
-
-    total_width = 0
-    max_h = 0
-    measurements = []
-    for kind, seg in segments:
-        font = emoji_font if kind == "emoji" else text_font
-        bbox = draw.textbbox((0, 0), seg, font=font, embedded_color=(kind == "emoji"))
-        w = bbox[2] - bbox[0]
-        h = bbox[3] - bbox[1]
-        measurements.append((kind, seg, font, w, h, bbox))
-        total_width += w
-        if h > max_h:
-            max_h = h
-
-    x = max(0, (TARGET_WIDTH - total_width) // 2)
-    y = HOOK_MARGIN_TOP
-
-    for kind, seg, font, w, h, bbox in measurements:
-        if kind == "text":
-            for dx in range(-HOOK_OUTLINE, HOOK_OUTLINE + 1):
-                for dy in range(-HOOK_OUTLINE, HOOK_OUTLINE + 1):
-                    if dx * dx + dy * dy > HOOK_OUTLINE * HOOK_OUTLINE:
-                        continue
-                    if dx == 0 and dy == 0:
-                        continue
-                    draw.text((x + dx, y + dy), seg, font=font, fill=(0, 0, 0, 255))
-            draw.text((x, y), seg, font=font, fill=(255, 255, 255, 255))
-        else:
-            shadow_off = max(1, HOOK_OUTLINE // 2)
-            try:
-                shadow = Image.new("RGBA", (TARGET_WIDTH, TARGET_HEIGHT), (0, 0, 0, 0))
-                sdraw = ImageDraw.Draw(shadow)
-                sdraw.text((x + shadow_off, y + shadow_off), seg, font=font, embedded_color=True)
-                alpha = shadow.split()[3]
-                black = Image.new("RGBA", shadow.size, (0, 0, 0, 160))
-                img.paste(black, (0, 0), alpha)
-            except Exception:
-                pass
-            draw.text((x, y), seg, font=font, embedded_color=True)
-        x += w
-
+    canvas = Image.new("RGBA", (TARGET_WIDTH, TARGET_HEIGHT), (0, 0, 0, 0))
+    hook = draw_hook(text, TARGET_WIDTH)
+    if hook is not None:
+        canvas.paste(hook, ((TARGET_WIDTH - hook.width) // 2, HOOK_MARGIN_TOP - HOOK_OUTLINE))
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    img.save(out_path)
+    canvas.save(out_path)
     return out_path
 
 def get_duration(video_path):

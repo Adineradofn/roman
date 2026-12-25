@@ -2,6 +2,7 @@
 """Roman desktop GUI (pywebview + local HTML/JS/Tailwind frontend)."""
 
 import base64
+import io
 import json
 import os
 import queue
@@ -31,6 +32,11 @@ try:
     import render_look as look
 except Exception:
     from scripts import render_look as look
+
+try:
+    import posting
+except Exception:
+    from scripts import posting
 
 SCRIPTS_DIR = BASE_DIR / "scripts"
 CONFIG_FILE = BASE_DIR / "config" / "config.json"
@@ -62,27 +68,79 @@ ALLOWED_OPEN_KEYS = {
 }
 
 
-def _counts():
-    raw = len(list(RAW_DIR.glob("*.mp4"))) if RAW_DIR.exists() else 0
-    ready = len(list(READY_DIR.glob("*.mp4"))) if READY_DIR.exists() else 0
-    final = len(list(FINAL_DIR.glob("*.mp4"))) if FINAL_DIR.exists() else 0
-    uploaded = 0
-    state_err = None
+def _processed_entries():
     try:
-        state = load_state()
-        processed = state.get("processed", {}) if isinstance(state, dict) else {}
-        if isinstance(processed, dict):
-            for c in processed.values():
-                if isinstance(c, dict) and c.get("uploaded_at"):
-                    uploaded += 1
-    except Exception as e:
-        state_err = str(e)
-    pending = 0
-    if RAW_DIR.exists():
-        ready_names = {p.name for p in READY_DIR.glob("*.mp4")} if READY_DIR.exists() else set()
-        cut_names = {p.name for p in _list_cuts()}
-        pending = len([p for p in RAW_DIR.glob("*.mp4") if p.name not in ready_names and p.name not in cut_names])
-    return {"raw": raw, "cut": len(_list_cuts()), "ready": ready, "final": final, "uploaded": uploaded, "pending": pending, "state_error": state_err}
+        processed = load_state().get("processed", {})
+        return processed if isinstance(processed, dict) else {}
+    except Exception:
+        return {}
+
+
+def _final_from_preview(entry):
+    """Return the final video that Preview made for this clip, if it still exists."""
+    name = entry.get("final_file") if isinstance(entry, dict) else None
+    path = BASE_DIR / name if isinstance(name, str) and name else None
+    return path if path and path.is_file() and path.stat().st_size > 0 else None
+
+
+def _counts():
+    state_err = _read_json_file(STATE_FILE)["error"]
+    processed = _processed_entries()
+    done = {str(key).casefold() for key, entry in processed.items() if _final_from_preview(entry)}
+    raw = _list_mp4(RAW_DIR)
+    cuts = {p.stem.casefold() for p in _list_cuts()}
+    ready = {p.stem.casefold() for p in _list_mp4(READY_DIR)}
+    posted = sum(1 for clip in _post_clips(processed) if clip["posts"])
+    return {
+        "raw": len(raw),
+        "cut": len(cuts),
+        "to_finish": len(cuts - done),
+        "ready": len(ready),
+        "final": len(_list_mp4(FINAL_DIR)),
+        "posted": posted,
+        "pending": len([p for p in raw if p.stem.casefold() not in ready | cuts | done]),
+        "state_error": state_err,
+    }
+
+
+def _post_clips(processed=None):
+    """One item per clip in videos/final/, newest first, with its posting details."""
+    processed = _processed_entries() if processed is None else processed
+    known = {str(key) for key in processed} | {p.stem for p in _list_mp4(RAW_DIR)} | {p.stem for p in _list_mp4(CUT_DIR)}
+    clips = {}
+    for path in _list_mp4(FINAL_DIR):
+        clip_id = posting.clip_for_file(path.stem, known)
+        if clip_id not in clips:
+            entry = processed.get(find_state_key(processed, clip_id) or "") or {}
+            try:
+                record = posting.read_record(clip_id)
+                error = ""
+            except (OSError, ValueError) as exc:
+                record, error = {}, str(exc)
+            title, description = posting.suggested_text(record)
+            url = str(entry.get("url") or "")
+            posts = [dict(post) for post in record.get("posts") or []]
+            if entry.get("youtube_video_id"):
+                posts.append({"platform": "YouTube", "url": f"https://youtu.be/{entry['youtube_video_id']}", "at": entry.get("uploaded_at"), "automatic": True})
+            clips[clip_id] = {
+                "clip_id": clip_id,
+                "files": [],
+                "suggested_title": title,
+                "suggested_description": description,
+                "title": record.get("title") or title,
+                "description": record.get("description") or description,
+                "streamer": (record.get("source") or {}).get("streamer") or "",
+                "missing_details": not record.get("source") and url.startswith("https://") and "twitch.tv" in url,
+                "posts": posts,
+                "error": error,
+            }
+        clips[clip_id]["files"].append({
+            "name": path.name,
+            "size": _file_size(path),
+            "mtime": _fmt_mtime(path),
+            "url": f"{path.resolve().as_uri()}?v={path.stat().st_mtime_ns}",
+        })
+    return list(clips.values())
 
 
 def _fmt_mtime(p: Path):
@@ -174,6 +232,41 @@ def _load_int_config_value(key, default, minimum=0, maximum=None):
     return default
 
 
+def _copy_to_clipboard(text):
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GlobalAlloc.restype = kernel32.GlobalLock.restype = ctypes.c_void_p
+    kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    kernel32.GlobalLock.argtypes = kernel32.GlobalUnlock.argtypes = kernel32.GlobalFree.argtypes = [ctypes.c_void_p]
+    user32.OpenClipboard.argtypes = [wintypes.HWND]
+    user32.SetClipboardData.argtypes = [wintypes.UINT, ctypes.c_void_p]
+    user32.SetClipboardData.restype = ctypes.c_void_p
+    data = text.replace("\r", "").replace("\n", "\r\n").encode("utf-16-le") + b"\0\0"
+    for attempt in range(10):
+        if user32.OpenClipboard(None):
+            break
+        time.sleep(0.05)
+    else:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        handle = kernel32.GlobalAlloc(0x0002, len(data))
+        target = kernel32.GlobalLock(handle) if handle else None
+        if not target:
+            raise ctypes.WinError(ctypes.get_last_error())
+        ctypes.memmove(target, data, len(data))
+        kernel32.GlobalUnlock(handle)
+        user32.EmptyClipboard()
+        if not user32.SetClipboardData(13, handle):
+            error = ctypes.WinError(ctypes.get_last_error())
+            kernel32.GlobalFree(handle)
+            raise error
+    finally:
+        user32.CloseClipboard()
+
+
 PREVIEW_FOLDERS = {"cut": CUT_DIR, "ready": READY_DIR, "final": FINAL_DIR}
 
 
@@ -245,8 +338,7 @@ class Api:
                 {"key": "dashboard", "label": "Dashboard"},
                 {"key": "fetch", "label": "Fetch"},
                 {"key": "process", "label": "Process"},
-                {"key": "hook", "label": "Hook"},
-                {"key": "upload", "label": "Upload"},
+                {"key": "post", "label": "Ready to post"},
                 {"key": "logs", "label": "Logs & Status"},
                 {"key": "settings", "label": "Settings / Paths"},
             ],
@@ -282,19 +374,16 @@ class Api:
 
     def get_dashboard(self):
         c = _counts()
+        posts = [post for clip in _post_clips() for post in clip["posts"]]
         recent = []
         log_lines = _read_last_lines(PIPELINE_LOG, 120).splitlines()
         interesting = [ln for ln in log_lines if any(x in ln for x in ("[INFO]", "[ERROR]", "[WARN]", "Uploaded", "Render", "Fetch", "Hook", "Saved", "clip"))]
         for ln in (interesting[-10:] if interesting else log_lines[-8:]):
             recent.append(ln)
-        state = _read_json_file(STATE_FILE)
-        last_upload = None
-        if isinstance(state.get("data"), dict):
-            last_upload = state["data"].get("last_upload_at")
         return {
             "counts": c,
             "recent": recent,
-            "last_upload_at": last_upload,
+            "last_posted_at": max((post.get("at") or "" for post in posts), default="") or None,
             "job": self._snapshot_job(),
         }
 
@@ -331,13 +420,15 @@ class Api:
         raw = _list_mp4(RAW_DIR)
         ready_names = {p.name for p in _list_mp4(READY_DIR)}
         cut_names = {p.name for p in _list_cuts()}
+        processed = _processed_entries()
+        done = {p.name for p in raw if _final_from_preview(processed.get(find_state_key(processed, p.stem) or ""))}
         rows = []
         for p in raw:
             rows.append({
                 "name": p.name,
                 "size": _file_size(p),
                 "mtime": _fmt_mtime(p),
-                "status": "READY" if p.name in ready_names else "CUT" if p.name in cut_names else "PENDING",
+                "status": "DONE" if p.name in done else "READY" if p.name in ready_names else "CUT" if p.name in cut_names else "PENDING",
             })
         c = _counts()
         return {
@@ -405,7 +496,17 @@ class Api:
             "target": clip["id"],
             "editable": clip["editable"],
             "video_url": f"{path.resolve().as_uri()}?v={path.stat().st_mtime_ns}",
-            "bursts": look.readable_bursts(data["bursts"], data.get("duration")) if data else [],
+            "captions": look.all_captions(data) if data else [],
+            "edited": bool(data) and "captions" in data,
+            "version": data.get("created_at") if data else None,
+            "hook": look.clean_hook(
+                data.get("hook") if data else None,
+                _load_int_config_value("hook_safe_zone_top", look.HOOK_TOP, look.HOOK_TOP_MIN, look.HOOK_TOP_MAX),
+                _load_config_value("hook_seconds", "0"),
+            ),
+            "hook_top_min": look.HOOK_TOP_MIN,
+            "hook_top_max": look.HOOK_TOP_MAX,
+            "hook_fade": look.HOOK_FADE,
             "margin_v": look.clamp_margin(_load_int_config_value("subtitle_margin_v", look.CAPTION_MARGIN_V)),
             "margin_min": look.MARGIN_MIN,
             "margin_max": look.MARGIN_MAX,
@@ -415,6 +516,43 @@ class Api:
             "height": height,
             "job": self._snapshot_job(),
         }
+
+    def save_captions(self, target_name, version, edits):
+        folder, _, name = str(target_name or "").partition("/")
+        if folder != "cut" or Path(name).name != name:
+            return {"ok": False, "error": "This video has no editable subtitles."}
+        try:
+            data = look.save_captions(CUT_DIR, Path(name).stem, version, edits)
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, "captions": look.all_captions(data), "edited": "captions" in data}
+
+    def save_hook(self, target_name, version, hook):
+        folder, _, name = str(target_name or "").partition("/")
+        if folder != "cut" or Path(name).name != name:
+            return {"ok": False, "error": "This video cannot be edited."}
+        try:
+            data = look.save_hook(CUT_DIR, Path(name).stem, version, hook)
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, "hook": data["hook"]}
+
+    def draw_hook(self, text):
+        """Return the hook exactly as the renderer draws it."""
+        try:
+            width, _ = look.target_dimensions(_load_config_value("video_orientation", "vertical", ("vertical", "horizontal")))
+            image = look.draw_hook(look.clean_hook({"text": text})["text"], width, _load_int_config_value("hook_font_size", look.HOOK_FONT_SIZE, 8, 200))
+            if image is None:
+                return {"ok": True, "image": None}
+            buffer = io.BytesIO()
+            image.save(buffer, format="PNG")
+            return {
+                "ok": True,
+                "image": "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"),
+                "pad": look.HOOK_OUTLINE,
+            }
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
 
     def apply_preview(self, target_name, margin_v=look.CAPTION_MARGIN_V, background="blur"):
         folder, _, name = str(target_name or "").partition("/")
@@ -436,14 +574,26 @@ class Api:
             font_size = _load_int_config_value("subtitle_font_size", look.DEFAULT_FONT_SIZE, 8, 200)
             orientation = _load_config_value("video_orientation", "vertical", ("vertical", "horizontal"))
             video_path, _data_path = look.cut_paths(CUT_DIR, clip_id)
-            output = READY_DIR / f"{clip_id}.mp4"
+            hook = look.clean_hook(data.get("hook"))
+            entry = _processed_entries()
+            entry = entry.get(find_state_key(entry, clip_id) or "")
+            output = _final_from_preview(entry) or FINAL_DIR / f"{clip_id}.mp4"
+            number = 2
+            while output.exists() and output != _final_from_preview(entry):
+                output = FINAL_DIR / f"{clip_id}_{number}.mp4"
+                number += 1
             ok, error = look.render_look(
-                video_path, look.readable_bursts(data["bursts"], data.get("duration")), output,
+                video_path, look.shown_captions(data), output,
                 background=background, margin_v=margin, font_size=font_size, orientation=orientation,
                 encoder=_load_config_value("ffmpeg_encoder", "libx264", tuple(look.ENCODER_FLAGS)),
+                hook=hook, hook_font_size=_load_int_config_value("hook_font_size", look.HOOK_FONT_SIZE, 8, 200),
             )
             if not ok:
                 return {"ok": False, "error": error}
+            posting.update_record(clip_id, lambda record: record.update(hook=hook["text"]))
+            if hook["text"]:
+                _save_config_value("hook_safe_zone_top", hook["top"])
+                _save_config_value("hook_seconds", hook["seconds"])
             _save_config_value("subtitle_margin_v", margin)
             _save_config_value("background", background)
             state = load_state()
@@ -451,7 +601,7 @@ class Api:
             entry = processed.setdefault(find_state_key(processed, clip_id) or clip_id, {})
             now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
             entry.update({
-                "ready_file": str(output.relative_to(BASE_DIR)).replace("\\", "/"),
+                "final_file": str(output.relative_to(BASE_DIR)).replace("\\", "/"),
                 "processed_at": now,
                 "preview_applied_at": now,
                 "subtitle_margin_v": margin,
@@ -460,7 +610,7 @@ class Api:
             })
             save_state(state)
             code = 0
-            return {"ok": True, "output": f"ready/{name}", "margin_v": margin, "background": background}
+            return {"ok": True, "output": f"final/{output.name}", "margin_v": margin, "background": background}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
         finally:
@@ -469,55 +619,48 @@ class Api:
                 self.job_exit_code = code
             self.log_q.put(("done", {"name": f"Apply {name}", "exit_code": code}))
 
-    def get_hook_data(self):
-        ready = _list_mp4(READY_DIR)
-        final_names = {p.name for p in _list_mp4(FINAL_DIR)}
-        ready_rows = []
-        for p in ready:
-            ready_rows.append({
-                "name": p.name,
-                "size": _file_size(p),
-                "mtime": _fmt_mtime(p),
-                "status": "HOOKED" if p.name in final_names else "READY",
-                "path": str(p),
-            })
-        final_rows = []
-        for p in _list_mp4(FINAL_DIR)[:100]:
-            final_rows.append({"name": p.name, "size": _file_size(p), "mtime": _fmt_mtime(p), "path": str(p)})
-        return {"ready": ready_rows, "final": final_rows, "job": self._snapshot_job()}
+    def get_post_data(self):
+        return {"clips": _post_clips(), "platforms": list(posting.PLATFORMS), "title_limit": posting.TITLE_LIMIT, "job": self._snapshot_job()}
 
-    def get_upload_data(self):
-        c = _counts()
-        state = _read_json_file(STATE_FILE)
-        last_upload = None
-        processed = {}
-        if isinstance(state.get("data"), dict):
-            last_upload = state["data"].get("last_upload_at")
-            processed = state["data"].get("processed", {}) if isinstance(state["data"].get("processed"), dict) else {}
-        targets = []
-        for p in _list_mp4(FINAL_DIR):
-            entry = processed.get(p.stem, {}) if isinstance(processed, dict) else {}
-            targets.append({
-                "name": p.name,
-                "label": f"final/{p.name}",
-                "folder": "final",
-                "size": _file_size(p),
-                "mtime": _fmt_mtime(p),
-                "uploaded_at": entry.get("uploaded_at") if isinstance(entry, dict) else None,
-                "youtube_video_id": entry.get("youtube_video_id") if isinstance(entry, dict) else None,
-            })
-        for p in _list_mp4(READY_DIR):
-            entry = processed.get(p.stem, {}) if isinstance(processed, dict) else {}
-            targets.append({
-                "name": p.name,
-                "label": f"ready/{p.name}",
-                "folder": "ready",
-                "size": _file_size(p),
-                "mtime": _fmt_mtime(p),
-                "uploaded_at": entry.get("uploaded_at") if isinstance(entry, dict) else None,
-                "youtube_video_id": entry.get("youtube_video_id") if isinstance(entry, dict) else None,
-            })
-        return {"counts": c, "last_upload_at": last_upload, "targets": targets, "job": self._snapshot_job()}
+    def _post_change(self, clip_id, change):
+        try:
+            if clip_id not in {clip["clip_id"] for clip in _post_clips()}:
+                raise ValueError("This video is no longer in videos/final/.")
+            change()
+            return {"ok": True, "clip": next(clip for clip in _post_clips() if clip["clip_id"] == clip_id)}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def fetch_post_details(self, clip_id):
+        processed = _processed_entries()
+        entry = processed.get(find_state_key(processed, str(clip_id)) or "") or {}
+        return self._post_change(clip_id, lambda: posting.fetch_source(clip_id, str(entry.get("url") or "")))
+
+    def save_post_text(self, clip_id, title, description):
+        return self._post_change(clip_id, lambda: posting.save_text(clip_id, title, description))
+
+    def mark_posted(self, clip_id, platform, url="", file=""):
+        return self._post_change(clip_id, lambda: posting.add_post(clip_id, platform, url, Path(str(file or "")).name))
+
+    def remove_post(self, clip_id, at, platform):
+        return self._post_change(clip_id, lambda: posting.remove_post(clip_id, at, platform))
+
+    def show_final(self, name):
+        path = next((p for p in _list_mp4(FINAL_DIR) if p.name == name), None)
+        if path is None:
+            return {"ok": False, "error": f"Not found: {name}"}
+        try:
+            subprocess.Popen(f'explorer /select,"{path.resolve()}"')
+            return {"ok": True}
+        except OSError as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def copy_text(self, text):
+        try:
+            _copy_to_clipboard(str(text or ""))
+            return {"ok": True}
+        except OSError as exc:
+            return {"ok": False, "error": f"Could not copy the text: {exc}"}
 
     def get_logs(self):
         return {
@@ -718,41 +861,6 @@ class Api:
         if not candidate.exists():
             return {"ok": False, "error": f"File raw tidak ditemukan: {target}"}
         return self._start_job([str(SCRIPTS_DIR / "process.py"), "--cut-only", "--file", str(candidate)], f"Process {target}")
-
-    def run_hook(self, target_name, hook_text):
-        target = (target_name or "").strip()
-        text = (hook_text or "").strip()
-        if not target:
-            return {"ok": False, "error": "Pilih video ready."}
-        if not text:
-            return {"ok": False, "error": "Hook text kosong."}
-        candidate = READY_DIR / target
-        if not candidate.exists():
-            return {"ok": False, "error": f"File ready tidak ditemukan: {target}"}
-        return self._start_job([str(SCRIPTS_DIR / "add_hook.py"), str(candidate), text], f"Hook {target}")
-
-    def run_upload(self, target_label=None, no_cooldown=False):
-        args = [str(SCRIPTS_DIR / "upload.py")]
-        target = (target_label or "").strip()
-        if target and target != "auto":
-            if "/" not in target:
-                return {"ok": False, "error": "Target upload tidak valid."}
-            sub, name = target.split("/", 1)
-            base = FINAL_DIR if sub == "final" else READY_DIR if sub == "ready" else None
-            if base is None:
-                return {"ok": False, "error": "Target upload tidak valid."}
-            candidate = base / name
-            if not candidate.exists():
-                return {"ok": False, "error": f"File tidak ditemukan: {target}"}
-            args += ["--file", str(candidate)]
-        else:
-            base = FINAL_DIR if FINAL_DIR.exists() and list(FINAL_DIR.glob("*.mp4")) else READY_DIR
-            pending = sorted([p for p in base.glob("*.mp4") if p.is_file()], key=lambda x: x.stat().st_mtime, reverse=True)
-            if pending:
-                args += ["--file", str(pending[0])]
-        if no_cooldown:
-            args.append("--no-cooldown")
-        return self._start_job(args, "Upload")
 
 
 def main():
