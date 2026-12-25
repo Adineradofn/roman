@@ -1642,7 +1642,7 @@
               <button class="btn-ghost shrink-0" data-action="fix-links" data-busy-disable>${esc(t('update.links_fix'))}</button>
             </div>
           `)}
-          ${panel(t('settings.paths'), t('settings.subtitle'), `
+          ${panel(t('settings.paths'), null, `
             <div class="table-wrap overflow-auto border border-light-outline dark:border-dark-outline rounded">
               <table class="w-full text-left text-body-sm">
                 <thead class="sticky-th bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface-muted dark:text-dark-on-surface-muted">
@@ -1654,7 +1654,7 @@
           `)}
         </div>
         <div class="col-span-5 flex flex-col gap-4">
-          ${panel(t('settings.env'), t('settings.subtitle'), `
+          ${panel(t('settings.env'), null, `
             <div class="space-y-2 text-body-sm">
               <div class="flex justify-between gap-4"><span class="small-note">Python venv</span><span class="font-semibold ${d.python_exists ? 'text-light-success dark:text-dark-success' : 'text-light-error dark:text-dark-error'}">${d.python_exists ? 'Found' : 'Missing'}</span></div>
               <div class="mono text-[11px] break-all muted-cell">${esc(d.python_path || '')}</div>
