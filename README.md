@@ -31,6 +31,10 @@ It works with **your own videos**: vlogs, gameplay, podcasts, tutorials, phone r
 | **Hook** | Opening text with emoji support. Choose its size, colour and font, drag it into place, then keep it on screen or fade it out after a few seconds. |
 | **Your style** | Choose the text size, colour and outline, light up each word as it is spoken, use your own font, and let subtitles fall in and out. |
 | **Face cam** | For streams: the streamer's face on top and the game below. Drag the line between them to choose which part is bigger. Draw a box around the face once; Roman remembers it for that streamer. |
+| **Clip finder** | Type the names of Twitch streamers and see their most watched clips. Tick the ones you want. |
+| **Montage** | Join clips from different streamers into one long video, and watch all of it before you render. |
+| **Zoom** | Zoom in on the streamer's face, or any other spot, when they talk. |
+| **Music and voice-over** | Add your own music, record your voice, or type a text and let a computer voice read it in English. |
 | **Many at once** | Set the look once, then make all your finished videos with one button. |
 | **Background** | Blurred bars, black bars, or crop to fill. |
 | **Format** | Vertical 9:16 (1080x1920) for Shorts, Reels and TikTok, or horizontal 16:9 (1920x1080). |
@@ -83,6 +87,7 @@ Things to know:
 **From a link:** paste a Twitch or YouTube link and choose **Download**.
 
 - **Twitch clips** are saved right away.
+- **Twitch clips by streamer:** under **Find Twitch clips**, type one or more names, choose a time, and click **Find clips**. You don't need an account, and Roman remembers the names.
 - **Long videos** (Twitch streams and YouTube) are never downloaded whole. Roman scans them for the liveliest moments, like a netrunner skimming a braindance. Tick the ones you want, or type your own times, and each one becomes its own video.
 - YouTube often shares which parts are replayed most, so that takes only seconds. Otherwise Roman listens to the whole video, which uses about 90 MB of internet data per hour of Twitch stream, or about 20 MB per hour of YouTube video. It asks first when that is more than 100 MB, and deletes the sound afterwards.
 
@@ -107,13 +112,48 @@ Play the video, fix the subtitles, add a hook, and set the background. Edits sav
 - **Text size:** the subtitles and the hook each have their own size and colour. Roman remembers them for your next videos; **Standard look** brings back the standard size, colour and font.
 - **Text colour, outline and spoken word:** pick a colour, a thin, medium or thick outline, and a colour for **Highlight the spoken word**. Videos processed with Roman 1.2 or older need **Process again** for the highlight; Roman asks first if that replaces subtitles you edited.
 - **Face cam:** choose **On** and drag a box around the face cam. The face goes on top and the game below. Drag the yellow line on the video to make one of them bigger, and drag the game left or right to show the part you want. **Automatic size** lets Roman choose the sizes again. It is off by default, applies only to the video you are editing, and works only in the vertical format. For the next clip of the same streamer, one click on **On** is enough. If the streamer moves the camera, choose **Change the face** and draw the box again.
+- **Length and zoom:** drag the ends of the **Length** bar to shorten the clip. Pause where you want a zoom and click **Zoom on face** or **Zoom on another spot**, then drag it on the bar and choose how strong it is. **Suggest zooms** puts them where someone talks. Subtitles never zoom. Zoom is off while **Face cam** is on.
+- **Keep mostly voices:** makes background music quieter, and also the game sound. How well it works depends on the clip, so listen to **Before** and **After**. It keeps singing, and it can't promise that a video gets no copyright claim.
 - **Make all videos:** makes several finished videos with the look on your screen. Each one keeps its own subtitles and hook, and you can untick the ones you don't want.
 - **Your own font:** in **Subtitle font** or **Hook font**, choose **Add your own font...** and pick a `.ttf` or `.otf` file. Letters the font doesn't have use the standard one. Variable fonts don't work: use a file from the font's `static` folder. If you earn money from your videos, check that the font's licence allows it.
 - **Fall in / Fall off:** how subtitles appear and disappear. **Instant** is the standard; **Fast** and **Slow** let them drop in and out.
 
-### 4. Ready to post — meet the fixer
+### 4. Montage — one long braindance
+
+Click **New montage** and tick processed clips. Then:
+
+- Drag the clips into the right order, or use the arrows. Click a clip to jump to it.
+- Press **Play** to watch the whole video with subtitles, names, zooms, music and voice, before anything is rendered.
+- Shorten or zoom each clip. This counts only for the montage; the clips themselves never change.
+- Each clip starts with the streamer's name. Type another text, or turn the names off.
+- Choose **Horizontal 16:9** (standard) or **Vertical 9:16**. This doesn't change the setting for your short videos.
+
+**Make montage** creates the video. All clips get about the same loudness. A 10-minute montage took 3 minutes on our test PC.
+
+### 5. Audio — tune the radio
+
+Choose a montage or a single clip, then add sound:
+
+- **Music:** add your own file, then set its volume, where the song starts, how it fades, and whether it repeats.
+- **Record** your voice while the video plays, or add a recording. The video is muted while you record, unless you say that you use headphones.
+- **Type a voice-over:** choose one of the English voices and a speed. Everything runs on your PC; the first time, Roman downloads the voices (about 115 MB). If a name sounds wrong, write how it should sound under **How to say difficult words**.
+- Drag music and voice-overs on the bars to move them. The music gets quieter when someone talks.
+
+Then go back to Montage or Preview to make the video.
+
+### 6. Ready to post — meet the fixer
+
+For a montage, the description already has a credit and link for every streamer, and YouTube chapters when there are enough clips.
 
 Copy the title and description, post the video yourself, then choose **Mark as posted**. Roman never posts from the app on its own.
+
+### Before you post other people's clips
+
+YouTube can turn off earnings for channels that mostly reuse other people's videos. Its [rules on reused content](https://support.google.com/youtube/answer/1311392) ask for a clear change of your own, such as commentary. Your own voice-over helps, but it is no guarantee. Credit the streamers, ask them when you can, and use music you are allowed to use.
+
+### Running out of space?
+
+**Settings / Paths → Storage** shows what takes space and lists files you no longer need. Nothing is deleted until you choose it, and processed clips that a montage uses are never in the list.
 
 ### Known glitches
 
@@ -165,7 +205,7 @@ roman/
    ├─ raw/                  Copies of the videos you add
    ├─ cut/                  Cut videos and their subtitle text
    ├─ ready/                Videos from the automatic pipeline
-   └─ final/                Finished videos from Preview
+   └─ final/                Finished videos and montages
 ```
 
 Created on use and ignored by git: `.venv/`, `data/`, `logs/`, `videos/*`, `config/config.json`, `Roman.lnk`.
@@ -176,6 +216,7 @@ Created on use and ignored by git: `.venv/`, `data/`, `logs/`, `videos/*`, `conf
 - **Subtitles** are stored in bursts of 2–4 words with exact timing. On screen, each caption starts with the voice and stays long enough to read (`readable_bursts` in `scripts/render_look.py`).
 - **Your edits are kept apart** from the original transcription, so you can always reset them.
 - **Nothing is done twice:** finished videos are skipped, and saved cuts are reused.
+- **Voices:** [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0) reads typed text, with word lists from [misaki](https://github.com/hexgrad/misaki) and [g2p](https://github.com/Kyubyong/g2p). [Spleeter](https://github.com/deezer/spleeter) (MIT) powers Keep mostly voices. Both are downloaded the first time you use them.
 - **Speech model folder:** `D:\data\whisper` when there is a writable D: drive, otherwise `%LOCALAPPDATA%\Roman\whisper`.
 
 ---

@@ -92,14 +92,10 @@ def _fetch(file, path, advance):
                 advance(have)
 
 
-def download(size, home, progress=lambda percent: None):
-    """Download the model into home and return its folder. A stopped download continues later."""
-    folder = _own_folder(size, home)
+def download_files(files, folder, progress=lambda percent: None):
+    """Download files into folder, checked and all at once. A stopped download continues later."""
+    folder = Path(folder)
     part = folder.with_name(f"{folder.name}.part")
-    try:
-        files = _published_files(size)
-    except Exception as exc:
-        raise SpeechModelError("internet") from exc
     part.mkdir(parents=True, exist_ok=True)
     total = sum(file["size"] for file in files)
     saved = sum(path.stat().st_size for path in part.iterdir() if path.is_file())
@@ -133,3 +129,12 @@ def download(size, home, progress=lambda percent: None):
         advance(0)
     os.replace(part, folder)
     return str(folder)
+
+
+def download(size, home, progress=lambda percent: None):
+    """Download the model into home and return its folder."""
+    try:
+        files = _published_files(size)
+    except Exception as exc:
+        raise SpeechModelError("internet") from exc
+    return download_files(files, _own_folder(size, home), progress)

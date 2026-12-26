@@ -5,7 +5,6 @@
     margin: 680,
     background: 'blur',
     style: { font: '', hook_font: '', fall_in: 'none', fall_out: 'none', color: '#ffffff', outline: 'thin', highlight: '', size: 42, hook_size: 64, hook_color: '#ffffff' },
-    fontFaces: {},
     applying: false,
     seeking: false,
     loadSeq: 0,
@@ -27,7 +26,11 @@
     recutting: false,
     making: false,
     makeClips: [],
-    dirty: { captions: false, hook: false, face: false },
+    dirty: { captions: false, hook: false, face: false, trim: false, zooms: false, voices: false },
+    trim: null,
+    zooms: [],
+    voices: null,
+    listenBefore: false,
     face: { on: false, box: null, game: 50, split: null },
     faceBox: null,
     faceStart: null,
@@ -175,6 +178,17 @@
       'background_blur': 'Blurred bars',
       'background_keep': 'Black bars',
       'background_none': 'Crop to fill',
+      'sound_title': 'Sound',
+      'sound_hint': 'For music, a recording or a typed voice-over, open the Audio page.',
+      'sound_open': 'Open Audio',
+      'voices_title': 'Keep mostly voices',
+      'voices_off': 'Makes music quieter, and also the game sound. The first time, Roman downloads a tool of about 40 MB.',
+      'voices_working': 'Finding the voices...',
+      'voices_ready': 'Listen before and after. Singing stays, and it does not promise to avoid copyright claims.',
+      'voices_missing': 'The voices were not found yet. Turn it off and on again.',
+      'voices_strength': 'How much quieter',
+      'listen_before': 'Before',
+      'listen_after': 'After',
     },
     id: {
       'running': 'Merender...',
@@ -311,13 +325,23 @@
       'background_blur': 'Bar blur',
       'background_keep': 'Bar hitam',
       'background_none': 'Potong penuh layar',
+      'sound_title': 'Suara',
+      'sound_hint': 'Untuk musik, rekaman, atau suara yang diketik, buka halaman Audio.',
+      'sound_open': 'Buka Audio',
+      'voices_title': 'Utamakan suara orang',
+      'voices_off': 'Mengecilkan musik, dan juga suara gamenya. Pertama kali, Roman mengunduh alat sekitar 40 MB.',
+      'voices_working': 'Mencari suara orang...',
+      'voices_ready': 'Dengarkan sebelum dan sesudahnya. Nyanyian tetap ada, dan ini tidak menjamin bebas klaim hak cipta.',
+      'voices_missing': 'Suara orangnya belum ditemukan. Matikan lalu nyalakan lagi.',
+      'voices_strength': 'Seberapa kecil',
+      'listen_before': 'Sebelum',
+      'listen_after': 'Sesudah',
     },
   };
 
   const FRAME_HEIGHT = 1920;
   const COLORS = { white: '#ffffff', yellow: '#fcee0a', green: '#39ff14', cyan: '#00e5ff', pink: '#ff4fa3', orange: '#ff8a00' };
-  const ARIAL_LINE = (1854 + 434) / 2048;
-  const ARIAL_DESCENT = 434 / 2048;
+  const D = window.romanDraw;
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -414,6 +438,14 @@
     $('face-use').textContent = t('face_use');
     document.querySelectorAll('[data-face]').forEach((btn) => { btn.textContent = t(`face_${btn.dataset.face}`); });
     renderFace();
+    $('sound-title').textContent = t('sound_title');
+    $('sound-hint').textContent = t('sound_hint');
+    $('voices-title').textContent = t('voices_title');
+    $('voices-strength-title').textContent = t('voices_strength');
+    $('btn-audio').textContent = t('sound_open');
+    document.querySelectorAll('[data-listen]').forEach((btn) => { btn.textContent = t(`listen_${btn.dataset.listen}`); });
+    renderVoices();
+    editor?.render();
     $('background-title').textContent = t('background_title');
     $('preview-background').innerHTML = ['blur', 'keep', 'none']
       .map((key) => `<option value="${key}">${esc(t(`background_${key}`))}</option>`).join('');
@@ -567,14 +599,9 @@
   }
 
   async function loadFont(id) {
-    if (!id || state.fontFaces[id]) return;
+    if (!id || D.fontFaces[id]) return;
     try {
-      const r = await apiCall('font_data', id);
-      if (!r?.ok) throw new Error(r?.error || '');
-      const face = new FontFace(`roman-${id.replace(/\W/g, '-')}`, Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0)));
-      await face.load();
-      document.fonts.add(face);
-      state.fontFaces[id] = face.family;
+      if (!(await D.loadFont(id))) return;
       draw();
       warnOverlap();
     } catch (e) {
@@ -634,6 +661,7 @@
     if (!state.seeking) $('preview-seek').value = String(v.currentTime);
     $('preview-seek-label').textContent = `${clock(v.currentTime)} / ${clock(length)}`;
     markActiveCaption();
+    editor?.setTime(v.currentTime);
   }
 
   function captionAt(time) {
@@ -726,13 +754,16 @@
   function saveEdits() {
     clearTimeout(state.saveTimer);
     const dirty = state.dirty;
-    if (!state.data || (!dirty.captions && !dirty.hook && !dirty.face)) return state.saving;
-    state.dirty = { captions: false, hook: false, face: false };
+    if (!state.data || !Object.values(dirty).some(Boolean)) return state.saving;
+    state.dirty = { captions: false, hook: false, face: false, trim: false, zooms: false, voices: false };
     const { target, version } = state.data;
     const jobs = [];
     if (dirty.captions) jobs.push(['captions', 'save_captions', state.captions.map((c) => ({ text: c.text, hidden: !!c.hidden }))]);
     if (dirty.hook) jobs.push(['hook', 'save_hook', { ...state.hook }]);
     if (dirty.face) jobs.push(['face', 'save_face', { ...state.face }]);
+    if (dirty.trim) jobs.push(['trim', 'save_trim', state.trim]);
+    if (dirty.zooms) jobs.push(['zooms', 'save_zooms', state.zooms]);
+    if (dirty.voices) jobs.push(['voices', 'save_voices', { on: state.voices.on, strength: state.voices.strength }]);
     state.saving = state.saving.then(async () => {
       let saved = true;
       for (const job of jobs) saved = (await saveEdit(target, version, ...job)) && saved;
@@ -742,7 +773,7 @@
   }
 
   async function saveEdit(target, version, kind, method, value) {
-    const note = kind === 'captions' ? captionsNote : (text) => { $(`${kind}-note`).textContent = text; };
+    const note = kind === 'captions' ? captionsNote : (text) => { if (['hook', 'face'].includes(kind)) $(`${kind}-note`).textContent = text; };
     let error = '';
     try {
       const r = await apiCall(method, target, version, value);
@@ -753,6 +784,7 @@
             r.captions.forEach((c, i) => { if (state.captions[i]?.text === c.text) state.captions[i].words = c.words; });
             draw();
           }
+          if (r.started) { state.voices.working = true; renderVoices(); }
           if (!state.dirty[kind]) note(t(kind === 'captions' ? 'captions_saved' : 'saved'));
           setControls();
         }
@@ -771,44 +803,19 @@
   }
 
   function hookAlpha(time) {
-    const { seconds } = state.hook;
-    if (!seconds || time < seconds) return 1;
-    return Math.max(0, 1 - (time - seconds) / state.data.hook_fade);
+    return D.hookAlpha(state.hook, Math.max(0, time - (state.trim?.start || 0)), state.data.hook_fade);
   }
 
   function hookBox() {
-    const image = state.hookImage;
-    if (!image || !state.data?.editable) return null;
-    const top = Math.round(state.hook.top * state.data.height / FRAME_HEIGHT) - image.pad;
-    return { x: (state.data.width - image.img.width) / 2, y: top, w: image.img.width, h: image.img.height };
-  }
-
-  function drawHook(ctx, scale) {
-    const box = hookBox();
-    const alpha = box ? hookAlpha(video().currentTime) : 0;
-    if (!alpha) return;
-    ctx.globalAlpha = alpha;
-    ctx.drawImage(state.hookImage.img, box.x * scale, box.y * scale, box.w * scale, box.h * scale);
-    ctx.globalAlpha = 1;
+    return state.data?.editable ? D.hookBox(state.data, { ...state.hook, image: state.hookImage }) : null;
   }
 
   function faceUsable() {
     return !!state.data?.editable && state.data.height > state.data.width;
   }
 
-  function cropTo([x, y, w, h], ratio, side = 0.5) {
-    const crop = w / h > ratio ? [x + (w - h * ratio) * side, y, h * ratio, h] : [x, y + (h - w / ratio) / 2, w, w / ratio];
-    return crop.map((value) => 2 * Math.floor(value / 2));
-  }
-
   function faceLayout() {
-    const { on, box, game, split } = state.face;
-    if (!on || !box || !faceUsable() || !video().videoWidth) return null;
-    const { width, height, face_limits: [least, most] } = state.data;
-    const { videoWidth: sourceW, videoHeight: sourceH } = video();
-    const face = [box[0] * sourceW, box[1] * sourceH, box[2] * sourceW, box[3] * sourceH];
-    const top = 2 * Math.floor((split ? split * height : Math.max(least * height, Math.min(most * height, width * face[3] / face[2]))) / 2);
-    return { top, face: cropTo(face, width / top), game: cropTo([0, 0, sourceW, sourceH], width / (height - top), game / 100) };
+    return state.data?.editable ? D.faceLayout(state.face, state.data, video().videoWidth, video().videoHeight) : null;
   }
 
   function renderFace() {
@@ -833,6 +840,7 @@
   function faceChanged(delay = 0) {
     state.dirty.face = true;
     renderFace();
+    editor?.render();
     $('face-note').textContent = t('captions_saving');
     setControls();
     draw();
@@ -1266,165 +1274,107 @@
     $('btn-reset-captions').addEventListener('click', resetCaptions);
   }
 
-  function subtitleFall(burst) {
-    const v = video();
-    const still = { alpha: 1, shift: 0 };
-    if (v.paused) return still;
-    const { seconds, share } = state.data.fall;
-    const limit = (burst.end - burst.start) * share;
-    const fallIn = Math.min(seconds[state.style.fall_in], limit);
-    const fallOut = Math.min(seconds[state.style.fall_out], limit);
-    const entered = v.currentTime - burst.start;
-    const left = burst.end - v.currentTime;
-    if (entered < fallIn) return { alpha: Math.max(0, entered / fallIn), shift: entered / fallIn - 1 };
-    if (left < fallOut) return { alpha: Math.max(0, left / fallOut), shift: 1 - left / fallOut };
-    return still;
-  }
-
-  function spokenWord(burst, count) {
-    if (!state.style.highlight || burst.words?.length !== count) return -1;
-    return Math.max(0, burst.words.findLastIndex((at) => at <= video().currentTime));
-  }
-
   function captionFont(scale) {
-    const em = state.style.size * scale / ARIAL_LINE;
-    const family = state.fontFaces[state.style.font];
-    const font = family && state.data.fonts.find((item) => item.id === state.style.font);
-    return {
-      css: font ? `${em}px "${family}", Arial, sans-serif` : `bold ${em}px Arial, sans-serif`,
-      size: em * (font ? font.line : ARIAL_LINE),
-      descent: em * (font ? font.descent : ARIAL_DESCENT),
-    };
+    return D.captionFont({ style: state.style, fonts: state.data.fonts }, scale);
   }
 
-  function wrapLines(ctx, text, limit) {
-    const words = String(text).split(' ');
-    const width = (from, to) => {
-      const { actualBoundingBoxLeft: left, actualBoundingBoxRight: right } = ctx.measureText(words.slice(from, to).join(' '));
-      return left + right;
-    };
-    const starts = new Set();
-    let start = 0;
-    for (let i = 1; i < words.length; i++) {
-      if (width(start, i + 1) < limit) continue;
-      starts.add(i);
-      start = i;
-    }
-    for (let round = 0, again = starts.size > 0; again && round < words.length; round++) {
-      again = false;
-      const marks = [0, ...[...starts].sort((a, b) => a - b), words.length];
-      for (let i = 2; i < marks.length; i++) {
-        const [first, second, end] = marks.slice(i - 2, i + 1);
-        const last = second - 1;
-        if (last <= first) continue;
-        const difference = (at) => Math.abs(width(first, at) - width(at, end));
-        if (difference(last) >= difference(second)) continue;
-        starts.delete(second);
-        starts.add(last);
-        marks[i - 1] = last;
-        again = true;
-      }
-    }
-    const marks = [0, ...[...starts].sort((a, b) => a - b), words.length];
-    return marks.slice(1).map((end, i) => words.slice(marks[i], end).join(' '));
-  }
-
-  function drawSubtitle(ctx, scale, width, height) {
-    const d = state.data;
-    const burst = state.captions[captionAt(video().currentTime)];
-    if (!burst) return;
-    const { css, size, descent } = captionFont(scale);
-    const fall = subtitleFall(burst);
-    const shift = fall.shift * Math.round(d.fall.distance * d.height / FRAME_HEIGHT) * scale;
-    const margin = d.height === FRAME_HEIGHT ? state.margin : Math.max(40, Math.round(state.margin * d.height / FRAME_HEIGHT));
-    ctx.font = css;
-    ctx.globalAlpha = fall.alpha;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 2 * d.outlines[state.style.outline] * scale;
-    ctx.strokeStyle = '#000';
-    const words = String(burst.text).split(' ');
-    const lines = wrapLines(ctx, burst.text, width - 40 * scale);
-    const spoken = spokenWord(burst, words.length);
-    let first = 0;
-    lines.forEach((line, i) => {
-      const y = height - margin * scale + shift - descent - (lines.length - 1 - i) * size;
-      ctx.strokeText(line, width / 2, y);
-      ctx.fillStyle = state.style.color;
-      if (spoken < 0) {
-        ctx.fillText(line, width / 2, y);
-        return;
-      }
-      const parts = line.split(' ');
-      const left = width / 2 - ctx.measureText(line).width / 2;
-      ctx.textAlign = 'left';
-      parts.forEach((part, index) => {
-        const before = parts.slice(0, index).map((word) => `${word} `).join('');
-        ctx.fillStyle = first + index === spoken ? state.style.highlight : state.style.color;
-        ctx.fillText(part, left + ctx.measureText(before).width, y);
-      });
-      ctx.textAlign = 'center';
-      first += parts.length;
-    });
-    ctx.globalAlpha = 1;
-  }
+  const { wrapLines } = D;
 
   function draw() {
     const v = video();
     const d = state.data;
-    if (!d || v.readyState < 2 || !v.videoWidth) return;
-    const canvas = $('preview-canvas');
-    const frameW = d.editable ? d.width : v.videoWidth;
-    const frameH = d.editable ? d.height : v.videoHeight;
-    const scale = Math.min(1, 960 / Math.max(frameW, frameH));
-    const width = Math.round(frameW * scale);
-    const height = Math.round(frameH * scale);
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
-    }
-    const ctx = canvas.getContext('2d');
-    const place = (ratio, grow = 0) => {
-      const w = v.videoWidth * ratio + grow * 2;
-      const h = v.videoHeight * ratio + grow * 2;
-      ctx.drawImage(v, (width - w) / 2, (height - h) / 2, w, h);
-    };
-    const fit = Math.min(width / v.videoWidth, height / v.videoHeight);
-    const fill = Math.max(width / v.videoWidth, height / v.videoHeight);
-    ctx.filter = 'none';
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, width, height);
-    const layout = faceLayout();
-    if (layout) {
-      const top = layout.top * scale;
-      ctx.drawImage(v, ...layout.face, 0, 0, width, top);
-      ctx.drawImage(v, ...layout.game, 0, top, width, height - top);
-    } else if (!d.editable) {
-      place(fit);
-    } else if (state.background === 'none') {
-      place(fill);
-    } else {
-      if (state.background === 'blur') {
-        const blur = 20 * scale;
-        ctx.filter = `blur(${blur}px)`;
-        place(fill, blur * 2);
-        ctx.filter = 'none';
-      }
-      place(fit);
-    }
-    if (d.editable) {
-      drawSubtitle(ctx, scale, width, height);
-      drawHook(ctx, scale);
-    }
-    canvas.classList.remove('hidden');
+    if (!d) return;
+    const drawn = D.drawFrame($('preview-canvas'), v, {
+      ...d, plain: !d.editable, margin: state.margin, background: state.background, style: state.style, captions: state.captions, face: state.face, zooms: state.zooms,
+      time: v.currentTime, playing: !v.paused, hook: { ...state.hook, image: state.hookImage }, hookTime: Math.max(0, v.currentTime - (state.trim?.start || 0)),
+    });
+    if (!drawn) return;
+    $('preview-canvas').classList.remove('hidden');
     $('preview-placeholder').classList.add('hidden');
     placeSplit();
+  }
+
+  let editor = null;
+  const voiceSound = new Audio();
+
+  function clipForEditor() {
+    const d = state.data;
+    if (!d?.editable || !d.duration) return null;
+    return {
+      ...d, clip: d.target.slice('cut/'.length).replace(/\.mp4$/, ''), start: state.trim?.start || 0, end: state.trim?.end ?? d.duration, zooms: state.zooms, face: state.face,
+      faceOn: state.face.on && faceUsable(), setFace: (face) => { state.face = { ...state.face, box: face.box }; renderFace(); },
+    };
+  }
+
+  function editClip(patch, done) {
+    if (patch.trim) {
+      const { start, end } = patch.trim;
+      state.trim = start < 0.05 && end > state.data.duration - 0.05 ? null : { start, end };
+      state.dirty.trim = true;
+    }
+    if (patch.zooms) { state.zooms = patch.zooms; state.dirty.zooms = true; }
+    draw();
+    if (done) queueSave(150);
+  }
+
+  function renderVoices() {
+    const v = state.voices || { on: false, strength: 80 };
+    const ready = !!v.on && !!v.url;
+    $('voices-on').checked = !!v.on;
+    $('voices-wrap').hidden = !ready;
+    $('voices-strength').value = String(v.strength);
+    $('voices-strength-label').textContent = `${v.strength}%`;
+    $('voices-note').textContent = t(!v.on ? 'voices_off' : ready ? 'voices_ready' : v.working || state.data?.job?.job_name === 'Find voices' && state.data.job.busy ? 'voices_working' : 'voices_missing');
+    document.querySelectorAll('[data-listen]').forEach((btn) => {
+      const active = (btn.dataset.listen === 'before') === state.listenBefore;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    if (ready && voiceSound.dataset.url !== v.url) { voiceSound.dataset.url = v.url; voiceSound.src = v.url; }
+    if (!ready && voiceSound.dataset.url) { delete voiceSound.dataset.url; voiceSound.removeAttribute('src'); voiceSound.load(); }
+    playVoices();
+  }
+
+  function playVoices() {
+    const v = video();
+    const on = !!voiceSound.dataset.url && !state.listenBefore;
+    const share = on ? state.voices.strength / 100 : 0;
+    v.volume = 1 - share;
+    voiceSound.volume = share;
+    voiceSound.muted = v.muted;
+    if (!on || v.paused || v.ended) { voiceSound.pause(); return; }
+    if (Math.abs(voiceSound.currentTime - v.currentTime) > 0.15) voiceSound.currentTime = v.currentTime;
+    if (voiceSound.paused) voiceSound.play().catch(() => {});
+  }
+
+  function keepInTrim() {
+    const v = video();
+    if (!state.trim || v.paused || v.seeking) return;
+    if (v.currentTime >= state.trim.end) { v.pause(); v.currentTime = Math.max(state.trim.start, state.trim.end - 0.02); }
+  }
+
+  function bindSound() {
+    editor = window.romanClipEditor.create($('preview-editor'), {
+      getClip: clipForEditor, change: editClip, toast, video,
+      seek: (at) => { video().pause(); video().currentTime = at; },
+      time: () => video().currentTime,
+    });
+    const changed = (delay) => { state.dirty.voices = true; renderVoices(); queueSave(delay); };
+    $('voices-on').addEventListener('change', (e) => { state.voices.on = e.target.checked; state.listenBefore = false; changed(0); });
+    $('voices-strength').addEventListener('input', (e) => { state.voices.strength = Number(e.target.value); changed(400); });
+    document.querySelectorAll('[data-listen]').forEach((btn) => btn.addEventListener('click', () => { state.listenBefore = btn.dataset.listen === 'before'; renderVoices(); }));
+    $('btn-audio').addEventListener('click', async () => {
+      if (!(await saveEdits())) return;
+      window.romanAudio.open(clipForEditor().clip);
+      window.romanApp.goPage('audio');
+    });
   }
 
   function drawLoop() {
     cancelAnimationFrame(state.drawHandle);
     const step = () => {
+      keepInTrim();
+      playVoices();
       draw();
       updateTime();
       if (!video().paused && !video().ended) state.drawHandle = requestAnimationFrame(step);
@@ -1436,6 +1386,7 @@
     const v = video();
     if ($('btn-play').disabled) return;
     if (!v.paused && !v.ended) { v.pause(); return; }
+    if (state.trim && (v.currentTime < state.trim.start - 0.05 || v.currentTime >= state.trim.end - 0.05)) v.currentTime = state.trim.start;
     try {
       await v.play();
     } catch (e) {
@@ -1460,6 +1411,9 @@
     v.pause();
     v.removeAttribute('src');
     v.load();
+    delete voiceSound.dataset.url;
+    voiceSound.removeAttribute('src');
+    voiceSound.load();
     setPlayable(false);
   }
 
@@ -1475,6 +1429,7 @@
       if (seq !== state.loadSeq) return;
       $('preview-seek').max = String(v.duration || 0);
       setPlayable(true);
+      renderVoices();
       setLayout();
       warnOverlap();
       state.resumeAt = null;
@@ -1498,6 +1453,10 @@
     const locked = !editable || waiting;
     renderQuestion();
     renderHighlightHelp();
+    editor?.setLocked(locked);
+    $('voices-on').disabled = locked;
+    $('voices-strength').disabled = locked;
+    $('btn-audio').disabled = locked;
     $('btn-again').disabled = locked;
     document.querySelectorAll('[data-color] button, [data-color] input, [data-outline]').forEach((el) => { el.disabled = locked; });
     $('preview-margin').disabled = locked;
@@ -1535,7 +1494,7 @@
     const seq = ++state.dataSeq;
     try {
       await saveEdits();
-      state.dirty = { captions: false, hook: false, face: false };
+      state.dirty = { captions: false, hook: false, face: false, trim: false, zooms: false, voices: false };
       state.saving = Promise.resolve(true);
       const d = await apiCall('get_preview_data', target);
       if (seq !== state.dataSeq) return;
@@ -1575,6 +1534,11 @@
       loadFont(state.style.font);
       $('preview-background').value = state.background;
       state.face = d.face;
+      state.trim = d.trim;
+      state.zooms = d.zooms || [];
+      state.voices = d.voices;
+      state.listenBefore = false;
+      editor.clear();
       renderCaptions();
       renderHook();
       renderFace();
@@ -1686,6 +1650,7 @@
 
   function bind() {
     bindMake();
+    bindSound();
     bindColors();
     bindFace();
     bindSplit();
@@ -1698,6 +1663,7 @@
     v.addEventListener('ended', updatePlayButton);
     v.addEventListener('seeked', () => { draw(); updateTime(); });
     v.addEventListener('volumechange', updateMuteButton);
+    for (const name of ['pause', 'seeked', 'ended']) v.addEventListener(name, playVoices);
     $('btn-play').addEventListener('click', togglePlay);
     $('preview-canvas').addEventListener('click', () => {
       if (state.dragged) state.dragged = false; else togglePlay();
@@ -1771,6 +1737,8 @@
         return;
       }
       state.data.clips = d.clips;
+      state.data.job = d.job;
+      if (d.voices && state.voices && !state.dirty.voices) { state.voices = d.voices; renderVoices(); }
       renderClips();
     } catch (e) {
       toast(String(e.message || e), 'error');
@@ -1786,5 +1754,12 @@
     saveEdits();
   }
 
-  window.romanPreview = { show, leave };
+  function choose(target) {
+    if (target === state.target) return;
+    state.target = target;
+    state.data = null;
+    state.resumeAt = null;
+  }
+
+  window.romanPreview = { show, leave, choose };
 })();

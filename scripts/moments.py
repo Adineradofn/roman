@@ -19,7 +19,7 @@ except ImportError:
     from scripts.find_moments import read_audio_rms_series, smooth
 
 SCAN_DIR = fetch.BASE_DIR / "data" / "scan"
-MAX_MOMENTS = 8
+MAX_MOMENTS = 20
 SHORTEST = 20
 LONGEST = 90
 LEAD_SECONDS = 15

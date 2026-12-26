@@ -48,6 +48,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./preview.css">
+  <link rel="stylesheet" href="./studio.css">
   <script src="./favicon.js"></script>
 </head>
 <body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
@@ -132,6 +133,7 @@
                   <button id="btn-mute" type="button" class="btn-ghost"></button>
                 </div>
               </div>
+              <div id="preview-editor"></div>
             </section>
             <div id="preview-side" class="preview-side" hidden>
               <section id="captions" class="panel captions" aria-labelledby="captions-title">
@@ -221,6 +223,28 @@
                     <p id="face-note" class="small-note" role="status"></p>
                   </div>
                 </section>
+                <section class="panel" aria-labelledby="sound-title">
+                  <div class="panel-header">
+                    <h2 id="sound-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
+                    <p id="sound-hint" class="mt-1 small-note"></p>
+                  </div>
+                  <div class="panel-body preview-fields">
+                    <label class="check-row"><input type="checkbox" id="voices-on"><span id="voices-title"></span></label>
+                    <p id="voices-note" class="small-note" role="status"></p>
+                    <div id="voices-wrap" hidden>
+                      <div class="field-row">
+                        <label id="voices-strength-title" for="voices-strength" class="field-label mb-0"></label>
+                        <span id="voices-strength-label" class="mono text-body-sm text-light-secondary dark:text-dark-secondary"></span>
+                      </div>
+                      <input id="voices-strength" type="range" min="0" max="100" step="5" value="80" class="slider">
+                      <div class="preset-row" role="group" aria-labelledby="voices-title">
+                        <button type="button" class="preset-btn" data-listen="before"></button>
+                        <button type="button" class="preset-btn" data-listen="after"></button>
+                      </div>
+                    </div>
+                    <button id="btn-audio" type="button" class="btn-ghost self-start"></button>
+                  </div>
+                </section>
                 <section class="panel" aria-labelledby="look-title">
                   <div class="panel-header flex items-start justify-between gap-gutter-md">
                     <div class="min-w-0">
@@ -304,6 +328,8 @@
             </section>
           </div>
         </div>
+        <div id="page-montage" class="page hidden"></div>
+        <div id="page-audio" class="page hidden"></div>
         <div id="page-post" class="page hidden"></div>
         <div id="page-logs" class="page hidden"></div>
         <div id="page-settings" class="page hidden"></div>
@@ -327,6 +353,31 @@
       <button id="face-use" type="button" class="btn-primary"></button>
     </div>
   </dialog>
+  <dialog id="spot-dialog" class="panel make-dialog face-dialog">
+    <div class="panel-header">
+      <h2 class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
+      <p class="mt-1 small-note"></p>
+    </div>
+    <canvas class="face-canvas spot-canvas"></canvas>
+    <div class="make-actions">
+      <span class="flex-1"></span>
+      <button type="button" class="btn-ghost" data-spot="cancel"></button>
+      <button type="button" class="btn-primary" data-spot="use"></button>
+    </div>
+  </dialog>
+  <dialog id="clips-dialog" class="panel make-dialog" aria-labelledby="clips-title">
+    <div class="panel-header">
+      <h2 id="clips-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
+      <p id="clips-note" class="mt-1 small-note"></p>
+    </div>
+    <div class="clips-search"><input id="clips-search" type="search" class="input"></div>
+    <ul id="clips-list" class="make-list"></ul>
+    <div class="make-actions">
+      <span class="flex-1"></span>
+      <button id="clips-cancel" type="button" class="btn-ghost"></button>
+      <button id="clips-start" type="button" class="btn-primary"></button>
+    </div>
+  </dialog>
   <dialog id="make-dialog" class="panel make-dialog" aria-labelledby="make-title">
     <div class="panel-header">
       <h2 id="make-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
@@ -341,7 +392,12 @@
     </div>
   </dialog>
   <div id="toast-wrap" class="fixed bottom-4 right-4 flex flex-col gap-2 z-50 pointer-events-none"></div>
+  <script src="./draw.js"></script>
+  <script src="./player.js"></script>
+  <script src="./clip-editor.js"></script>
   <script src="./preview.js"></script>
+  <script src="./montage.js"></script>
+  <script src="./audio.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

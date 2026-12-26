@@ -58,6 +58,10 @@ data/update/
 data/part_*/
 data/fonts/
 data/faces.json
+data/montages/
+data/sound/
+data/say_words.json
+data/streamers.json
 !videos/raw/.gitkeep
 !videos/ready/.gitkeep
 !videos/final/.gitkeep

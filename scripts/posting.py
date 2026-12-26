@@ -101,8 +101,31 @@ def _hashtag(text):
     return f"#{tag}" if tag else ""
 
 
+def _montage_text(montage):
+    """Return (title, description) with YouTube chapters and a credit for every streamer."""
+    lines = []
+    for chapter in montage.get("chapters") or []:
+        minutes, seconds = divmod(int(chapter["start"]), 60)
+        time = f"{minutes // 60}:{minutes % 60:02d}:{seconds:02d}" if minutes >= 60 else f"{minutes}:{seconds:02d}"
+        lines.append(f"{time} {' '.join(str(chapter['title']).split())}")
+    credits, tags = {}, []
+    for credit in montage.get("credits") or []:
+        credits.setdefault(credit.get("streamer") or "", []).append(credit.get("url") or "")
+        tags += [_hashtag(credit.get("game")), _hashtag(credit.get("streamer"))]
+    if credits:
+        lines += [""] * bool(lines) + ["Clips from:"]
+    for streamer, links in credits.items():
+        lines.append(" ".join([f"{streamer}:" if streamer else "", *dict.fromkeys(filter(None, links))]).strip())
+    tags = sorted(dict.fromkeys(filter(None, tags)), key=tags.count, reverse=True)[:8]
+    if tags:
+        lines += ["", " ".join(tags)]
+    return str(montage.get("title") or ""), "\n".join(lines).translate(str.maketrans("<>", "()"))
+
+
 def suggested_text(record):
     """Return (title, description) made from the hook and the Twitch details."""
+    if isinstance(record.get("montage"), dict):
+        return _montage_text(record["montage"])
     source = record.get("source") or {}
     title = " ".join(str(record.get("hook") or source.get("title") or "").split())
     if source.get("local"):

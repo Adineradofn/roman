@@ -71,6 +71,15 @@
 - `ROMAN_PROGRESS <percent>` lines show progress in the window header.
 - CLI: `scripts/fetch.py <url>` and `scripts/main.py --vod-url <url>` save the best 3 parts, one file each. `scripts/highlights.py` uses chat spikes when TwitchDownloaderCLI is available, otherwise `moments.py`, and writes `data/candidates.json`.
 
+## Montage, sound and voices
+- `data/montages/<id>.json` is a recipe: the clips in order, with optional label, `trim` and `zooms` per item. `length` is the length of the clip when they were chosen; when the clip is cut again and that changes, they are ignored. `scripts/montages.py` never writes to a clip.
+- `scripts/stitch.py <id>` renders every clip with the same size, frame rate (60 when any clip is smooth, otherwise 30), loudness and sound format as `.mov` with PCM sound, joins them without encoding again, and mixes the sound. It needs about twice the size of the finished video as free space and stops first when there is too little.
+- `trim`, `zooms` and `voices` in `videos/cut/<clip_id>.json` are the choices from Preview. Zooms use the ffmpeg `perspective` filter, because `crop` moves in whole pixels and shakes.
+- `data/sound/<clip or montage id>.json` holds the music and voice-overs, `data/sound/files/` the files, all at -16 LUFS. Music goes to 35% while someone speaks.
+- `scripts/speak.py` (Kokoro, about 115 MB) and `scripts/voices_only.py` (Spleeter, about 40 MB) download fixed versions with a SHA-256 check into the Whisper folder and run with `onnxruntime`. `data/say_words.json` holds the user's own spellings.
+- `scripts/find_clips.py` lists clips with yt-dlp; `data/streamers.json` remembers the names.
+- `scripts/storage.py` decides which files may be deleted.
+
 ## Verification commands
 - ` .venv\Scripts\python.exe -m py_compile scripts\<file>.py`
 - ` .venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py" -v`

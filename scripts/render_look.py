@@ -54,6 +54,10 @@ OUTLINES = {"thin": 2, "medium": 4, "thick": 7}
 WHITE = "#ffffff"
 FACE_MIN, FACE_MAX, FACE_BOX_MIN = 0.3, 0.45, 0.03
 SPLIT_MIN = 0.25
+TRIM_LEAST = 1.0
+ZOOM_LEAST, ZOOM_MOST, ZOOM_STANDARD, ZOOM_SOFT = 1.1, 4.0, 1.5, 2.5
+ZOOM_SECONDS_MIN, ZOOM_RAMP, ZOOM_LIMIT = 0.4, 0.35, 20
+SOUND_FORMAT = "aresample=async=1:first_pts=0,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo"
 _cut_data_lock = threading.Lock()
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
@@ -168,6 +172,136 @@ def picture_size(source):
     )
     width, height = result.stdout.split()[0].split(",")[:2]
     return int(width), int(height)
+
+
+def video_details(source):
+    """Return the frame rate (as text), the length in seconds and whether there is sound."""
+    ffprobe = shutil.which("ffprobe") or "ffprobe"
+    result = subprocess.run(
+        [ffprobe, "-v", "error", "-show_entries", "stream=codec_type,r_frame_rate:format=duration", "-of", "json", str(source)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, creationflags=CREATE_NO_WINDOW,
+    )
+    found = json.loads(result.stdout or "{}")
+    streams = found.get("streams") or []
+    rate = next((stream["r_frame_rate"] for stream in streams if stream.get("codec_type") == "video"), "30/1")
+    return {
+        "rate": rate, "duration": float((found.get("format") or {}).get("duration") or 0),
+        "sound": any(stream.get("codec_type") == "audio" for stream in streams),
+    }
+
+
+def _number(value, least, most):
+    """Return value as a number inside the limits, or None."""
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    return max(least, min(most, value)) if math.isfinite(value) else None
+
+
+def clean_trim(trim, duration):
+    """Return the part of the clip to use as {start, end}, or None for the whole clip."""
+    trim = trim if isinstance(trim, dict) else {}
+    start, end = _number(trim.get("start", 0), 0, duration), _number(trim.get("end", duration), 0, duration)
+    if start is None or end is None or end - start < min(TRIM_LEAST, duration):
+        return None
+    return None if start < 0.05 and end > duration - 0.05 else {"start": round(start, 2), "end": round(end, 2)}
+
+
+def clean_zooms(zooms, duration):
+    """Return valid zooms in order, without overlap. x and y are the middle, as parts of the picture."""
+    clean = []
+    for zoom in zooms if isinstance(zooms, list) else []:
+        if not isinstance(zoom, dict):
+            continue
+        start, end = _number(zoom.get("start"), 0, duration), _number(zoom.get("end"), 0, duration)
+        x, y = _number(zoom.get("x"), 0, 1), _number(zoom.get("y"), 0, 1)
+        if None not in (start, end, x, y):
+            amount = _number(zoom.get("amount", ZOOM_STANDARD), ZOOM_LEAST, ZOOM_MOST) or ZOOM_STANDARD
+            clean.append({"start": round(start, 2), "end": round(end, 2), "x": round(x, 4), "y": round(y, 4), "amount": round(amount, 2), "smooth": zoom.get("smooth") is not False})
+    result = []
+    for zoom in sorted(clean, key=lambda item: item["start"]):
+        if result:
+            zoom["start"] = max(zoom["start"], result[-1]["end"])
+        if zoom["end"] - zoom["start"] >= ZOOM_SECONDS_MIN:
+            result.append(zoom)
+    return result[:ZOOM_LIMIT]
+
+
+def clean_voices(voices):
+    """The choice to make music and game sound quieter. strength is how much of it goes away, in percent."""
+    voices = voices if isinstance(voices, dict) else {}
+    strength = _number(voices.get("strength", 80), 0, 100)
+    return {"on": bool(voices.get("on")), "strength": round(80 if strength is None else strength)}
+
+
+def played_part(data):
+    """What is left of a cut after trimming: start, end, captions and zooms, timed from the new start."""
+    duration = float(data.get("duration") or 0)
+    trim = clean_trim(data.get("trim"), duration)
+    start, end = (trim["start"], trim["end"]) if trim else (0.0, duration)
+
+    def move(item):
+        moved = {**item, "start": round(max(0.0, item["start"] - start), 3), "end": round(min(end, item["end"]) - start, 3)}
+        return {**moved, "words": [round(max(0.0, at - start), 3) for at in item["words"]]} if item.get("words") else moved
+
+    captions = shown_captions(data)
+    if trim:
+        captions = [move(item) for item in captions if min(end, item["end"]) - max(start, item["start"]) > 0.1]
+    zooms = [move(item) for item in clean_zooms(data.get("zooms"), duration) if min(end, item["end"]) - max(start, item["start"]) >= ZOOM_SECONDS_MIN]
+    return {"start": start, "end": end, "trimmed": trim is not None, "captions": captions, "zooms": zooms}
+
+
+def suggest_zooms(data, x, y):
+    """Zooms for the longest stretches of speech, with calm parts between them."""
+    duration = float(data.get("duration") or 0)
+    speech = []
+    for burst in sorted(data["bursts"], key=lambda item: item["start"]):
+        if speech and burst["start"] - speech[-1][1] < 0.8:
+            speech[-1][1] = max(speech[-1][1], float(burst["end"]))
+        else:
+            speech.append([float(burst["start"]), float(burst["end"])])
+    chosen = []
+    for start, end in sorted(speech, key=lambda part: part[0] - part[1]):
+        end = min(end + 0.3, start + 5, duration)
+        if end - start >= 1.2 and all(start - other["end"] >= 3 or other["start"] - end >= 3 for other in chosen):
+            chosen.append({"start": start, "end": end, "x": x, "y": y, "amount": ZOOM_STANDARD, "smooth": True})
+        if len(chosen) >= max(1, round(duration / 12)):
+            break
+    return clean_zooms(chosen, duration)
+
+
+def zoom_filter(zooms, rate):
+    """Return the filter that moves into the picture during each zoom, with exact positions so it never shakes."""
+    top, _, bottom = str(rate).partition("/")
+    size, middle = {"x": [], "y": []}, []
+    for zoom in zooms:
+        start, end = zoom["start"], zoom["end"]
+        ramp = min(ZOOM_RAMP, (end - start) / 3) if zoom["smooth"] else 0.001
+        middle.append(f"{zoom['amount'] - 1:.2f}*st(3,clip(min(ld(0)-{start:.2f},{end:.2f}-ld(0))/{ramp:.3f},0,1))*ld(3)*(3-2*ld(3))")
+        for axis in size:
+            size[axis].append(f"{zoom[axis]:.4f}*between(ld(0),{start:.2f},{end:.2f})")
+    begin = f"st(0,in*{bottom or 1}/{top});st(1,1+{'+'.join(middle)});"
+    corner = {axis: f"{begin}st(2,{'+'.join(size[axis])});{'W' if axis == 'x' else 'H'}*(clip(ld(2)-0.5/ld(1),0,1-1/ld(1))" for axis in size}
+    near = {axis: f"'{text})'" for axis, text in corner.items()}
+    far = {axis: f"'{text}+1/ld(1))'" for axis, text in corner.items()}
+    points = [(near, near), (far, near), (near, far), (far, far)]
+    places = ":".join(f"x{index}={across['x']}:y{index}={down['y']}" for index, (across, down) in enumerate(points))
+    return f"perspective={places}:interpolation=cubic:sense=source:eval=frame"
+
+
+def sound_filter(details, seconds, voices=None, gain=0.0):
+    """Return the filter for the sound of one clip. voices is (input number, strength) of the voices-only sound."""
+    if not details["sound"]:
+        return f"anullsrc=r=48000:cl=stereo,atrim=end={seconds:.6f}[a]"
+    ending = f"volume={gain:.2f}dB,alimiter=limit=0.95:level=0,apad,atrim=end={seconds:.6f}[a]"
+    if not voices:
+        return f"[0:a:0]{SOUND_FORMAT},{ending}"
+    number, strength = voices
+    return (
+        f"[0:a:0]{SOUND_FORMAT},volume={1 - strength / 100:.3f}[all];[{number}:a:0]{SOUND_FORMAT},volume={strength / 100:.3f}[only];"
+        f"[all][only]amix=inputs=2:normalize=0:duration=first,{ending}"
+    )
 
 
 def clean_style(style=None):
@@ -421,44 +555,54 @@ def build_ass(bursts, font_size, margin_v, width, height, style=None):
     return "\n".join(lines) + "\n"
 
 
-def build_filter(background, width, height, ass_name=None, hook=None, layout=None, hook_pad=0):
-    """Return the filter graph that places the clip on the target frame."""
+def build_filter(background, width, height, ass_name=None, hook=None, layout=None, hook_pad=0, zoom="", ending=""):
+    """Return the filter graph that places the clip on the target frame.
+
+    zoom runs first, so subtitles and hook stay still; ending runs last.
+    """
     fit = f"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2"
     fill = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
+    first = f"[0:v]{zoom}," if zoom else "[0:v]"
     if layout:
         parts = [
             f"crop={w}:{h}:{x}:{y},scale={width}:{tall},setsar=1"
             for (x, y, w, h), tall in ((layout["face"], layout["top"]), (layout["game"], height - layout["top"]))
         ]
-        graph = f"[0:v]split=2[a][b];[a]{parts[0]}[face];[b]{parts[1]}[game];[face][game]vstack"
+        graph = f"{first}split=2[a][b];[a]{parts[0]}[face];[b]{parts[1]}[game];[face][game]vstack"
     elif background == BACKGROUND_BLUR:
         small_w, small_h = width // 4, height // 4
         graph = (
-            f"[0:v]split=2[a][b];"
+            f"{first}split=2[a][b];"
             f"[a]scale={small_w}:{small_h}:force_original_aspect_ratio=increase,crop={small_w}:{small_h},"
             f"gblur=sigma=5,scale={width}:{height}:flags=bilinear,setsar=1[bg];"
             f"[b]{fit},setsar=1[fg];"
             f"[bg][fg]overlay=(W-w)/2:(H-h)/2"
         )
     elif background == BACKGROUND_NONE:
-        graph = f"[0:v]{fill}"
+        graph = f"{first}{fill}"
     else:
-        graph = f"[0:v]{fit},pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black"
+        graph = f"{first}{fit},pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black"
     if ass_name:
         graph += f",subtitles={ass_name}"
     if not hook:
-        return graph + ",setsar=1,format=yuv420p[v]"
+        return graph + f",setsar=1,format=yuv420p{ending}[v]"
     top = round(hook["top"] * height / TARGET_HEIGHT) - hook_pad
     fade = f",fade=t=out:st={hook['seconds']}:d={HOOK_FADE}:alpha=1" if hook["seconds"] else ""
-    ending = "pass" if hook["seconds"] else "repeat"
+    after = "pass" if hook["seconds"] else "repeat"
     return (
         f"{graph},setsar=1[look];[1:v]format=rgba{fade}[hook];"
-        f"[look][hook]overlay=(W-w)/2:{top}:eof_action={ending},setsar=1,format=yuv420p[v]"
+        f"[look][hook]overlay=(W-w)/2:{top}:eof_action={after},setsar=1,format=yuv420p{ending}[v]"
     )
 
 
-def render_look(source, bursts, output, *, background, margin_v, font_size, orientation, encoder="libx264", hook=None, hook_font_size=HOOK_FONT_SIZE, style=None, face=None):
-    """Render source with subtitles, background or face cam, and hook. Returns (ok, error)."""
+def render_look(source, bursts, output, *, background, margin_v, font_size, orientation, encoder="libx264", hook=None, hook_font_size=HOOK_FONT_SIZE, style=None, face=None,
+                start=0.0, end=None, zooms=None, voices=None, gain=0.0, rate=None):
+    """Render source with subtitles, background or face cam, zooms, and hook. Returns (ok, error).
+
+    start and end trim the source; bursts and zooms are timed from the new start.
+    voices is (voices-only file, strength). With rate, the result is one part of
+    a montage: that exact frame rate, and sound that is as long as the picture.
+    """
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         return False, runtime.ffmpeg_missing_message()
@@ -485,16 +629,37 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
             if hook["seconds"]:
                 hook_input = ["-loop", "1", "-framerate", "60", "-t", str(hook["seconds"] + HOOK_FADE)]
             hook_input += ["-i", hook_path.name]
+        zooms = [] if layout else zooms or []
+        trimmed = end is not None
+        details = video_details(source) if zooms or voices or trimmed or rate or gain else None
+        ending, sound, cut, voices_input = "", "", [], []
+        if details:
+            seconds = (end if trimmed else details["duration"]) - start
+            if rate:
+                frames = max(1, round(seconds * rate))
+                seconds = frames / rate
+                ending = f",fps={rate}:start_time=0,tpad=stop=8:stop_mode=clone,trim=end_frame={frames},setpts=PTS-STARTPTS"
+            cut = ["-ss", f"{start:.3f}", "-t", f"{seconds + 0.1:.3f}"] if trimmed else []
+            if trimmed and not rate:
+                ending = f",trim=end={seconds:.3f}"
+            if voices or trimmed or rate or gain:
+                number = 1 + (hook_image is not None)
+                voices_input = [*cut, "-i", str(Path(voices[0]).resolve())] if voices and details["sound"] else []
+                if details["sound"] or rate:
+                    sound = ";" + sound_filter(details, seconds, (number, voices[1]) if voices_input else None, gain)
         graph = build_filter(
             background, width, height, ass_path.name if bursts else None, hook if hook_image is not None else None, layout, image_pad(hook_font_size),
-        )
+            zoom_filter(zooms, details["rate"]) if zooms else "", ending,
+        ) + sound
+        sound_out = ["-map", "0:a?", "-c:a", "copy"] if not sound else ["-map", "[a]", *(["-c:a", "pcm_s16le"] if rate else ["-c:a", "aac", "-b:a", "192k"])]
+        container = ["-video_track_timescale", "60000", "-f", "mov"] if rate else ["-movflags", "+faststart", "-f", "mp4"]
         for name in dict.fromkeys((encoder, "libx264")):
             command = [
                 ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-                "-i", str(source), *hook_input, "-filter_complex", graph,
-                "-map", "[v]", "-map", "0:a?",
+                *cut, "-i", str(source), *hook_input, *voices_input, "-filter_complex", graph,
+                "-map", "[v]", *sound_out,
                 "-c:v", name, *ENCODER_FLAGS.get(name, ENCODER_FLAGS["libx264"]),
-                "-c:a", "copy", "-movflags", "+faststart", "-f", "mp4", part_path.name,
+                *container, part_path.name,
             ]
             try:
                 result = subprocess.run(
@@ -584,6 +749,24 @@ def save_hook(cut_dir, clip_id, version, hook):
 
 def save_face(cut_dir, clip_id, version, face):
     return _update_cut(cut_dir, clip_id, version, lambda data: data.update(face=clean_face(face)))
+
+
+def save_trim(cut_dir, clip_id, version, trim):
+    def change(data):
+        clean = clean_trim(trim, float(data.get("duration") or 0))
+        data.pop("trim", None)
+        if clean:
+            data["trim"] = clean
+
+    return _update_cut(cut_dir, clip_id, version, change)
+
+
+def save_zooms(cut_dir, clip_id, version, zooms):
+    return _update_cut(cut_dir, clip_id, version, lambda data: data.update(zooms=clean_zooms(zooms, float(data.get("duration") or 0))))
+
+
+def save_voices(cut_dir, clip_id, version, voices):
+    return _update_cut(cut_dir, clip_id, version, lambda data: data.update(voices=clean_voices(voices)))
 
 
 def silence_question(data):

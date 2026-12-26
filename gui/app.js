@@ -14,6 +14,8 @@
     advancedOpen: false,
     process: null,
     post: { clips: [], tab: 'to_post', selected: '', file: '', dirty: null, saveTimer: 0, saving: Promise.resolve(true), tried: new Set(), loading: new Set() },
+    finder: { clips: null, problems: [], names: null, period: '7d', on: new Set() },
+    storage: null,
     logs: null,
     settings: null,
     pollTimer: null,
@@ -284,6 +286,55 @@
       'toast.job_stopped': 'Stopped. Videos that were already finished are kept.',
       'toast.busy': 'Roman is still working on something. Wait until it is done, or click Stop.',
       'toast.paste_url': 'Paste a link first.',
+      'nav.montage': 'Montage',
+      'nav.audio': 'Audio',
+      'job.voice': 'Downloading the voice tool (first time only)',
+      'job.Save clips': 'Saving clip',
+      'job.Prepare clips': 'Saving clip',
+      'job.Make montage': 'Making the montage',
+      'job.Make voice': 'Making the voice',
+      'job.Find voices': 'Finding the voices',
+      'montage.done': 'The montage is finished. You find it on the Ready to post page.',
+      'montage.failed': 'The montage could not be made: {error}',
+      'find.title': 'Find Twitch clips',
+      'find.sub': 'See the most watched clips of the streamers you like. No account needed.',
+      'find.names': 'Streamers',
+      'find.names_hint': 'tarik, tenz, shroud',
+      'find.period': 'From',
+      'find.24h': 'Last 24 hours',
+      'find.7d': 'Last 7 days',
+      'find.30d': 'Last 30 days',
+      'find.all': 'All time',
+      'find.start': 'Find clips',
+      'find.searching': 'Searching...',
+      'find.views': '{count} views',
+      'find.saved': 'Already added',
+      'find.watch': 'Watch',
+      'find.none': 'No clips found. Try a longer time.',
+      'find.problem_none': '{name}: no clips in this time, or the name is wrong.',
+      'find.problem_missing': '{name}: this streamer does not exist.',
+      'find.problem_failed': '{name}: Twitch did not answer. Try again.',
+      'find.only_save': 'Only save',
+      'find.prepare': 'Save and get ready to edit ({count})',
+      'find.note': 'Roman remembers these names.',
+      'storage.title': 'Storage',
+      'storage.sub': 'See what takes space, and delete what you no longer need. Files that a montage needs are never in this list.',
+      'storage.source': 'Original videos',
+      'storage.cut': 'Processed videos',
+      'storage.ready': 'Automatic videos',
+      'storage.final': 'Finished videos',
+      'storage.sound': 'Music and recordings',
+      'storage.tools': 'Speech and voice tools',
+      'storage.group_source': 'Original videos that are already processed. Without them, a video can\'t be processed again.',
+      'storage.group_cut': 'Processed videos that are already finished. Without them, you can\'t edit the video again.',
+      'storage.group_sound': 'Music and recordings that no video uses.',
+      'storage.nothing': 'There is nothing you can safely delete.',
+      'storage.select': 'Select all',
+      'storage.clear': 'Clear all',
+      'storage.delete': 'Delete selected ({size})',
+      'storage.sure': 'Delete for good? Click again',
+      'storage.freed': '{size} is free again.',
+      'storage.stayed': '{size} is free again. Some files are in use and stayed.',
     },
     id: {
       'nav.dashboard': 'Dasbor',
@@ -548,6 +599,55 @@
       'toast.job_stopped': 'Dihentikan. Video yang sudah selesai tetap disimpan.',
       'toast.busy': 'Roman masih mengerjakan sesuatu. Tunggu sampai selesai, atau klik Hentikan.',
       'toast.paste_url': 'Tempel tautan dulu.',
+      'nav.montage': 'Montase',
+      'nav.audio': 'Audio',
+      'job.voice': 'Mengunduh alat suara (hanya sekali)',
+      'job.Save clips': 'Menyimpan clip',
+      'job.Prepare clips': 'Menyimpan clip',
+      'job.Make montage': 'Membuat montase',
+      'job.Make voice': 'Membuat suara',
+      'job.Find voices': 'Mencari suara orang',
+      'montage.done': 'Montasenya sudah jadi. Ada di halaman Siap Diposting.',
+      'montage.failed': 'Montasenya tidak bisa dibuat: {error}',
+      'find.title': 'Cari clip Twitch',
+      'find.sub': 'Lihat clip yang paling banyak ditonton dari streamer pilihanmu. Tanpa akun.',
+      'find.names': 'Streamer',
+      'find.names_hint': 'tarik, tenz, shroud',
+      'find.period': 'Dari',
+      'find.24h': '24 jam terakhir',
+      'find.7d': '7 hari terakhir',
+      'find.30d': '30 hari terakhir',
+      'find.all': 'Sepanjang waktu',
+      'find.start': 'Cari clip',
+      'find.searching': 'Mencari...',
+      'find.views': '{count} kali ditonton',
+      'find.saved': 'Sudah ditambahkan',
+      'find.watch': 'Tonton',
+      'find.none': 'Tidak ada clip. Coba waktu yang lebih panjang.',
+      'find.problem_none': '{name}: tidak ada clip di waktu ini, atau namanya salah.',
+      'find.problem_missing': '{name}: streamer ini tidak ada.',
+      'find.problem_failed': '{name}: Twitch tidak menjawab. Coba lagi.',
+      'find.only_save': 'Simpan saja',
+      'find.prepare': 'Simpan dan siapkan untuk diedit ({count})',
+      'find.note': 'Roman mengingat nama-nama ini.',
+      'storage.title': 'Penyimpanan',
+      'storage.sub': 'Lihat apa yang memakan tempat, dan hapus yang tidak kamu perlukan lagi. File yang dibutuhkan montase tidak pernah ada di daftar ini.',
+      'storage.source': 'Video asli',
+      'storage.cut': 'Video yang sudah diproses',
+      'storage.ready': 'Video otomatis',
+      'storage.final': 'Video jadi',
+      'storage.sound': 'Musik dan rekaman',
+      'storage.tools': 'Alat pengenal dan pembuat suara',
+      'storage.group_source': 'Video asli yang sudah diproses. Tanpa file ini, videonya tidak bisa diproses lagi.',
+      'storage.group_cut': 'Video yang sudah diproses dan sudah jadi. Tanpa file ini, videonya tidak bisa diedit lagi.',
+      'storage.group_sound': 'Musik dan rekaman yang tidak dipakai video mana pun.',
+      'storage.nothing': 'Tidak ada yang bisa dihapus dengan aman.',
+      'storage.select': 'Pilih semua',
+      'storage.clear': 'Kosongkan pilihan',
+      'storage.delete': 'Hapus yang dipilih ({size})',
+      'storage.sure': 'Hapus selamanya? Klik lagi',
+      'storage.freed': '{size} sekarang kosong lagi.',
+      'storage.stayed': '{size} sekarang kosong lagi. Beberapa file sedang dipakai dan tidak dihapus.',
     },
   };
 
@@ -556,6 +656,8 @@
     { key: 'fetch', label: 'nav.fetch', icon: 'add_box' },
     { key: 'process', label: 'nav.process', icon: 'subtitles' },
     { key: 'preview', label: 'nav.preview', icon: 'visibility' },
+    { key: 'montage', label: 'nav.montage', icon: 'movie_edit' },
+    { key: 'audio', label: 'nav.audio', icon: 'music_note' },
     { key: 'post', label: 'nav.post', icon: 'send' },
     { key: 'logs', label: 'nav.logs', icon: 'terminal', sep: true },
     { key: 'settings', label: 'nav.settings', icon: 'folder_open' },
@@ -615,6 +717,16 @@
   }
 
   const errorsId = {
+    "Tick at least one clip.": "Centang minimal satu clip.",
+    "Type the name of at least one Twitch streamer.": "Ketik minimal satu nama streamer Twitch.",
+    "This montage was deleted. Choose another one.": "Montase ini sudah dihapus. Pilih yang lain.",
+    "Add at least one clip to the montage first.": "Tambahkan dulu minimal satu clip ke montase.",
+    "A clip in this montage was moved or deleted. Remove it from the list, then try again.": "Ada clip di montase ini yang sudah dipindah atau dihapus. Keluarkan dari daftar, lalu coba lagi.",
+    "There is not enough free space on the drive for this montage. Free up some space, then try again.": "Ruang kosong di drive tidak cukup untuk montase ini. Kosongkan sebagian, lalu coba lagi.",
+    "This file has no sound that Roman can use. Choose another one.": "File ini tidak punya suara yang bisa dipakai Roman. Pilih yang lain.",
+    "Type something for the voice to say.": "Ketik dulu sesuatu untuk dibacakan.",
+    "Turn on Keep mostly voices again. Its sound is missing.": "Nyalakan lagi Utamakan suara orang. Suaranya hilang.",
+    "This clip has no sound.": "Clip ini tidak punya suara.",
     "Choose at least one video.": "Pilih minimal satu video.",
     "Roman did not start completely. Close it and open it again.": "Roman belum terbuka sepenuhnya. Tutup, lalu buka lagi.",
     "Roman is still working on something. Wait until it is done, or click Stop.": "Roman masih mengerjakan sesuatu. Tunggu sampai selesai, atau klik Hentikan.",
@@ -717,7 +829,7 @@
     const label = i18n.en[`job.${key}`] ? t(`job.${key}`) : t('job.running');
     const [current, total] = job?.step || [];
     const progress = job?.progress ? ` ${job.progress}%` : '';
-    if (job?.stage === 'speech') return t('job.speech') + progress;
+    if (['speech', 'voice'].includes(job?.stage)) return t(`job.${job.stage}`) + progress;
     return (total > 1 ? t('job.step', { name: label, current, total }) : label) + progress;
   }
 
@@ -746,6 +858,8 @@
       else if (state.page === 'fetch') await loadFetch();
       else if (state.page === 'process') await loadProcess();
       else if (state.page === 'preview') await loadPreview();
+      else if (state.page === 'montage') await window.romanMontage.show(state.language);
+      else if (state.page === 'audio') await window.romanAudio.show(state.language);
       else if (state.page === 'post') await loadPost();
       else if (state.page === 'logs') await loadLogs();
       else if (state.page === 'settings') await loadSettings();
@@ -760,7 +874,8 @@
       savePostText();
       $('post-video')?.pause();
     }
-    if (state.page === 'preview' && key !== 'preview') window.romanPreview.leave();
+    const studio = { preview: window.romanPreview, montage: window.romanMontage, audio: window.romanAudio };
+    if (key !== state.page) studio[state.page]?.leave();
     state.page = key;
     renderNav();
     document.querySelectorAll('.page').forEach((p) => p.classList.add('hidden'));
@@ -891,7 +1006,7 @@
     $('page-dashboard').querySelector('[data-action="open-final"]')?.addEventListener('click', () => openPath('final'));
   }
 
-  const ADD_JOBS = ['Add videos', 'Download links', 'Find moments', 'Download moments', 'Prepare moments'];
+  const ADD_JOBS = ['Add videos', 'Download links', 'Find moments', 'Download moments', 'Prepare moments', 'Save clips', 'Prepare clips'];
   const SUGGESTED = 3;
 
   function clockTime(seconds) {
@@ -1121,6 +1236,121 @@
     toast(text || t('toast.job_failed', { name: jobLabel({ job_name: job.job_name }) }), failed || !text ? 'error' : 'success');
   }
 
+  function finishMontage(job) {
+    const result = (job.results || [])[0];
+    const done = result?.status === 'finished';
+    toast(done ? t('montage.done') : t('montage.failed', { error: window.romanError(result?.detail || '') }), done ? 'success' : 'error');
+  }
+
+  function finderCards() {
+    const found = state.finder.clips;
+    if (!found) return '';
+    const chosen = found.filter((clip) => state.finder.on.has(clip.url)).length;
+    return `
+      ${state.finder.problems.map((p) => `<p class="small-note mt-2">${esc(t(`find.problem_${p.reason}`, { name: p.name }))}</p>`).join('')}
+      ${found.length ? `<div class="clip-grid">${found.map((clip) => `
+        <label class="clip-card ${clip.saved ? 'saved' : ''}">
+          <img src="${esc(clip.picture.replace('1920x1080', '480x272'))}" data-large="${esc(clip.picture)}" alt="" loading="lazy">
+          <span class="clip-info"><input type="checkbox" data-clip="${esc(clip.url)}" ${clip.saved || state.finder.on.has(clip.url) ? 'checked' : ''} ${clip.saved ? 'disabled' : ''}>
+          <span class="min-w-0"><span class="block font-semibold">${esc(clip.title)}</span>
+          <span class="small-note block">${esc([clip.streamer, clockTime(clip.seconds)].join(' · '))}</span>
+          <span class="small-note block">${esc(clip.saved ? t('find.saved') : t('find.views', { count: clip.views.toLocaleString(state.language) }))}</span></span></span>
+          <button type="button" class="btn-ghost" data-watch="${esc(clip.url)}"><span class="material-symbols-outlined text-[16px]">open_in_new</span>${esc(t('find.watch'))}</button>
+        </label>`).join('')}</div>` : `<p class="small-note mt-3">${esc(t('find.none'))}</p>`}
+      <div class="flex justify-end gap-2 mt-3" ${chosen ? '' : 'hidden'}>
+        <button type="button" class="btn-ghost" data-busy-disable data-find="save"><span class="material-symbols-outlined text-[16px]">download</span>${esc(t('find.only_save'))}</button>
+        <button type="button" class="btn-primary" data-busy-disable data-find="prepare"><span class="material-symbols-outlined text-[18px]">subtitles</span>${esc(t('find.prepare', { count: chosen }))}</button>
+      </div>`;
+  }
+
+  function renderFinder() {
+    const box = $('finder-clips');
+    if (!box) return;
+    const scroll = box.querySelector('.clip-grid')?.scrollTop || 0;
+    box.innerHTML = finderCards();
+    if (box.querySelector('.clip-grid')) box.querySelector('.clip-grid').scrollTop = scroll;
+    box.querySelectorAll('img').forEach((img) => img.addEventListener('error', () => { if (img.src !== img.dataset.large) img.src = img.dataset.large; }, { once: true }));
+    box.querySelectorAll('[data-clip]').forEach((input) => input.addEventListener('change', () => {
+      state.finder.on[input.checked ? 'add' : 'delete'](input.dataset.clip);
+      renderFinder();
+      box.querySelector(`[data-clip="${cssEscape(input.dataset.clip)}"]`)?.focus({ preventScroll: true });
+    }));
+    box.querySelectorAll('[data-watch]').forEach((button) => button.addEventListener('click', async (e) => {
+      e.preventDefault();
+      const r = await apiCall('watch_clip', button.dataset.watch);
+      if (!r.ok) toast(r.error, 'error');
+    }));
+    box.querySelectorAll('[data-find]').forEach((button) => button.addEventListener('click', async () => {
+      const urls = state.finder.clips.filter((clip) => state.finder.on.has(clip.url)).map((clip) => clip.url);
+      const r = await runAction(() => apiCall('download_clips', urls, button.dataset.find === 'prepare'));
+      if (r?.ok) state.finder.on.clear();
+    }));
+    setBusyUI(state.job);
+  }
+
+  async function findClips(e) {
+    e.preventDefault();
+    const names = $('finder-names').value;
+    const button = $('finder-start');
+    if (button.disabled) return;
+    state.finder.names = names;
+    state.finder.period = $('finder-period').value;
+    button.disabled = true;
+    button.lastElementChild.textContent = t('find.searching');
+    try {
+      const r = await apiCall('find_clips', names, state.finder.period);
+      if (!r?.ok) throw new Error(r?.error || t('common.failed'));
+      Object.assign(state.finder, { clips: r.clips, problems: r.problems, names: r.names.join(', '), on: new Set() });
+      if ($('finder-names')) $('finder-names').value = state.finder.names;
+      renderFinder();
+    } catch (error) { toast(String(error.message || error), 'error'); }
+    if ($('finder-start')) { $('finder-start').disabled = false; $('finder-start').lastElementChild.textContent = t('find.start'); }
+  }
+
+  const sizeText = (bytes) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(bytes ? 1 : 0, Math.round(bytes / 1e6))} MB`);
+
+  function renderStorage() {
+    const box = $('storage-box');
+    const { folders, items } = state.storage;
+    const on = state.storage.on;
+    const size = items.filter((item) => on.has(item.id)).reduce((sum, item) => sum + item.size, 0);
+    box.innerHTML = `
+      <div class="storage-bars">${Object.entries(folders).map(([key, bytes]) => `<div><span>${esc(t(`storage.${key}`))}</span><span class="mono">${esc(sizeText(bytes))}</span></div>`).join('')}</div>
+      ${items.length ? `<ul class="storage-list">${['source', 'cut', 'sound'].map((kind) => {
+        const list = items.filter((item) => item.kind === kind);
+        return list.length ? `<li class="group">${esc(t(`storage.group_${kind}`))}</li>${list.map((item) => `<li><label class="check-row"><input type="checkbox" data-file="${esc(item.id)}" ${on.has(item.id) ? 'checked' : ''}><span class="flex-1 min-w-0">${esc(item.name)}</span><span class="mono small-note">${esc(sizeText(item.size))}</span></label></li>`).join('')}` : '';
+      }).join('')}</ul>
+      <div class="flex gap-2"><button type="button" class="btn-ghost" data-storage="all">${esc(t(on.size === items.length ? 'storage.clear' : 'storage.select'))}</button>
+      <button type="button" class="btn-ghost" data-storage="delete" ${on.size && !state.busy ? '' : 'disabled'}>${esc(state.storage.armed ? t('storage.sure') : t('storage.delete', { size: sizeText(size) }))}</button></div>` : `<p class="small-note mt-3">${esc(t('storage.nothing'))}</p>`}`;
+    box.querySelectorAll('[data-file]').forEach((input) => input.addEventListener('change', () => {
+      on[input.checked ? 'add' : 'delete'](input.dataset.file);
+      state.storage.armed = false;
+      const scroll = box.querySelector('.storage-list').scrollTop;
+      renderStorage();
+      box.querySelector('.storage-list').scrollTop = scroll;
+      box.querySelector(`[data-file="${cssEscape(input.dataset.file)}"]`)?.focus({ preventScroll: true });
+    }));
+    box.querySelector('[data-storage="all"]')?.addEventListener('click', () => {
+      const all = on.size === items.length;
+      items.forEach((item) => on[all ? 'delete' : 'add'](item.id));
+      state.storage.armed = false;
+      renderStorage();
+    });
+    box.querySelector('[data-storage="delete"]')?.addEventListener('click', async () => {
+      if (!state.storage.armed) { state.storage.armed = true; renderStorage(); return; }
+      const r = await apiCall('delete_files', [...on]);
+      if (!r.ok) { toast(r.error, 'error'); return; }
+      toast(t(r.stayed ? 'storage.stayed' : 'storage.freed', { size: sizeText(r.freed) }), r.stayed ? 'warn' : 'success');
+      await loadStorage();
+    });
+  }
+
+  async function loadStorage() {
+    const r = await apiCall('get_storage');
+    state.storage = { ...r, on: new Set(), armed: false };
+    if ($('storage-box')) renderStorage();
+  }
+
   function videoCell(row) {
     return `<span class="block font-semibold">${esc(row.label)}</span>${row.problem ? `<span class="small-note block">${esc(t(`problem.${row.problem}`))}</span>` : ''}`;
   }
@@ -1159,6 +1389,17 @@
             <p class="small-note">${esc(t('fetch.link_note'))}</p>
           </div>
         `, 'col-span-6')}
+        ${panel(t('find.title'), t('find.sub'), `
+          <form id="finder" class="finder-form">
+            <div class="grow"><label class="field-label" for="finder-names">${esc(t('find.names'))}</label>
+            <input id="finder-names" class="input" spellcheck="false" autocomplete="off" placeholder="${esc(t('find.names_hint'))}" value="${esc(state.finder.names ?? (d.streamers || []).join(', '))}"></div>
+            <div><label class="field-label" for="finder-period">${esc(t('find.period'))}</label>
+            <select id="finder-period" class="select">${['24h', '7d', '30d', 'all'].map((key) => `<option value="${key}" ${key === state.finder.period ? 'selected' : ''}>${esc(t(`find.${key}`))}</option>`).join('')}</select></div>
+            <button id="finder-start" type="submit" class="btn-primary shrink-0"><span class="material-symbols-outlined text-[18px]">search</span><span>${esc(t('find.start'))}</span></button>
+          </form>
+          <p class="small-note mt-2">${esc(t('find.note'))}</p>
+          <div id="finder-clips"></div>
+        `, 'col-span-12')}
         <section class="panel col-span-12">
           <div class="panel-header flex items-center justify-between gap-4">
             <div>
@@ -1254,6 +1495,13 @@
       await runAction(() => apiCall('run_fetch_links', state.links));
     });
     p.querySelector('[data-action="scan-channel"]').addEventListener('click', async () => { await runAction(() => apiCall('run_fetch')); });
+    $('finder').addEventListener('submit', findClips);
+    $('finder-names').addEventListener('input', (e) => { state.finder.names = e.target.value; });
+    if (state.finder.clips) {
+      const saved = new Set((state.job?.results || []).filter((r) => ['added', 'duplicate'].includes(r.status)).map((r) => r.name));
+      state.finder.clips.forEach((clip) => { if (saved.has(clip.url)) clip.saved = true; });
+    }
+    renderFinder();
     renderMoments();
   }
   async function loadProcess() {
@@ -1726,6 +1974,7 @@
               <button class="btn-ghost shrink-0" data-action="fix-links" data-busy-disable>${esc(t('update.links_fix'))}</button>
             </div>
           `)}
+          ${panel(t('storage.title'), t('storage.sub'), '<div id="storage-box"></div>')}
           ${panel(t('settings.paths'), null, `
             <div class="table-wrap overflow-auto border border-light-outline dark:border-dark-outline rounded">
               <table class="w-full text-left text-body-sm">
@@ -1757,6 +2006,7 @@
         </div>
       </div>`;
     bindSettingsActions();
+    loadStorage().catch((e) => toast(String(e.message || e), 'error'));
   }
 
   function bindSettingsActions() {
@@ -1869,9 +2119,12 @@
           const ok = payload.exit_code === 0;
           const speech = (snap.results || []).find((r) => r.status === 'speech_tool');
           if (speech) { state.notice = speech.reason; renderNotice(); }
-          if (payload.stopped) toast(t('toast.job_stopped'), 'info');
+          if (payload.stopped) { toast(t('toast.job_stopped'), 'info'); window.romanAudio.voiceMade({ stopped: true }); }
           else if (ADD_JOBS.includes(payload.name)) finishAddJob(snap);
           else if (payload.name === 'Make videos') finishMaking(snap);
+          else if (payload.name === 'Make montage') finishMontage(snap);
+          else if (payload.name === 'Make voice') await window.romanAudio.voiceMade(snap);
+          else if (payload.name === 'Find voices' && !ok) toast(t('toast.job_failed', { name: jobLabel({ job_name: payload.name }) }), 'error');
           else if (payload.name === 'Update downloader') finishFixLinks(snap);
           else if (payload.name === 'Update Roman' && ok) { await installUpdate(); continue; }
           else if (!speech && !String(payload.name || '').startsWith('Apply ')) toast(ok
@@ -1942,5 +2195,6 @@
     checkUpdate();
   }
 
+  window.romanApp = { goPage, runAction, toast, language: () => state.language, refreshBusy: () => setBusyUI(state.job) };
   window.addEventListener('DOMContentLoaded', boot);
 })();

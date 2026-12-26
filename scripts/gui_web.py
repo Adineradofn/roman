@@ -16,6 +16,7 @@ import threading
 import time
 import traceback
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 if os.name == "nt":
@@ -48,12 +49,19 @@ except Exception:
 try:
     import add_video
     import faces
+    import find_clips
     import finish
     import fonts
+    import montages
+    import sound
+    import speak
     import speech_model
+    import stitch
+    import storage
     import updates
+    import voices_only
 except ImportError:
-    from scripts import add_video, faces, finish, fonts, speech_model, updates
+    from scripts import add_video, faces, find_clips, finish, fonts, montages, sound, speak, speech_model, stitch, storage, updates, voices_only
 
 SCRIPTS_DIR = BASE_DIR / "scripts"
 CONFIG_FILE = BASE_DIR / "config" / "config.json"
@@ -143,6 +151,11 @@ def _clock(seconds):
 
 def _clip_label(clip_id):
     """A name people can read: the title, with the time for a moment from a long video."""
+    if montages.is_montage(clip_id):
+        try:
+            return montages.read(clip_id)["title"] or clip_id
+        except ValueError:
+            return clip_id
     title = _clip_title(clip_id)
     moment = re.fullmatch(r"v(?:od_)?.+_(\d+)-(\d+)", clip_id)
     if title and moment:
@@ -185,6 +198,8 @@ def _recent_activity(limit=12):
             add("ready", clip_id, entry.get("processed_at"))
         if _problem(entry):
             add("failed", clip_id, entry.get("failed_at"), problem=_problem(entry))
+    for montage_id in montages.ids():
+        add("finished", montage_id, montages.read(montage_id).get("finished_at"))
     for clip in _post_clips():
         for post in clip["posts"]:
             add("posted", clip["clip_id"], post.get("at"), platform=post.get("platform") or "Other")
@@ -225,7 +240,7 @@ def _clear_unfinished(started):
     leftovers = [add_video.moments.SCAN_DIR, *(BASE_DIR / "data").glob("part_*")]
     leftovers += [path for pattern in ("_*.part", "_*.details", "*.part", "*.ytdl", "*.part-Frag*") for path in RAW_DIR.glob(pattern)]
     leftovers += [path for pattern in ("_*.part", "_cut_*") for path in CUT_DIR.glob(pattern)]
-    leftovers += FINAL_DIR.glob("_roman_*")
+    leftovers += [*FINAL_DIR.glob("_roman_*"), *sound.FILES_DIR.glob("_*.part")]
     for path in dict.fromkeys(leftovers):
         for _ in range(20):
             try:
@@ -263,7 +278,7 @@ def _found_moments():
 def _post_clips(processed=None):
     """One item per clip in videos/final/, newest first, with its posting details."""
     processed = _processed_entries() if processed is None else processed
-    known = {str(key) for key in processed} | {p.stem for p in _list_mp4(RAW_DIR)} | {p.stem for p in _list_mp4(CUT_DIR)}
+    known = {str(key) for key in processed} | {p.stem for p in _list_mp4(RAW_DIR)} | {p.stem for p in _list_mp4(CUT_DIR)} | set(montages.ids())
     clips = {}
     for path in _list_mp4(FINAL_DIR):
         clip_id = posting.clip_for_file(path.stem, known)
@@ -432,6 +447,89 @@ def _preview_clips():
     for folder in ("ready", "final"):
         clips += [{"id": f"{folder}/{p.name}", "name": p.name, "folder": folder, "editable": False} for p in _list_mp4(PREVIEW_FOLDERS[folder])]
     return clips
+
+
+def _file_url(path):
+    return f"{path.resolve().as_uri()}?v={path.stat().st_mtime_ns}"
+
+
+def _known_face(clip_id, data):
+    """The face cam of this clip, or the one remembered for its streamer."""
+    return look.clean_face(data.get("face"), **(faces.remembered(_streamer(clip_id)) or {}))
+
+
+def _voices(clip_id, data):
+    """The choice to keep mostly voices, with the file to listen to when it is ready."""
+    ready = voices_only.ready(clip_id, CUT_DIR)
+    return {**look.clean_voices(data.get("voices")), "url": _file_url(voices_only.voices_file(clip_id, CUT_DIR)) if ready else None}
+
+
+def _timeline_item(key, clip_id, data, hook, **details):
+    duration = float(data.get("duration") or 0)
+    part = look.played_part(data)
+    return {
+        "key": key, "clip": clip_id, "name": _clip_label(clip_id), "streamer": _streamer(clip_id), "duration": duration,
+        "url": _file_url(look.cut_paths(CUT_DIR, clip_id)[0]), "start": part["start"], "end": part["end"],
+        "captions": look.shown_captions(data), "zooms": look.clean_zooms(data.get("zooms"), duration), "speech": sound.speech_parts(data),
+        "hook": hook, "face": _known_face(clip_id, data), "voices": _voices(clip_id, data), "gain": 0, **details,
+    }
+
+
+def _timeline(target):
+    """Everything the window needs to play a montage or one clip as it will be rendered."""
+    if montages.is_montage(target):
+        recipe = montages.read(target)
+        settings, items = montages.settings(recipe), []
+        for part in montages.parts(target, recipe):
+            item, data = part["item"], part["data"]
+            own = {"label": part["label"], "own_label": "label" in item, "own_trim": "trim" in item, "own_zooms": "zooms" in item}
+            if data is None:
+                items.append({"key": item["key"], "clip": item["clip"], "name": _clip_label(item["clip"]), "missing": True, **own})
+                continue
+            hook = look.clean_hook({"text": part["label"], "top": montages.LABEL_TOP, "seconds": montages.LABEL_SECONDS})
+            shown = _timeline_item(item["key"], item["clip"], data, hook, **own)
+            items.append(shown if recipe["subtitles"] else {**shown, "captions": []})
+    else:
+        data = look.read_cut(CUT_DIR, target)
+        if data is None:
+            raise ValueError(NOT_EDITABLE)
+        settings, items = finish.saved_look(), [_timeline_item("clip", target, data, look.clean_hook(data.get("hook")))]
+    width, height = look.target_dimensions(settings["orientation"])
+    return {
+        "target": target, "items": items, "width": width, "height": height, "margin_v": settings["margin_v"], "background": settings["background"],
+        "style": {**settings["style"], "size": settings["font_size"], "hook_size": settings["hook_font_size"]}, **_drawing(),
+    }
+
+
+def _drawing():
+    """The numbers gui/draw.js needs to draw like the renderer."""
+    return {
+        "fonts": fonts.list_fonts(), "outlines": look.OUTLINES, "hook_fade": look.HOOK_FADE,
+        "fall": {"seconds": look.FALL_SECONDS, "share": look.FALL_SHARE, "distance": look.FALL_DISTANCE},
+        "face_limits": [look.FACE_MIN, look.FACE_MAX, look.FACE_BOX_MIN, look.SPLIT_MIN],
+        "zoom_limits": {"least": look.ZOOM_LEAST, "most": look.ZOOM_MOST, "standard": look.ZOOM_STANDARD, "soft": look.ZOOM_SOFT, "seconds": look.ZOOM_SECONDS_MIN, "ramp": look.ZOOM_RAMP, "count": look.ZOOM_LIMIT},
+        "trim_least": look.TRIM_LEAST,
+    }
+
+
+def _sound_playing():
+    """What gui/player.js needs to play the sound like sound.mix writes it."""
+    return {
+        "sound_files": sound.FILES_DIR.resolve().as_uri(),
+        "ducking": {"quiet": sound.QUIET, "before": sound.QUIET_IN, "after": sound.QUIET_OUT, "join": sound.QUIET_JOIN},
+    }
+
+
+def _montage_state(montage_id, recipe):
+    """new, finished or changed (something changed after it was finished)."""
+    final = montages.final_video(recipe)
+    if not final or not recipe.get("finished_at"):
+        return "new"
+    if str(recipe.get("changed_at") or "") > recipe["finished_at"]:
+        return "changed"
+    files = [look.cut_paths(CUT_DIR, item["clip"])[1] for item in recipe["items"]]
+    changed = max([sound.changed_at(montage_id), *(path.stat().st_mtime for path in files if path.is_file())])
+    return "changed" if changed > final.stat().st_mtime else "finished"
 
 
 def _load_theme_pref():
@@ -605,6 +703,7 @@ class Api:
             "raw_files": raw[:100],
             "raw_count": len(raw),
             "found": _found_moments(),
+            "streamers": find_clips.read_streamers(),
             "cut_mode": _load_config_value("cut_mode", "none", ("none", "silence", "interesting")),
             "job": self._snapshot_job(),
         }
@@ -652,7 +751,11 @@ class Api:
             "edited": bool(data) and "captions" in data,
             "version": data.get("created_at") if data else None,
             "word_times": bool(data) and look.has_word_times(data),
-            "outlines": look.OUTLINES,
+            **_drawing(),
+            "trim": look.clean_trim(data.get("trim"), float(data.get("duration") or 0)) if data else None,
+            "zooms": look.clean_zooms(data.get("zooms"), float(data.get("duration") or 0)) if data else [],
+            "voices": _voices(path.stem, data) if data else None,
+            "duration": float(data.get("duration") or 0) if data else 0,
             "silence": look.silence_question(data),
             "no_speech": bool(data) and bool(data.get("no_speech")),
             "hook": look.clean_hook(
@@ -660,12 +763,10 @@ class Api:
                 _load_int_config_value("hook_safe_zone_top", look.HOOK_TOP, look.HOOK_TOP_MIN, look.HOOK_TOP_MAX),
                 _load_config_value("hook_seconds", "0"),
             ),
-            "face": look.clean_face(data.get("face"), **(faces.remembered(_streamer(path.stem)) or {})) if data else look.clean_face(None),
+            "face": _known_face(path.stem, data) if data else look.clean_face(None),
             "streamer": _streamer(path.stem),
-            "face_limits": [look.FACE_MIN, look.FACE_MAX, look.FACE_BOX_MIN, look.SPLIT_MIN],
             "hook_top_min": look.HOOK_TOP_MIN,
             "hook_top_max": look.HOOK_TOP_MAX,
-            "hook_fade": look.HOOK_FADE,
             "margin_v": look.clamp_margin(_load_int_config_value("subtitle_margin_v", look.CAPTION_MARGIN_V)),
             "margin_min": look.MARGIN_MIN,
             "margin_max": look.MARGIN_MAX,
@@ -675,8 +776,6 @@ class Api:
                 **look.clean_style({key: _load_config_value(name, "") for key, name in look.STYLE_KEYS.items()}),
                 **{kind: look.clean_size(_load_config_value(size["key"], ""), kind) for kind, size in look.SIZES.items()},
             },
-            "fonts": fonts.list_fonts(),
-            "fall": {"seconds": look.FALL_SECONDS, "share": look.FALL_SHARE, "distance": look.FALL_DISTANCE},
             "width": width,
             "height": height,
             "job": self._snapshot_job(),
@@ -714,6 +813,47 @@ class Api:
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
         return {"ok": True, "face": saved}
+
+    def _save_edit(self, target_name, save):
+        folder, _, name = str(target_name or "").partition("/")
+        if folder != "cut" or Path(name).name != name:
+            return {"ok": False, "error": NOT_EDITABLE}
+        try:
+            return {"ok": True, "data": save(Path(name).stem)}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def save_trim(self, target_name, version, trim):
+        return self._save_edit(target_name, lambda clip_id: look.save_trim(CUT_DIR, clip_id, version, trim).get("trim"))
+
+    def save_zooms(self, target_name, version, zooms):
+        return self._save_edit(target_name, lambda clip_id: look.save_zooms(CUT_DIR, clip_id, version, zooms)["zooms"])
+
+    def save_voices(self, target_name, version, voices):
+        """Save the choice to keep mostly voices, and find the voices when that was not done yet."""
+        saved = self._save_edit(target_name, lambda clip_id: look.save_voices(CUT_DIR, clip_id, version, voices)["voices"])
+        clip_id = Path(str(target_name)).stem
+        if not saved["ok"] or not saved["data"]["on"] or voices_only.ready(clip_id, CUT_DIR):
+            return saved
+        job = self._start_job([str(SCRIPTS_DIR / "voices_only.py"), clip_id], "Find voices")
+        if not job["ok"]:
+            look.save_voices(CUT_DIR, clip_id, version, {**saved["data"], "on": False})
+        return {**saved, **job, "started": job["ok"]}
+
+    def suggest_zooms(self, clip_id, x, y):
+        """Zooms on one spot, where there is speech."""
+        data = look.read_cut(CUT_DIR, str(clip_id))
+        if data is None:
+            return {"ok": False, "error": NOT_EDITABLE}
+        return {"ok": True, "zooms": look.suggest_zooms(data, x, y)}
+
+    def remember_face(self, clip_id, box):
+        """Remember where the face is for every clip of this streamer."""
+        face = look.clean_face({"on": True, "box": box})
+        known = faces.remembered(_streamer(str(clip_id))) or {}
+        if face["box"]:
+            faces.remember(_streamer(str(clip_id)), {**face, **{key: known[key] for key in ("game", "split") if key in known}})
+        return {"ok": True, "face": face}
 
     def answer_silence(self, target_name, version, answer):
         """Remember whether to cut the silent parts of a clip, and cut it again if that changes it."""
@@ -767,10 +907,10 @@ class Api:
             return {"ok": False, "error": "This font was moved or deleted. Choose another one, or add it again."}
         return {"ok": True, "data": base64.b64encode(path.read_bytes()).decode("ascii")}
 
-    def draw_hook(self, text, font_id="", size=None, color=""):
+    def draw_hook(self, text, font_id="", size=None, color="", orientation=""):
         """Return the hook exactly as the renderer draws it."""
         try:
-            width, _ = look.target_dimensions(_load_config_value("video_orientation", "vertical", ("vertical", "horizontal")))
+            width, _ = look.target_dimensions(orientation or _load_config_value("video_orientation", "vertical", ("vertical", "horizontal")))
             size = look.clean_size(size, "hook_size")
             image = look.draw_hook(look.clean_hook({"text": text})["text"], width, size, fonts.find(font_id), look.clean_style({"hook_color": color})["hook_color"])
             if image is None:
@@ -863,6 +1003,135 @@ class Api:
                 self.busy = False
                 self.job_exit_code = code
             self.log_q.put(("done", {"name": f"Apply {name}", "exit_code": code}))
+
+    def get_montage_data(self, target=None):
+        """The list of montages, the chosen one as a timeline, and the clips that can be added."""
+        listed = []
+        for montage_id in montages.ids():
+            recipe = montages.read(montage_id)
+            listed.append({"id": montage_id, "title": recipe["title"], "count": len(recipe["items"]), "state": _montage_state(montage_id, recipe)})
+        chosen = target if target in {item["id"] for item in listed} else listed[0]["id"] if listed else None
+        clips = []
+        for path in _list_cuts():
+            data = look.read_cut(CUT_DIR, path.stem) or {}
+            clips.append({"id": path.stem, "label": _clip_label(path.stem), "streamer": _source_detail(path.stem, "streamer"), "seconds": float(data.get("duration") or 0)})
+        return {
+            "ok": True, "montages": listed, "target": chosen, "clips": clips,
+            "recipe": montages.read(chosen) if chosen else None, "timeline": _timeline(chosen) if chosen else None,
+            "sound": sound.read(chosen) if chosen else None, **_sound_playing(), "margin_limits": [look.MARGIN_MIN, look.MARGIN_MAX], "job": self._snapshot_job(),
+        }
+
+    def create_montage(self, title, clip_ids):
+        known = {path.stem for path in _list_cuts()}
+        chosen = [clip_id for clip_id in map(str, clip_ids or []) if clip_id in known]
+        if not chosen:
+            return {"ok": False, "error": stitch.EMPTY}
+        return {"ok": True, "id": montages.create(title, chosen[:montages.MOST_CLIPS])}
+
+    def save_montage(self, montage_id, recipe):
+        try:
+            saved = montages.save(montage_id, recipe if isinstance(recipe, dict) else {})
+            return {"ok": True, "recipe": saved, "timeline": _timeline(montage_id), "state": _montage_state(montage_id, saved)}
+        except (OSError, ValueError) as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def delete_montage(self, montage_id):
+        if self._snapshot_job()["busy"]:
+            return {"ok": False, "error": BUSY}
+        try:
+            montages.delete(montage_id)
+            sound.delete(montage_id)
+            return {"ok": True}
+        except (OSError, ValueError) as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def make_montage(self, montage_id):
+        try:
+            if not montages.read(montage_id)["items"]:
+                raise ValueError(stitch.EMPTY)
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        return self._start_job([str(SCRIPTS_DIR / "stitch.py"), montage_id], "Make montage")
+
+    def clip_gains(self, clip_ids):
+        """How much louder or quieter each clip becomes in a montage, in decibels."""
+        found = {}
+        known = {path.stem for path in _list_cuts()}
+        wanted = [clip_id for clip_id in dict.fromkeys(map(str, clip_ids or [])) if clip_id in known]
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for clip_id, gain in zip(wanted, pool.map(stitch.clip_gain, wanted)):
+                found[clip_id] = gain
+        return {"ok": True, "gains": found}
+
+    def get_audio_data(self, target=None):
+        """The videos that can get music or a voice-over, and the chosen one as a timeline."""
+        targets = [{"id": montage_id, "label": _clip_label(montage_id), "kind": "montage"} for montage_id in montages.ids()]
+        targets += [{"id": path.stem, "label": _clip_label(path.stem), "kind": "clip"} for path in _list_cuts()]
+        chosen = target if target in {item["id"] for item in targets} else targets[0]["id"] if targets else None
+        return {
+            "ok": True, "targets": targets, "target": chosen, "timeline": _timeline(chosen) if chosen else None,
+            "sound": sound.read(chosen) if chosen else None, **_sound_playing(),
+            "voices": [{"id": key, "name": name, "accent": "british" if key[0] == "b" else "american", "kind": "female" if key[1] == "f" else "male"} for key, name in speak.VOICES.items()],
+            "standard_voice": speak.STANDARD_VOICE, "voice_ready": speak.installed(), "speeds": [speak.SPEED_MIN, speak.SPEED_MAX], "text_limit": speak.MAX_TEXT,
+            "say_words": speak.read_sounds(), "job": self._snapshot_job(),
+        }
+
+    def save_sound(self, target, choices):
+        try:
+            return {"ok": True, "sound": sound.save(target, choices)}
+        except (OSError, ValueError) as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def add_sound(self, kind):
+        """Let the user pick a music file or a recording."""
+        import webview
+
+        indonesian = _load_config_value("ui_language", "en", ("en", "id")) == "id"
+        pattern = ";".join(f"*{ext}" for ext in sound.SOUND_EXTENSIONS)
+        picked = webview.windows[0].create_file_dialog(webview.OPEN_DIALOG, file_types=(f"{'File suara' if indonesian else 'Sound files'} ({pattern})",))
+        if not picked:
+            return {"ok": True, "cancelled": True}
+        try:
+            return {"ok": True, "item": sound.add_file(picked[0], "music" if kind == "music" else "voice")}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def add_recording(self, data, name):
+        """Keep what was recorded in the window."""
+        try:
+            with tempfile.TemporaryDirectory() as temporary:
+                path = Path(temporary) / "recording.webm"
+                path.write_bytes(base64.b64decode(str(data)))
+                return {"ok": True, "item": sound.add_file(path, "voice", name)}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def make_voice(self, text, voice, speed):
+        """Turn typed text into speech."""
+        if not str(text or "").strip():
+            return {"ok": False, "error": speak.NOTHING_TO_SAY}
+        request = Path(tempfile.gettempdir()) / "roman_voice.json"
+        request.write_text(json.dumps({"text": str(text)[:speak.MAX_TEXT], "voice": voice, "speed": speed}), encoding="utf-8")
+        return self._start_job([str(SCRIPTS_DIR / "speak.py"), str(request)], "Make voice")
+
+    def save_say_words(self, words):
+        try:
+            return {"ok": True, "words": speak.save_sounds(words)}
+        except OSError as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def get_storage(self):
+        details = storage.overview()
+        for item in details["items"]:
+            if item["kind"] != "sound":
+                item["name"] = _clip_label(item["name"])
+        return {"ok": True, **details}
+
+    def delete_files(self, chosen):
+        if self._snapshot_job()["busy"]:
+            return {"ok": False, "error": BUSY}
+        freed, stayed = storage.delete(chosen)
+        return {"ok": True, "freed": freed, "stayed": stayed}
 
     def get_post_data(self):
         return {"clips": _post_clips(), "platforms": list(posting.PLATFORMS), "title_limit": posting.TITLE_LIMIT, "job": self._snapshot_job()}
@@ -1162,6 +1431,47 @@ class Api:
             return {"ok": False, "error": "Paste a link first."}
         return self._start_add("links", links, "Download links")
 
+    def find_clips(self, names, period):
+        """List the most watched clips of these streamers, and remember the names."""
+        names = find_clips.clean_names(names)
+        if not names:
+            return {"ok": False, "error": "Type the name of at least one Twitch streamer."}
+        find_clips.save_streamers(names)
+        clips, problems = find_clips.find(names, period)
+        have = {path.stem.casefold() for path in _list_mp4(RAW_DIR)} | {path.stem.casefold() for path in _list_mp4(CUT_DIR)}
+        return {"ok": True, "names": names, "problems": problems, "clips": [{**clip, "saved": clip["id"].casefold() in have} for clip in clips]}
+
+    def watch_clip(self, url):
+        found = add_video.link_id(str(url))
+        if not found:
+            return {"ok": False, "error": "This video has no Twitch clip link."}
+        webbrowser.open(found[1])
+        return {"ok": True}
+
+    def download_clips(self, urls, prepare=False):
+        """Download the chosen clips; with prepare they are also cut and get subtitles."""
+        found = [found for found in map(add_video.link_id, map(str, urls or [])) if found and not found[2]]
+        if not found:
+            return {"ok": False, "error": "Tick at least one clip."}
+        following = self._prepare_after([clip_id for clip_id, _, _ in found]) if prepare else {}
+        return self._start_add("links", [url for _, url, _ in found], "Prepare clips" if prepare else "Save clips", **following)
+
+    def _prepare_after(self, clip_ids):
+        """The second half of a job: cut the videos that were just saved, and report how that went."""
+        def cut_saved():
+            waiting = [RAW_DIR / f"{clip_id}.mp4" for clip_id in clip_ids if look.read_cut(CUT_DIR, clip_id) is None]
+            files = [value for path in waiting if path.is_file() for value in ("--file", path)]
+            return [SCRIPTS_DIR / "process.py", "--cut-only", *files] if files else None
+
+        def report():
+            for clip_id in clip_ids:
+                if look.read_cut(CUT_DIR, clip_id) is not None:
+                    self.job_results.append({"name": clip_id, "status": "prepared", "reason": "", "detail": ""})
+                elif (RAW_DIR / f"{clip_id}.mp4").is_file():
+                    self.job_results.append({"name": clip_id, "status": "unprepared", "reason": "", "detail": ""})
+
+        return {"then": cut_saved, "after": report}
+
     def scan_moments(self, video_id):
         """Listen to a long video to find its best moments."""
         try:
@@ -1191,20 +1501,7 @@ class Api:
             return {"ok": False, "error": str(exc)}
         if not prepare:
             return self._start_add("cut", lines, "Download moments")
-
-        def cut_saved():
-            waiting = [RAW_DIR / f"{clip_id}.mp4" for clip_id in clip_ids if look.read_cut(CUT_DIR, clip_id) is None]
-            files = [value for path in waiting if path.is_file() for value in ("--file", path)]
-            return [SCRIPTS_DIR / "process.py", "--cut-only", *files] if files else None
-
-        def report():
-            for clip_id in clip_ids:
-                if look.read_cut(CUT_DIR, clip_id) is not None:
-                    self.job_results.append({"name": clip_id, "status": "prepared", "reason": "", "detail": ""})
-                elif (RAW_DIR / f"{clip_id}.mp4").is_file():
-                    self.job_results.append({"name": clip_id, "status": "unprepared", "reason": "", "detail": ""})
-
-        return self._start_add("cut", lines, "Prepare moments", then=cut_saved, after=report)
+        return self._start_add("cut", lines, "Prepare moments", **self._prepare_after(clip_ids))
 
     def close_moments(self, video_id):
         try:

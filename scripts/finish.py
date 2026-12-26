@@ -5,6 +5,7 @@ Run directly with a text file of clip ids, it makes them all with the look in co
 """
 
 import json
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,9 +13,11 @@ from pathlib import Path
 try:
     import posting
     import render_look as look
+    import sound
+    import voices_only
     from fetch import BASE_DIR, find_state_key, load_state, log, save_state
 except ImportError:
-    from scripts import posting
+    from scripts import posting, sound, voices_only
     from scripts import render_look as look
     from scripts.fetch import BASE_DIR, find_state_key, load_state, log, save_state
 
@@ -68,10 +71,22 @@ def clip_state(clip_id, entry):
     final = made_by_preview(entry)
     data_path = look.cut_paths(CUT_DIR, clip_id)[1]
     if final:
-        return "changed" if data_path.stat().st_mtime > final.stat().st_mtime else "finished"
+        return "changed" if max(data_path.stat().st_mtime, sound.changed_at(clip_id)) > final.stat().st_mtime else "finished"
     data = look.read_cut(CUT_DIR, clip_id)
     question = look.silence_question(data)
     return "silence" if question and (not question.get("answer") or look.silence_pending(data)) else "new"
+
+
+def voices_of(clip_id, data):
+    """The voices-only sound of this clip and how strongly to use it, or None. Makes it again when the clip was cut again."""
+    choice = look.clean_voices(data.get("voices"))
+    if not choice["on"]:
+        return None
+    if not voices_only.ready(clip_id, CUT_DIR):
+        if not voices_only.installed():
+            raise ValueError("Turn on Keep mostly voices again. Its sound is missing.")
+        voices_only.make(clip_id, voices_only.load(), CUT_DIR)
+    return voices_only.voices_file(clip_id, CUT_DIR), choice["strength"]
 
 
 def finish_clip(clip_id, settings):
@@ -83,9 +98,22 @@ def finish_clip(clip_id, settings):
     processed = processed if isinstance(processed, dict) else {}
     output = _output_for(clip_id, processed.get(find_state_key(processed, clip_id) or ""))
     hook = look.clean_hook(data.get("hook"))
-    ok, error = look.render_look(look.cut_paths(CUT_DIR, clip_id)[0], look.shown_captions(data), output, hook=hook, face=data.get("face"), **settings)
-    if not ok:
-        raise RuntimeError(error)
+    part = look.played_part(data)
+    choices = sound.read(clip_id)
+    mixed = sound.needed(choices)
+    picture = FINAL_DIR / f"_roman_{clip_id}_{os.getpid()}.mp4" if mixed else output
+    try:
+        ok, error = look.render_look(
+            look.cut_paths(CUT_DIR, clip_id)[0], part["captions"], picture, hook=hook, face=data.get("face"),
+            start=part["start"], end=part["end"] if part["trimmed"] else None, zooms=part["zooms"], voices=voices_of(clip_id, data), **settings,
+        )
+        if not ok:
+            raise RuntimeError(error)
+        if mixed:
+            sound.mix(picture, output, choices, sound.speech_parts(data))
+    finally:
+        if mixed:
+            picture.unlink(missing_ok=True)
     state = load_state()
     processed = state.setdefault("processed", {})
     entry = processed.setdefault(find_state_key(processed, clip_id) or clip_id, {})

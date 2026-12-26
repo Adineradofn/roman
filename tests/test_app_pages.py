@@ -61,20 +61,22 @@ class ActivityTests(unittest.TestCase):
 
 class LanguageTests(unittest.TestCase):
     def test_both_languages_have_the_same_texts_and_placeholders(self):
-        for name in ("app.js", "preview.js"):
+        for name, least in {"app.js": 50, "preview.js": 50, "montage.js": 30, "audio.js": 50, "clip-editor.js": 10}.items():
             source = (GUI / name).read_text(encoding="utf-8")
             block = source[source.index("const i18n = {"):]
             english, indonesian = block[:block.index("\n    id: {")], block[block.index("\n    id: {"):block.index("\n  };")]
             texts = [dict(re.findall(r"^      '([^']+)': '((?:[^'\\]|\\.)*)',$", part, re.M)) for part in (english, indonesian)]
-            self.assertGreater(len(texts[0]), 50)
+            self.assertGreater(len(texts[0]), least, name)
             self.assertEqual(set(texts[0]), set(texts[1]), name)
             for key, text in texts[0].items():
                 self.assertEqual(set(re.findall(r"\{\w+\}", text)), set(re.findall(r"\{\w+\}", texts[1][key])), key)
 
     def test_every_fixed_text_key_exists(self):
-        source = (GUI / "app.js").read_text(encoding="utf-8")
-        keys = set(re.findall(r"^      '([^']+)':", source, re.M))
-        self.assertEqual({key for key in re.findall(r"\bt\('([\w.]+)'", source) if key not in keys}, set())
+        for name in ("app.js", "montage.js", "audio.js", "clip-editor.js"):
+            source = (GUI / name).read_text(encoding="utf-8")
+            keys = set(re.findall(r"^      '([^']+)':", source, re.M))
+            used = re.findall(r"\bt\('([\w.]+)'", source) + re.findall(r'data-text="([\w.]+)"', source)
+            self.assertEqual({key for key in used if key not in keys}, set(), name)
 
 
 if __name__ == "__main__":

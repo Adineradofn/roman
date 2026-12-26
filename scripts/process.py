@@ -1303,7 +1303,9 @@ def cut_clip(get_model, clip_path, entry, state, options, args=None):
         data["silence"] = silence
     if no_speech:
         data["no_speech"] = True
-    data.update((key, previous[key]) for key in ("hook", "face") if isinstance(previous.get(key), dict))
+    data.update((key, previous[key]) for key in ("hook", "face", "voices") if isinstance(previous.get(key), dict))
+    if previous.get("segments") == data["segments"]:
+        data.update((key, previous[key]) for key in ("trim", "zooms") if previous.get(key))
     try:
         log("Writing the cut video...")
         if not write_cut_video(ffmpeg, clip_path, segments, rate, with_audio, part_video):

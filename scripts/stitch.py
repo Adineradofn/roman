@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Make one long video from a montage.
+
+Every clip is rendered on its own with the same size, frame rate, loudness and
+sound format, so the parts can be joined without encoding the picture again.
+Run directly with the id of a montage.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from functools import lru_cache
+from pathlib import Path
+
+try:
+    import finish
+    import montages
+    import posting
+    import render_look as look
+    import runtime
+    import sound
+    from fetch import BASE_DIR, log
+except ImportError:
+    from scripts import finish, montages, posting, runtime, sound
+    from scripts import render_look as look
+    from scripts.fetch import BASE_DIR, log
+
+BYTES_PER_SECOND = {30: 2.5e6, 60: 4e6}
+SPARE_BYTES = 500 * 1024 * 1024
+CHAPTER_SECONDS, CHAPTERS_LEAST = 10, 3
+CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+EMPTY = "Add at least one clip to the montage first."
+CLIP_GONE = "A clip in this montage was moved or deleted. Remove it from the list, then try again."
+NO_SPACE = "There is not enough free space on the drive for this montage. Free up some space, then try again."
+
+
+@lru_cache(maxsize=500)
+def _gain(path, _changed):
+    return sound.even_gain(sound.loudness(path))
+
+
+def clip_gain(clip_id):
+    """How many decibels make this clip as loud as the others."""
+    path = look.cut_paths(finish.CUT_DIR, clip_id)[0]
+    return _gain(str(path), path.stat().st_mtime_ns)
+
+
+def frame_rate(rates):
+    """60 when any clip is smooth, otherwise 30."""
+    def number(rate):
+        top, _, bottom = str(rate).partition("/")
+        return float(top) / float(bottom or 1) if float(bottom or 1) else 0
+
+    return 60 if any(number(rate) > 45 for rate in rates) else 30
+
+
+def chapters(parts):
+    """YouTube chapters from (title, seconds) parts. Short clips join the one before, because YouTube wants 10 seconds."""
+    found, at = [], 0.0
+    for title, seconds in parts:
+        if not found or int(at) - found[-1]["start"] >= CHAPTER_SECONDS:
+            found.append({"start": int(at), "title": title})
+        at += seconds
+    if len(found) > 1 and int(at) - found[-1]["start"] < CHAPTER_SECONDS:
+        found.pop()
+    return found if len(found) >= CHAPTERS_LEAST else []
+
+
+def _output_for(montage_id, recipe):
+    own = montages.final_video(recipe)
+    if own:
+        return own
+    output, number = finish.FINAL_DIR / f"{montage_id}.mp4", 2
+    while output.exists():
+        output, number = finish.FINAL_DIR / f"{montage_id}_{number}.mp4", number + 1
+    return output
+
+
+def _join(files, listing, output):
+    listing.write_text("".join(f"file '{path.name}'\n" for path in files), encoding="utf-8")
+    result = subprocess.run(
+        [shutil.which("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", listing.name, "-map", "0:v:0", "-map", "0:a:0", "-c", "copy", "-f", "mov", output.name],
+        cwd=str(output.parent), capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW,
+    )
+    if result.returncode or not output.is_file():
+        raise RuntimeError(" | ".join((result.stderr or "no output").strip().splitlines()[-3:]))
+
+
+def make(montage_id, step=lambda number, total: None):
+    """Render a montage and return the finished file."""
+    if not shutil.which("ffmpeg"):
+        raise RuntimeError(runtime.ffmpeg_missing_message())
+    recipe = montages.read(montage_id)
+    parts = montages.parts(montage_id, recipe)
+    if not parts:
+        raise ValueError(EMPTY)
+    if any(part["data"] is None for part in parts):
+        raise ValueError(CLIP_GONE)
+    started = montages.now()
+    settings = montages.settings(recipe)
+    played = [look.played_part(part["data"]) for part in parts]
+    sources = [look.cut_paths(finish.CUT_DIR, part["item"]["clip"])[0] for part in parts]
+    rate = frame_rate(look.video_details(source)["rate"] for source in sources)
+    finish.FINAL_DIR.mkdir(parents=True, exist_ok=True)
+    total = sum(part["end"] - part["start"] for part in played)
+    if shutil.disk_usage(finish.FINAL_DIR).free < 2.2 * total * BYTES_PER_SECOND[rate] + SPARE_BYTES:
+        raise ValueError(NO_SPACE)
+
+    choices = sound.read(montage_id)
+    stem = f"_roman_{montage_id}_{os.getpid()}"
+    listing, joined = finish.FINAL_DIR / f"{stem}.txt", finish.FINAL_DIR / f"{stem}_all.mov"
+    files, speech, lengths, at = [], [], [], 0.0
+    try:
+        for number, (part, play, source) in enumerate(zip(parts, played, sources), 1):
+            step(number, len(parts) + 1)
+            clip_id, data = part["item"]["clip"], part["data"]
+            log(f"Rendering {clip_id}...")
+            output = finish.FINAL_DIR / f"{stem}_{number:03d}.mov"
+            files.append(output)
+            ok, error = look.render_look(
+                source, play["captions"] if recipe["subtitles"] else [], output, face=data.get("face"),
+                hook={"text": part["label"], "top": montages.LABEL_TOP, "seconds": montages.LABEL_SECONDS},
+                start=play["start"], end=play["end"], zooms=play["zooms"], voices=finish.voices_of(clip_id, data),
+                gain=clip_gain(clip_id), rate=rate, **settings,
+            )
+            if not ok:
+                raise RuntimeError(error)
+            speech += [(at + start, at + end) for start, end in sound.speech_parts(data)]
+            lengths.append(max(1, round((play["end"] - play["start"]) * rate)) / rate)
+            at += lengths[-1]
+        step(len(parts) + 1, len(parts) + 1)
+        log("Joining the clips...")
+        _join(files, listing, joined)
+        for path in files:
+            path.unlink(missing_ok=True)
+        output = _output_for(montage_id, recipe)
+        sound.mix(joined, output, choices, speech)
+    finally:
+        for path in (*files, listing, joined):
+            path.unlink(missing_ok=True)
+
+    names = [part["source"].get("title") or part["label"] or part["item"]["clip"] for part in parts]
+    credit = list({
+        part["source"].get("url") or part["item"]["clip"]: {key: part["source"].get(key) or "" for key in ("streamer", "title", "url", "game")}
+        for part in parts if not part["source"].get("local") and (part["source"].get("streamer") or part["source"].get("url"))
+    }.values())
+    posting.update_record(montage_id, lambda record: record.update(
+        montage={"title": recipe["title"], "credits": credit, "chapters": chapters(zip(names, lengths))}, hook="",
+    ))
+    montages.update(montage_id, {"final_file": output.relative_to(BASE_DIR).as_posix(), "finished_at": started})
+    return output
+
+
+def main(argv=None):
+    montage_id = (argv or sys.argv[1:])[0]
+    try:
+        output = make(montage_id, lambda number, total: print(f"ROMAN_STEP {number} {total}", flush=True))
+        log(f"Finished: {output.name}")
+        result = {"name": montage_id, "status": "finished", "detail": output.name}
+    except Exception as exc:
+        log(f"ERROR: could not make the montage: {exc}")
+        result = {"name": montage_id, "status": "unfinished", "detail": str(exc)}
+    print("ROMAN_RESULT " + json.dumps(result, ensure_ascii=False), flush=True)
+    return 0 if result["status"] == "finished" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
