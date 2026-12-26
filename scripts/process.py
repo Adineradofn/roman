@@ -1424,7 +1424,7 @@ def main(argv=None):
     args = parse_args(argv)
     ffmpeg, _ = find_ffmpeg()
     if not ffmpeg:
-        log("ERROR: ffmpeg/ffprobe not found. Run setup.bat to install it, then open Roman again.")
+        log(f"ERROR: {runtime.ffmpeg_missing_message()}")
         return 1
 
     if not RAW_DIR.exists():

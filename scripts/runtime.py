@@ -11,6 +11,8 @@ import sys
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+FFMPEG_MISSING = "ffmpeg was not found. Run setup.bat to install it, then open Roman again."
+FFMPEG_MISSING_INSTALLED = "ffmpeg was not found. Close Roman and open it again to install it."
 PREFERRED_WHISPER_HOME = Path(r"D:\data\whisper")
 
 
@@ -64,6 +66,24 @@ def speech_runtime_ready():
     except OSError:
         return False
     return True
+
+
+def installed():
+    """True for a Roman from the installer, where Roman.exe repairs missing parts."""
+    return (BASE_DIR / "unins000.exe").is_file()
+
+
+def ffmpeg_missing_message():
+    return FFMPEG_MISSING_INSTALLED if installed() else FFMPEG_MISSING
+
+
+def ask_for_setup():
+    """Let Roman.exe run setup the next time Roman is opened."""
+    if installed():
+        try:
+            (BASE_DIR / "setup-unfinished").touch()
+        except OSError:
+            pass
 
 
 def whisper_home():

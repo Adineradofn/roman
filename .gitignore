@@ -67,3 +67,9 @@ bin/*.exe
 
 # Shortcut with this PC's folder path (roman.vbs creates it)
 Roman.lnk
+
+# Left behind by setup.bat when something is still missing
+setup-unfinished
+
+# Built from installer/launcher.cs
+/Roman.exe

@@ -4,10 +4,26 @@ chcp 65001 >nul 2>&1
 cd /d "%~dp0"
 set "AUTO="
 set "KEEP="
+set "MISSING="
+set "STARTED="
 if /i "%~1"=="/auto" set "AUTO=1"
 
+rem setup-unfinished stays locked while setup runs, and stays behind when something is missing.
+call :setup 9>"setup-unfinished"
+set "CODE=%ERRORLEVEL%"
+if not defined STARTED (
+    echo [ERROR] Setup is already running, or this folder cannot be changed.
+    call :wait
+    exit /b 3
+)
+if "%CODE%"=="0" del /q "setup-unfinished" >nul 2>&1
+exit /b %CODE%
+
+:setup
+set "STARTED=1"
+
 echo === Roman setup ===
-echo Folder: %~dp0
+echo Folder: "%~dp0"
 echo.
 
 set "PYCMD="
@@ -46,10 +62,20 @@ if errorlevel 1 (
 :install_packages
 echo.
 echo [2/3] Installing dependencies (this can take a few minutes)...
+set "TRY=0"
+:try_packages
+set /a TRY+=1
 ".venv\Scripts\python.exe" -m pip install --upgrade pip
-if errorlevel 1 goto :fail
+if errorlevel 1 goto :retry_packages
 ".venv\Scripts\python.exe" -m pip install -r requirements.txt
-if errorlevel 1 goto :fail
+if not errorlevel 1 goto :packages_ready
+:retry_packages
+if %TRY% geq 3 goto :fail
+echo The download failed. Trying again...
+ping -n 6 127.0.0.1 >nul
+goto :try_packages
+
+:packages_ready
 if not exist "config\config.json" copy /y "config\config.example.json" "config\config.json" >nul
 
 echo.
@@ -57,7 +83,7 @@ echo [3/3] Checking ffmpeg and the Visual C++ runtime...
 ".venv\Scripts\python.exe" "scripts\runtime.py" speech
 if not errorlevel 1 goto :check_ffmpeg
 echo Roman needs the Microsoft Visual C++ runtime to transcribe speech.
-call :install Microsoft.VCRedist.2015+.x64 "Install the Visual C++ runtime now with winget"
+call :install Microsoft.VCRedist.2015+.x64 speech "Install the Visual C++ runtime now"
 ".venv\Scripts\python.exe" "scripts\runtime.py" speech
 if not errorlevel 1 goto :check_ffmpeg
 set "MISSING=1"
@@ -70,7 +96,7 @@ echo.
 ".venv\Scripts\python.exe" "scripts\runtime.py"
 if not errorlevel 1 goto :done
 echo Roman needs ffmpeg to cut and render videos.
-call :install Gyan.FFmpeg "Install ffmpeg now with winget"
+call :install Gyan.FFmpeg ffmpeg "Install ffmpeg now"
 ".venv\Scripts\python.exe" "scripts\runtime.py"
 if errorlevel 1 goto :no_ffmpeg
 
@@ -89,7 +115,7 @@ echo.
 echo [WARNING] Everything else is installed, but ffmpeg is still missing.
 echo Install it with:  winget install Gyan.FFmpeg
 echo or download it from https://www.gyan.dev/ffmpeg/builds/ and put
-echo ffmpeg.exe and ffprobe.exe in this folder: %~dp0bin
+echo ffmpeg.exe and ffprobe.exe in this folder: "%~dp0bin"
 echo Then open Roman with roman.vbs.
 
 :partial
@@ -112,7 +138,7 @@ if not errorlevel 1 set "PYCMD=%~1"
 exit /b 0
 
 :keep_venv
-%PYCMD% -c "import pathlib, sys; sys.exit('version = ' + sys.version.split()[0] not in pathlib.Path('.venv/pyvenv.cfg').read_text())" >nul 2>&1
+%PYCMD% "scripts\setup_parts.py" same-python >nul 2>&1
 if errorlevel 1 exit /b 0
 ".venv\Scripts\python.exe" -m pip --version >nul 2>&1
 if not errorlevel 1 set "KEEP=1"
@@ -123,11 +149,17 @@ if not defined AUTO pause
 exit /b 0
 
 :install
-where winget >nul 2>&1
-if errorlevel 1 exit /b 1
 if defined AUTO goto :install_now
-choice /c YN /m %2
+choice /c YN /m %3
 if errorlevel 2 exit /b 1
 :install_now
+where winget >nul 2>&1
+if errorlevel 1 goto :install_direct
 call winget install --id %~1 -e --accept-source-agreements --accept-package-agreements --disable-interactivity
+if "%~2"=="speech" ".venv\Scripts\python.exe" "scripts\runtime.py" speech
+if not "%~2"=="speech" ".venv\Scripts\python.exe" "scripts\runtime.py"
+if not errorlevel 1 exit /b 0
+:install_direct
+echo Downloading it directly...
+".venv\Scripts\python.exe" "scripts\setup_parts.py" %~2
 exit /b 0

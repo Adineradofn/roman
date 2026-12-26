@@ -28,8 +28,9 @@ try:
     import fetch
     import moments
     import posting
+    import runtime
 except ImportError:
-    from scripts import fetch, moments, posting
+    from scripts import fetch, moments, posting, runtime
 
 RESULT_PREFIX = "ROMAN_RESULT "
 PROGRESS_PREFIX = "ROMAN_PROGRESS "
@@ -372,7 +373,7 @@ def main(argv=None):
     items = list(dict.fromkeys(line.strip() for line in Path(args[1]).read_text(encoding="utf-8").splitlines() if line.strip()))
     if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
         for item in items:
-            report(Path(item).name if args[0] == "files" else item, "failed", "no_ffmpeg")
+            report(Path(item).name if args[0] == "files" else item, "failed", "no_ffmpeg_installed" if runtime.installed() else "no_ffmpeg")
         return 1
     return 1 if add_all(items, args[0]) else 0
 

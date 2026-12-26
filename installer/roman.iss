@@ -38,6 +38,11 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\python"
+Type: files; Name: "{app}\roman.bat"
+Type: files; Name: "{app}\roman.vbs"
+Type: files; Name: "{app}\Roman.lnk"
+Type: files; Name: "{app}\scripts\run_gui.bat"
+Type: files; Name: "{app}\scripts\run_gui_silent.vbs"
 
 [Dirs]
 Name: "{app}\videos\raw"; Flags: uninsneveruninstall
@@ -46,23 +51,24 @@ Name: "{app}\videos\final"; Flags: uninsneveruninstall
 Name: "{app}\data"; Flags: uninsneveruninstall
 
 [Files]
-Source: "{#Stage}\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+Source: "{#Stage}\app\*"; DestDir: "{app}"; Excludes: "\setup.bat"; Flags: ignoreversion recursesubdirs
+Source: "{#Stage}\app\setup.bat"; DestDir: "{app}"; Attribs: hidden; Flags: ignoreversion
 Source: "{#Stage}\python\*"; DestDir: "{app}\python"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\Roman"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\scripts\gui_web.py"""; WorkingDir: "{app}"; IconFilename: "{app}\assets\roman.ico"
-Name: "{autodesktop}\Roman"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\scripts\gui_web.py"""; WorkingDir: "{app}"; IconFilename: "{app}\assets\roman.ico"; Tasks: desktopicon
+Name: "{autoprograms}\Roman"; Filename: "{app}\Roman.exe"; WorkingDir: "{app}"; AppUserModelID: "Roman.ClipPipeline"
+Name: "{autodesktop}\Roman"; Filename: "{app}\Roman.exe"; WorkingDir: "{app}"; AppUserModelID: "Roman.ClipPipeline"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\scripts\gui_web.py"""; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,Roman}"; Flags: nowait postinstall skipifsilent; Check: PartsInstalled
-Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\scripts\gui_web.py"""; WorkingDir: "{app}"; Flags: nowait; Check: OpenAfterUpdate
+Filename: "{app}\Roman.exe"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,Roman}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Roman.exe"; WorkingDir: "{app}"; Flags: nowait; Check: OpenAfterUpdate
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\.venv"
 Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\scripts\__pycache__"
 Type: filesandordirs; Name: "{app}\logs"
-Type: files; Name: "{app}\Roman.lnk"
+Type: files; Name: "{app}\setup-unfinished"
 
 [Code]
 var
@@ -85,7 +91,7 @@ external 'CloseHandle@kernel32.dll stdcall';
 
 function OpenAfterUpdate: Boolean;
 begin
-  Result := PartsInstalled and (ExpandConstant('{param:UPDATE|0}') = '1');
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -138,10 +144,8 @@ begin
   finally
     PartsPage.Hide;
   end;
-  if PartsCode = 2 then
-    SuppressibleMsgBox('Roman is installed, but ffmpeg or the Visual C++ runtime is still missing.' + #13#10#13#10 + 'Open this folder and run setup.bat to see what to do:' + #13#10 + ExpandConstant('{app}'), mbInformation, MB_OK, IDOK)
-  else if PartsCode <> 0 then
-    SuppressibleMsgBox('Some parts of Roman could not be downloaded.' + #13#10#13#10 + 'Check your internet connection, then open this folder and run setup.bat:' + #13#10 + ExpandConstant('{app}'), mbError, MB_OK, IDOK);
+  if PartsCode <> 0 then
+    SuppressibleMsgBox('Some parts of Roman could not be downloaded yet.' + #13#10#13#10 + 'Check your internet connection, then open Roman to try again.', mbInformation, MB_OK, IDOK);
   if not HasWebView2 then
     SuppressibleMsgBox('Roman also needs the Microsoft WebView2 Runtime to show its window. Get it from:' + #13#10#13#10 + 'https://developer.microsoft.com/microsoft-edge/webview2/', mbInformation, MB_OK, IDOK);
 end;
@@ -152,4 +156,20 @@ begin
     Result := 0
   else
     Result := 20;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Lines: TArrayOfString;
+  Note: String;
+  I: Integer;
+begin
+  Note := ExpandConstant('{app}\bin\downloaded-by-roman.txt');
+  if (CurUninstallStep <> usUninstall) or not LoadStringsFromFile(Note, Lines) then
+    Exit;
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    if (Lines[I] = 'ffmpeg.exe') or (Lines[I] = 'ffprobe.exe') then
+      DeleteFile(ExpandConstant('{app}\bin\') + Lines[I]);
+  DeleteFile(Note);
+  RemoveDir(ExpandConstant('{app}\bin'));
 end;

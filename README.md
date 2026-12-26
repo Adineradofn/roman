@@ -49,6 +49,8 @@ The app comes in English and Indonesian, with a dark and a light theme.
 
 The installer includes Python and downloads the other parts Roman needs, including ffmpeg if you don't have it. It is not signed, so Windows may show "Windows protected your PC": choose **More info → Run anyway**. Uninstalling keeps your videos, settings and history.
 
+If a download fails or a part goes missing, open Roman again: it gets the missing parts and has a **Try again** button. This also works after you move or rename the folder.
+
 ### Updates
 
 - **Roman:** when it opens, Roman asks GitHub whether there is a new version and shows **Update now**. It downloads the update, checks that it is the published file, closes, updates and opens again by itself. Your videos, settings and history stay.
@@ -124,6 +126,8 @@ Copy the title and description, post the video yourself, then choose **Mark as p
 
 ## Netrunner Access — command line
 
+The installed app opens with `Roman.exe` and doesn't include `roman.vbs` or `roman.bat`; those are in the ZIP and source code.
+
 - App window: `roman.vbs` (no console) or `roman.bat`.
 - Text menu: `roman.bat cli`.
 - Full automatic pipeline: `scripts\run.bat`. It fetches, processes and renders to `videos/ready/` with your last Preview settings, without a hook. It uploads to YouTube only if you add your own upload keys and set `upload_review_only` to `false` in `config/config.json`.
@@ -154,7 +158,7 @@ roman/
 │  └─ config.example.json   setup.bat copies it to config.json for local settings
 ├─ docs/                    Notes
 ├─ gui/                     App pages (HTML, CSS, JavaScript)
-├─ installer/               Builds the release files (Inno Setup)
+├─ installer/               Builds the release files (Inno Setup) and Roman.exe
 ├─ scripts/                 Pipeline + app source
 ├─ tests/
 └─ videos/

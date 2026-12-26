@@ -68,6 +68,7 @@
       'dashboard.heading': 'Your videos at a glance',
       'dashboard.subtitle': 'Step by step: add → process → preview → post',
       'dashboard.no_ffmpeg': 'ffmpeg is missing, so Roman cannot cut or render videos yet. Run setup.bat to install it, then open Roman again.',
+      'dashboard.no_ffmpeg_installed': 'ffmpeg is missing, so Roman cannot cut or render videos yet. Close Roman and open it again to install it.',
       'dashboard.raw': 'Your videos',
       'dashboard.raw_note': 'Videos you added',
       'dashboard.cut': 'Ready to edit',
@@ -153,6 +154,7 @@
       'fetch.reason_convert': 'could not convert it to MP4.',
       'fetch.reason_copy': 'could not copy the file.',
       'fetch.reason_no_ffmpeg': 'ffmpeg is missing. Run setup.bat, then open Roman again.',
+      'fetch.reason_no_ffmpeg_installed': 'ffmpeg is missing. Close Roman and open it again.',
       'fetch.reason_unsupported': 'not a Twitch clip, Twitch stream or YouTube link.',
       'fetch.reason_download': 'the download failed.',
       'fetch.reason_other': 'something went wrong. See Logs & Status.',
@@ -330,6 +332,7 @@
       'dashboard.heading': 'Ringkasan videomu',
       'dashboard.subtitle': 'Videomu, langkah demi langkah: tambah → proses → pratinjau → posting',
       'dashboard.no_ffmpeg': 'ffmpeg belum ada, jadi Roman belum bisa memotong atau merender video. Jalankan setup.bat untuk memasangnya, lalu buka Roman lagi.',
+      'dashboard.no_ffmpeg_installed': 'ffmpeg belum ada, jadi Roman belum bisa memotong atau merender video. Tutup Roman, lalu buka lagi untuk memasangnya.',
       'dashboard.raw': 'Videomu',
       'dashboard.raw_note': 'Video yang kamu tambahkan',
       'dashboard.cut': 'Siap diedit',
@@ -415,6 +418,7 @@
       'fetch.reason_convert': 'tidak bisa diubah ke MP4.',
       'fetch.reason_copy': 'file tidak bisa disalin.',
       'fetch.reason_no_ffmpeg': 'ffmpeg belum ada. Jalankan setup.bat, lalu buka Roman lagi.',
+      'fetch.reason_no_ffmpeg_installed': 'ffmpeg belum ada. Tutup Roman, lalu buka lagi.',
       'fetch.reason_unsupported': 'bukan tautan clip Twitch, siaran Twitch, atau YouTube.',
       'fetch.reason_download': 'unduhan gagal.',
       'fetch.reason_other': 'terjadi kesalahan. Lihat Log & Status.',
@@ -624,6 +628,9 @@
     "Roman can only open its own folders.": "Roman hanya bisa membuka foldernya sendiri.",
     "This file does not exist yet.": "File ini belum ada.",
     "Some parts of Roman are missing. Run setup.bat, then open Roman again.": "Ada bagian Roman yang hilang. Jalankan setup.bat, lalu buka Roman lagi.",
+    "Some parts of Roman are missing. Close Roman and open it again.": "Ada bagian Roman yang hilang. Tutup Roman, lalu buka lagi.",
+    "ffmpeg was not found. Run setup.bat to install it, then open Roman again.": "ffmpeg tidak ditemukan. Jalankan setup.bat untuk memasangnya, lalu buka Roman lagi.",
+    "ffmpeg was not found. Close Roman and open it again to install it.": "ffmpeg tidak ditemukan. Tutup Roman, lalu buka lagi untuk memasangnya.",
     "There is nothing to stop.": "Tidak ada yang perlu dihentikan.",
     "Paste a link first.": "Tempel tautan dulu.",
     "The end must be after the start and inside the video.": "Akhirnya harus setelah awal dan masih di dalam video.",
@@ -829,7 +836,7 @@
         <button class="btn-ghost" data-action="refresh-dashboard"><span class="material-symbols-outlined text-[16px]">refresh</span>${esc(t('common.refresh'))}</button>
       </div>
 
-      ${d.ffmpeg_ready === false ? `<p class="panel panel-body mb-4 text-body-md text-light-error dark:text-dark-error" role="alert">${esc(t('dashboard.no_ffmpeg'))}</p>` : ''}
+      ${d.ffmpeg_ready === false ? `<p class="panel panel-body mb-4 text-body-md text-light-error dark:text-dark-error" role="alert">${esc(t(d.installed ? 'dashboard.no_ffmpeg_installed' : 'dashboard.no_ffmpeg'))}</p>` : ''}
       ${d.welcome ? welcomeBox(d.speech_ready) : ''}
 
       <div class="grid grid-cols-4 gap-4 mb-4">
@@ -1922,6 +1929,7 @@
     }
     try {
       state.boot = await apiCall('get_bootstrap');
+      document.getElementById('app-version').textContent = `v${state.boot.version}`;
       setTheme(state.boot.theme || 'dark');
       state.language = state.boot.language === 'id' ? 'id' : 'en';
       state.video_orientation = state.boot.video_orientation === 'horizontal' ? 'horizontal' : 'vertical';

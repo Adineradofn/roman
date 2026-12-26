@@ -10,6 +10,9 @@
 - Create env, install deps, check ffmpeg and the Visual C++ runtime: `setup.bat` (uses `requirements.txt`; `/auto` installs missing parts without asking).
 - Release files: `installer\build.ps1 -Version <x.y.z> -Iscc <path to ISCC.exe>` writes `Roman-Setup-<version>.exe` and `Roman-<version>.zip` to `dist/`. The installer adds Python to the app folder and runs `setup.bat /auto`; Python packages and ffmpeg are downloaded, not redistributed.
 - `setup.bat /auto` keeps a working `.venv` that was made with the same Python, so an update only downloads changed packages. Without `/auto` it rebuilds `.venv`.
+- `setup.bat` tries failed package downloads 3 times. When winget is missing or fails, `scripts/setup_parts.py` downloads ffmpeg (fixed version, SHA-256 checked) into `bin/`, or the Visual C++ runtime (Microsoft signature checked). It never replaces an existing ffmpeg.
+- `setup-unfinished` is locked while `setup.bat` runs and removed only on success. Exit codes: 0 done, 1 failed, 2 ffmpeg or the Visual C++ runtime is missing, 3 already running.
+- `Roman.exe` (`installer/launcher.cs`, compiled by `build.ps1`, installer only) opens the app. It runs `setup.bat /auto` in its own window first when `setup-unfinished` exists, `.venv` is missing or belongs to another folder, or the app stops with an error within 15 seconds. It writes `logs/setup.log`. Its text is English unless `ui_language` is `id`.
 - Pinned dependencies: `requirements.txt` (source of truth for installs). `yt-dlp` has a minimum version instead, because users can update it from the app.
 
 ## Updates

@@ -23,6 +23,13 @@ try {
   Move-Item "$stage\zip\Roman" "$stage\app"
   Get-ChildItem "$stage\app" -Recurse -Force -Filter ".gitkeep" | Remove-Item -Force
 
+  $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+  $code = (& git -C $root show "${Ref}:installer/launcher.cs") -join "`r`n"
+  [IO.File]::WriteAllText("$stage\launcher.cs", $code.Replace("0.0.0.0", "$Version.0"), [Text.Encoding]::UTF8)
+  & $csc /nologo /target:winexe /platform:x64 /optimize+ "/win32icon:$stage\app\assets\roman.ico" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/out:$stage\app\Roman.exe" "$stage\launcher.cs"
+  if ($LASTEXITCODE) { throw "Roman.exe could not be compiled" }
+  "roman.bat", "roman.vbs", "scripts\run_gui.bat", "scripts\run_gui_silent.vbs" | ForEach-Object { Remove-Item "$stage\app\$_" }
+
   $package = "$stage\python.nupkg"
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
   (New-Object Net.WebClient).DownloadFile("https://api.nuget.org/v3-flatcontainer/python/$pythonVersion/python.$pythonVersion.nupkg", $package)

@@ -12,9 +12,10 @@ from pathlib import Path
 
 try:
     import fonts
+    import runtime
     from hook_image import HOOK_FONT_SIZE, draw_hook, image_pad
 except ImportError:
-    from scripts import fonts
+    from scripts import fonts, runtime
     from scripts.hook_image import HOOK_FONT_SIZE, draw_hook, image_pad
 
 TARGET_WIDTH = 1080
@@ -460,7 +461,7 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
     """Render source with subtitles, background or face cam, and hook. Returns (ok, error)."""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
-        return False, "ffmpeg was not found. Run setup.bat to install it, then open Roman again."
+        return False, runtime.ffmpeg_missing_message()
     source = Path(source).resolve()
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)

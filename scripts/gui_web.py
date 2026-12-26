@@ -72,6 +72,8 @@ CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 BUSY = "Roman is still working on something. Wait until it is done, or click Stop."
 NOT_EDITABLE = "This video can't be edited. Process it first, then open it in Preview."
 UNKNOWN_CHOICE = "Roman doesn't know this choice. Close Roman and open it again."
+PARTS_MISSING = "Some parts of Roman are missing. Run setup.bat, then open Roman again."
+PARTS_MISSING_INSTALLED = "Some parts of Roman are missing. Close Roman and open it again."
 UPDATE_DOWNLOADER = "Update downloader"
 
 ALLOWED_OPEN_KEYS = {
@@ -518,6 +520,7 @@ class Api:
 
     def get_bootstrap(self):
         return {
+            "version": updates.VERSION,
             "theme": _load_theme_pref(),
             "language": _load_config_value("ui_language", "en", ("en", "id")),
             "video_orientation": _load_config_value("video_orientation", "vertical", ("vertical", "horizontal")),
@@ -569,10 +572,14 @@ class Api:
     def get_dashboard(self):
         c = _counts()
         posts = [post for clip in _post_clips() for post in clip["posts"]]
+        ffmpeg_ready = bool(shutil.which("ffmpeg") and shutil.which("ffprobe")) or runtime.add_ffmpeg_to_path()
+        if not ffmpeg_ready:
+            runtime.ask_for_setup()
         return {
             "counts": c,
             "recent": _recent_activity(),
-            "ffmpeg_ready": bool(shutil.which("ffmpeg") and shutil.which("ffprobe")) or runtime.add_ffmpeg_to_path(),
+            "ffmpeg_ready": ffmpeg_ready,
+            "installed": runtime.installed(),
             "welcome": c["final"] == 0 and _load_config_value("welcome_closed", "no") != "yes",
             "speech_ready": speech_model.installed(),
             "last_posted_at": max((post.get("at") or "" for post in posts), default="") or None,
@@ -986,7 +993,7 @@ class Api:
             if self.busy:
                 return {"ok": False, "error": BUSY}
             if not PY.exists():
-                return {"ok": False, "error": "Some parts of Roman are missing. Run setup.bat, then open Roman again."}
+                return {"ok": False, "error": PARTS_MISSING_INSTALLED if runtime.installed() else PARTS_MISSING}
             self.busy = True
             self.job_name = name
             self.job_lines = []
@@ -1263,7 +1270,7 @@ def main():
         raise SystemExit(1)
 
     window = webview.create_window(
-        title="Roman - Clip Pipeline",
+        title=f"Roman - Clip Pipeline - v{updates.VERSION}",
         url=index.resolve().as_uri(),
         js_api=api,
         width=1440,
