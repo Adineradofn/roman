@@ -1114,6 +1114,22 @@ class Api:
         request.write_text(json.dumps({"text": str(text)[:speak.MAX_TEXT], "voice": voice, "speed": speed}), encoding="utf-8")
         return self._start_job([str(SCRIPTS_DIR / "speak.py"), str(request)], "Make voice")
 
+    def keep_voice(self, name):
+        """Keep a typed voice after the user listened to it."""
+        try:
+            return {"ok": True, "file": sound.keep_trial(name)}
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        except OSError:
+            return {"ok": False, "error": sound.TRIAL_GONE}
+
+    def discard_voice(self, name):
+        try:
+            sound.discard(name)
+        except OSError:
+            pass
+        return {"ok": True}
+
     def save_say_words(self, words):
         try:
             return {"ok": True, "words": speak.save_sounds(words)}
@@ -1560,6 +1576,7 @@ def main():
         raise SystemExit(1)
 
     updates.clear_downloads()
+    sound.clear_trials()
     api = Api()
     index = GUI_DIR / "index.html"
     if not index.exists():

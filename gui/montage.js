@@ -1,6 +1,6 @@
 (() => {
   const D = window.romanDraw;
-  const state = { data: null, target: null, bound: false, visible: false, selected: null, saving: Promise.resolve(), saveTimer: 0, dirty: false, turn: 0, language: '', gains: {}, chosen: [], adding: false, dragged: null, deleteArmed: false, seeking: false };
+  const state = { data: null, target: null, bound: false, visible: false, selected: null, saving: Promise.resolve(true), saveTimer: 0, dirty: false, turn: 0, language: '', gains: {}, chosen: [], adding: false, dragged: null, deleteArmed: false, seeking: false };
 
   const i18n = {
     en: {
@@ -336,6 +336,7 @@
         $('montage-note').textContent = t('saved');
         return true;
       } catch (e) {
+        if (state.data?.target === target) state.dirty = true;
         $('montage-note').textContent = '';
         toast(t('save_error', { error: e.message || e }), 'error');
         return false;

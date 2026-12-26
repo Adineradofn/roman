@@ -40,6 +40,7 @@ MOST_ITEMS = 40
 MIX_TIMEOUT = 1800
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 BAD_FILE = "This file has no sound that Roman can use. Choose another one."
+TRIAL_GONE = "This voice is gone. Click Listen to make it again."
 _lock = threading.Lock()
 
 
@@ -181,6 +182,31 @@ def add_file(source, kind, name=""):
     finally:
         part.unlink(missing_ok=True)
     return {"file": target.name, "name": str(name or source.stem)[:120], "seconds": round(look.video_details(target)["duration"], 2)}
+
+
+def keep_trial(name):
+    """Turn a voice the user listened to into one that stays."""
+    path = file_path(name)
+    if not path or not path.name.startswith("trial-"):
+        raise ValueError(TRIAL_GONE)
+    kept = path.with_name(path.name.replace("trial-", "voice-", 1))
+    os.replace(path, kept)
+    return kept.name
+
+
+def discard(name):
+    """Delete a voice that no video uses."""
+    path = file_path(name)
+    if path and path.name.startswith(("trial-", "voice-")) and path.name not in used_files():
+        path.unlink(missing_ok=True)
+
+
+def clear_trials():
+    for path in FILES_DIR.glob("trial-*"):
+        try:
+            path.unlink()
+        except OSError:
+            continue
 
 
 def joined(parts):

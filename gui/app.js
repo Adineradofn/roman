@@ -726,6 +726,7 @@
     "This file has no sound that Roman can use. Choose another one.": "File ini tidak punya suara yang bisa dipakai Roman. Pilih yang lain.",
     "Type something for the voice to say.": "Ketik dulu sesuatu untuk dibacakan.",
     "Turn on Keep mostly voices again. Its sound is missing.": "Nyalakan lagi Utamakan suara orang. Suaranya hilang.",
+    "This voice is gone. Click Listen to make it again.": "Suara ini sudah tidak ada. Klik Dengarkan untuk membuatnya lagi.",
     "This clip has no sound.": "Clip ini tidak punya suara.",
     "Choose at least one video.": "Pilih minimal satu video.",
     "Roman did not start completely. Close it and open it again.": "Roman belum terbuka sepenuhnya. Tutup, lalu buka lagi.",

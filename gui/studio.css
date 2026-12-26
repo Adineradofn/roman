@@ -95,3 +95,7 @@ html:not(.dark) .clip-card, html:not(.dark) .storage-list, html:not(.dark) .stor
 html:not(.dark) .clip-card:has(input:checked) { border-color: #D9C900; box-shadow: 0 0 0 1px #D9C900; }
 html:not(.dark) .storage-list li.group { color: #5E6268; background: #ECEDE9; }
 html:not(.dark) .lane-block.trim i { background: rgb(0 0 0 / 0.35); }
+.voice-choice { display: flex; align-items: center; gap: 6px; }
+.voice-choice .select { flex: 1; min-width: 0; }
+.voice-trial { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid #00D9E8; border-radius: 4px; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+html:not(.dark) .voice-trial { border-color: #008F9A; }

@@ -350,7 +350,7 @@ def main(argv=None):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "voice.wav"
             speak(request["text"], request.get("voice"), request.get("speed"), output, lambda percent: print(f"ROMAN_PROGRESS {percent}", flush=True))
-            added = sound.add_file(output, "voice", name)
+            added = sound.add_file(output, "trial", name)
         result = {"name": name, "status": "spoken", "reason": "", "detail": added}
         log(f"Voice-over ready: {added['file']} ({added['seconds']:.1f}s)")
     except speech_model.SpeechModelError as exc:

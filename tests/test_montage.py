@@ -99,6 +99,17 @@ class TrimAndZoomTests(unittest.TestCase):
         np.testing.assert_allclose(shown, sound.quieter_at(np.array(times), parts), atol=1e-6)
 
 
+class ButtonTests(unittest.TestCase):
+    def test_nothing_to_save_counts_as_saved(self):
+        for name in ("montage.js", "audio.js", "preview.js", "app.js"):
+            source = (GUI / name).read_text(encoding="utf-8")
+            self.assertIn("saving: Promise.resolve(true)", source, name)
+            self.assertNotIn("saving: Promise.resolve()", source, name)
+
+    def test_every_voice_has_an_example(self):
+        self.assertEqual({path.stem for path in (GUI / "voices").glob("*.m4a")}, set(speak.VOICES))
+
+
 class RecipeTests(ProjectCase):
     def test_a_montage_never_changes_the_clip(self):
         self.write_cut("a", 10, trim={"start": 1, "end": 9})
@@ -229,6 +240,21 @@ class SoundTests(ProjectCase):
         self.assertLess(level(output, 2.3, 3.2, 440), level(output, 5, 5.9, 440) * 0.5)
         self.assertAlmostEqual(look.video_details(output)["duration"], 6, delta=0.05)
         self.assertEqual([path.name for path in self.tmp.glob("_roman*")], [])
+
+    def test_a_typed_voice_stays_only_when_it_is_added(self):
+        files = self.sounds / "files"
+        for name in ("trial-a.wav", "trial-b.wav", "trial-c.wav"):
+            (files / name).write_bytes(b"x")
+        self.assertEqual(sound.keep_trial("trial-a.wav"), "voice-a.wav")
+        for name in ("trial-a.wav", "music.wav", "../video.mp4"):
+            with self.assertRaisesRegex(ValueError, "gone"):
+                sound.keep_trial(name)
+        sound.save("clip", {"voices": [{"file": "voice-a.wav", "seconds": 1}]})
+        for name in ("voice-a.wav", "trial-b.wav", "music.wav", "missing.wav"):
+            sound.discard(name)
+        self.assertEqual({path.name for path in files.iterdir()}, {"voice-a.wav", "trial-c.wav", "music.wav", "voice.wav"})
+        sound.clear_trials()
+        self.assertFalse((files / "trial-c.wav").exists())
 
     def test_a_file_without_sound_is_refused(self):
         bad = self.tmp / "bad.mp3"

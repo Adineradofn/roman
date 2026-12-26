@@ -1,6 +1,6 @@
 (() => {
   const D = window.romanDraw;
-  const state = { data: null, target: null, bound: false, visible: false, language: '', saving: Promise.resolve(), saveTimer: 0, dirty: false, turn: 0, selected: null, seeking: false, recorder: null, waiting: null, making: null, voice: '', speed: 1, headphones: false, gains: {} };
+  const state = { data: null, target: null, bound: false, visible: false, language: '', saving: Promise.resolve(true), saveTimer: 0, dirty: false, turn: 0, selected: null, seeking: false, recorder: null, making: null, trial: null, adding: false, heard: '', editing: null, voice: '', speed: 1, headphones: false, gains: {} };
 
   const i18n = {
     en: {
@@ -48,12 +48,23 @@
       'type_placeholder': 'Number one: watch what happens next...',
       'type_voice': 'Voice',
       'type_speed': 'Speed',
-      'type_make': 'Make voice',
-      'type_again': 'Make it again',
+      'type_make': 'Listen',
+      'type_empty': 'Type something for the voice to say first.',
+      'trial_note': '{seconds} long. Pause the video where it should start, then add it.',
+      'trial_replace_note': '{seconds} long. It takes the place of the voice you are editing.',
+      'trial_old': 'You changed something. Click Listen to hear it again.',
+      'trial_play': 'Play again',
+      'trial_stop': 'Stop',
+      'trial_add': 'Add to video',
+      'trial_replace': 'Replace',
+      'trial_discard': 'Discard',
+      'trial_added': 'Added at {time}.',
+      'trial_replaced': 'The voice was replaced.',
+      'trial_error': 'This voice can\'t be played.',
+      'sample': 'Hear an example of this voice',
       'type_new': 'New text',
       'type_edit': 'Edit text',
       'type_making': 'Making the voice...',
-      'type_done': 'The voice-over is ready.',
       'american': 'American',
       'british': 'British',
       'female': 'female',
@@ -122,12 +133,23 @@
       'type_placeholder': 'Number one: watch what happens next...',
       'type_voice': 'Suara',
       'type_speed': 'Kecepatan',
-      'type_make': 'Buat suara',
-      'type_again': 'Buat lagi',
+      'type_make': 'Dengarkan',
+      'type_empty': 'Ketik dulu sesuatu untuk dibacakan.',
+      'trial_note': 'Panjangnya {seconds}. Jeda video di tempat suara harus mulai, lalu tambahkan.',
+      'trial_replace_note': 'Panjangnya {seconds}. Ini menggantikan suara yang sedang kamu ubah.',
+      'trial_old': 'Ada yang kamu ubah. Klik Dengarkan untuk mendengarnya lagi.',
+      'trial_play': 'Putar lagi',
+      'trial_stop': 'Berhenti',
+      'trial_add': 'Tambahkan ke video',
+      'trial_replace': 'Ganti',
+      'trial_discard': 'Buang',
+      'trial_added': 'Ditambahkan di {time}.',
+      'trial_replaced': 'Suaranya sudah diganti.',
+      'trial_error': 'Suara ini tidak bisa diputar.',
+      'sample': 'Dengarkan contoh suara ini',
       'type_new': 'Teks baru',
       'type_edit': 'Ubah teks',
       'type_making': 'Membuat suara...',
-      'type_done': 'Suaranya sudah jadi.',
       'american': 'Amerika',
       'british': 'Inggris',
       'female': 'perempuan',
@@ -163,6 +185,7 @@
   const $ = (id) => document.getElementById(id);
   const toast = (text, kind) => window.romanApp.toast(text, kind);
   const sound = () => state.data?.sound;
+  const voiceSound = new Audio();
   let player = null;
   let lanes = null;
 
@@ -216,10 +239,15 @@
             <div class="panel-body preview-fields">
               <div><label class="field-label" for="voice-text" data-text="type_text"></label><textarea id="voice-text" class="textarea voice-text" rows="3"></textarea></div>
               <div class="fall-row">
-                <div><label class="field-label" for="voice-voice" data-text="type_voice"></label><select id="voice-voice" class="select"></select></div>
+                <div><label class="field-label" for="voice-voice" data-text="type_voice"></label><div class="voice-choice"><select id="voice-voice" class="select"></select><button type="button" class="icon-btn" id="voice-sample" data-do="sample"></button></div></div>
                 <div><div class="field-row"><label class="field-label mb-0" for="voice-speed" data-text="type_speed"></label><span id="voice-speed-value" class="mono text-body-sm"></span></div><input id="voice-speed" type="range" step="0.05" class="slider"></div>
               </div>
-              <div class="flex flex-wrap gap-2"><button type="button" class="btn-primary" data-do="speak" data-busy-disable>${icon('record_voice_over', 18)}<span id="voice-make"></span></button><button type="button" class="btn-ghost" data-do="new-text" id="voice-new" data-text="type_new"></button></div>
+              <div class="flex flex-wrap gap-2"><button type="button" class="btn-primary" data-do="speak" data-busy-disable>${icon('hearing', 18)}<span id="voice-make"></span></button><button type="button" class="btn-ghost" data-do="new-text" id="voice-new" data-text="type_new"></button></div>
+              <div id="voice-trial" class="voice-trial" role="status" hidden>
+                <p id="trial-name" class="font-semibold"></p>
+                <p id="trial-note" class="small-note"></p>
+                <div class="flex flex-wrap gap-2"><button type="button" class="btn-ghost" data-do="trial-play" id="trial-play"></button><button type="button" class="btn-primary" data-do="trial-add" id="trial-add"></button><button type="button" class="btn-ghost" data-do="trial-discard" data-text="trial_discard"></button></div>
+              </div>
               <details class="say-words"><summary data-text="words"></summary><p class="small-note" data-text="words_note"></p><div id="say-list"></div><button type="button" class="btn-ghost" data-do="add-word">${icon('add')}<span data-text="words_add"></span></button></details>
             </div>
           </section>
@@ -240,6 +268,7 @@
     playState();
     muteState();
     recordState();
+    renderHeard();
   }
 
   function playState() {
@@ -304,7 +333,7 @@
 
   async function saveWords() {
     const words = Object.fromEntries([...$('say-list').children].map((row) => [...row.querySelectorAll('input')].map((input) => input.value.trim())).filter(([word, says]) => word && says));
-    try { state.data.say_words = (await apiCall('save_say_words', words)).words; } catch (e) { toast(t('save_error', { error: e.message || e }), 'error'); }
+    try { state.data.say_words = (await apiCall('save_say_words', words)).words; renderTrial(); } catch (e) { toast(t('save_error', { error: e.message || e }), 'error'); }
   }
 
   function renderType() {
@@ -316,9 +345,9 @@
     $('voice-speed').value = String(state.speed);
     $('voice-speed-value').textContent = `${state.speed.toFixed(2)}x`;
     $('voice-text').maxLength = d.text_limit;
-    const editing = Number.isInteger(state.editing) && sound()?.voices[state.editing];
-    $('voice-make').textContent = t(state.making ? 'type_making' : editing ? 'type_again' : 'type_make');
-    $('voice-new').hidden = !editing;
+    $('voice-make').textContent = t(state.making ? 'type_making' : 'type_make');
+    $('voice-new').hidden = !edited();
+    renderTrial();
   }
 
   function render() {
@@ -367,6 +396,7 @@
         if (!state.dirty) $('audio-note').textContent = t('saved');
         return true;
       } catch (e) {
+        if (state.data?.target === target) state.dirty = true;
         toast(t('save_error', { error: e.message || e }), 'error');
         return false;
       }
@@ -437,42 +467,119 @@
     recorder.start(1000);
   }
 
+  const wanted = () => ({ text: $('voice-text').value.trim(), voice: $('voice-voice').value, speed: state.speed, words: JSON.stringify(state.data.say_words) });
+  const edited = () => sound()?.voices.find((voice) => voice.file === state.editing);
+
+  function hear(url, kind) {
+    const same = state.heard === kind && !voiceSound.paused;
+    hush();
+    if (same) return;
+    player.pause();
+    state.heard = kind;
+    voiceSound.src = url;
+    voiceSound.play().catch((e) => { if (e.name !== 'AbortError') toast(t('trial_error'), 'error'); hush(); });
+    renderHeard();
+  }
+
+  function hush() {
+    voiceSound.pause();
+    state.heard = '';
+    renderHeard();
+  }
+
+  function renderHeard() {
+    if (!state.bound) return;
+    const button = (el, on, text) => { el.innerHTML = `${icon(on ? 'stop' : 'play_arrow')}<span>${esc(text)}</span>`; };
+    button($('trial-play'), state.heard === 'trial', t(state.heard === 'trial' ? 'trial_stop' : 'trial_play'));
+    const sample = $('voice-sample');
+    const on = state.heard === 'sample';
+    sample.innerHTML = icon(on ? 'stop' : 'play_arrow', 18);
+    sample.title = t(on ? 'trial_stop' : 'sample');
+    sample.setAttribute('aria-label', sample.title);
+  }
+
+  function renderTrial() {
+    const trial = state.trial;
+    $('voice-trial').hidden = !trial;
+    if (!trial) return;
+    const now = wanted();
+    const old = Object.keys(now).some((key) => now[key] !== trial[key]);
+    $('trial-name').textContent = trial.item.name;
+    $('trial-note').textContent = old ? t('trial_old') : t(edited() ? 'trial_replace_note' : 'trial_note', { seconds: t('seconds', { count: trial.item.seconds.toFixed(1) }) });
+    $('trial-add').textContent = t(edited() ? 'trial_replace' : 'trial_add');
+    $('trial-add').disabled = old || state.adding;
+    renderHeard();
+  }
+
+  const forget = (file) => window.pywebview.api.discard_voice(file).catch(() => {});
+
+  function discardTrial() {
+    if (!state.trial) return;
+    if (state.heard === 'trial') hush();
+    forget(state.trial.item.file);
+    state.trial = null;
+    renderTrial();
+  }
+
   async function speak() {
-    const text = $('voice-text').value.trim();
-    if (!text) { $('voice-text').focus(); return; }
+    if (!wanted().text) { toast(t('type_empty'), 'warn'); $('voice-text').focus(); return; }
     await saveWords();
-    if (!(await flush())) return;
-    const old = Number.isInteger(state.editing) ? sound().voices[state.editing] : null;
-    const request = { target: state.data.target, text, voice: $('voice-voice').value, speed: state.speed, at: old ? old.at : player.time, replace: old?.file || '', volume: old?.volume ?? 100 };
-    const r = await window.romanApp.runAction(() => window.pywebview.api.make_voice(text, request.voice, request.speed).then((answer) => ({ ...answer, error: answer.error && window.romanError(answer.error) })));
+    const request = wanted();
+    hush();
+    player.pause();
+    const r = await window.romanApp.runAction(() => window.pywebview.api.make_voice(request.text, request.voice, request.speed).then((answer) => ({ ...answer, error: answer.error && window.romanError(answer.error) })));
     if (!r?.ok) return;
     state.making = request;
     renderType();
   }
 
-  async function voiceMade(job) {
+  function voiceMade(job) {
     const request = state.making;
     const result = (job.results || [])[0];
     state.making = null;
-    if (state.data) renderType();
+    if (state.data?.target) renderType();
     if (!request || job.stopped) return;
     if (result?.status !== 'spoken') {
       const reason = result?.status === 'sound_tool' ? t(`sound_${result.reason === 'space' ? 'space' : 'internet'}`) : t('voice_failed', { error: window.romanError(result?.detail || '') });
       toast(reason, 'error');
       return;
     }
-    const item = { ...result.detail, text: request.text, voice: request.voice, speed: request.speed, volume: request.volume, at: request.at };
-    if (state.data?.target !== request.target) return;
+    discardTrial();
+    state.trial = { ...request, item: result.detail };
     state.data.voice_ready = true;
-    const kept = sound().voices.filter((voice) => voice.file !== request.replace);
-    sound().voices = kept;
-    state.editing = null;
-    addVoice(item, item.at);
-    $('voice-text').value = '';
     renderType();
-    toast(t('type_done'), 'success');
-    await flush();
-    if (state.visible) listen(sound().voices.findIndex((voice) => voice.file === item.file));
+    if (state.visible && !state.recorder) {
+      $('voice-trial').scrollIntoView({ block: 'nearest' });
+      hear(`${state.data.sound_files}/${encodeURIComponent(result.detail.file)}`, 'trial');
+    }
+  }
+
+  async function addTrial() {
+    const { trial } = state;
+    if (!trial || state.adding) return;
+    const { target } = state.data;
+    const old = edited();
+    const at = old ? old.at : Math.max(0, Math.min(player.time, player.length - 0.1));
+    hush();
+    state.adding = true;
+    renderTrial();
+    try {
+      const { file } = await apiCall('keep_voice', trial.item.file);
+      state.trial = null;
+      if (state.data.target !== target) return;
+      if (old) sound().voices = sound().voices.filter((voice) => voice.file !== old.file);
+      addVoice({ ...trial.item, file, text: trial.text, voice: trial.voice, speed: trial.speed, volume: old?.volume ?? 100 }, at);
+      state.editing = null;
+      $('voice-text').value = '';
+      toast(t(old ? 'trial_replaced' : 'trial_added', { time: D.clock(at, true) }), 'success');
+      if ((await flush()) && old) forget(old.file);
+    } catch (e) {
+      state.trial = null;
+      toast(String(e.message || e), 'error');
+    } finally {
+      state.adding = false;
+      renderType();
+    }
   }
 
   async function listen(index) {
@@ -495,13 +602,17 @@
     'add-voice': () => addFile('voice'),
     record,
     speak,
+    sample: () => hear(`./voices/${$('voice-voice').value}.m4a`, 'sample'),
+    'trial-play': () => hear(`${state.data.sound_files}/${encodeURIComponent(state.trial.item.file)}`, 'trial'),
+    'trial-add': addTrial,
+    'trial-discard': discardTrial,
     'new-text': () => { state.editing = null; $('voice-text').value = ''; renderType(); },
     'add-word': () => { state.newWord = true; renderWords(); state.newWord = false; $('say-list').lastElementChild.querySelector('input').focus(); },
     'remove-word': (button) => { button.closest('.say-row').remove(); saveWords(); },
     listen: (button) => listen(Number(button.dataset.index)),
     edit: (button) => {
-      state.editing = Number(button.dataset.index);
-      const item = sound().voices[state.editing];
+      const item = sound().voices[Number(button.dataset.index)];
+      state.editing = item.file;
       Object.assign(state, { voice: item.voice, speed: item.speed || 1 });
       $('voice-text').value = item.text;
       renderType();
@@ -519,7 +630,7 @@
   function bind() {
     build();
     player = new window.romanPlayer.RomanPlayer($('audio-stage'), {
-      onTime: showTime, onState: (playing) => { playState(); if (!playing && state.recorder) state.recorder.stop(); }, onError: (error) => toast(t('play_error', { error }), 'error'),
+      onTime: showTime, onState: (playing) => { playState(); if (playing && state.heard) hush(); if (!playing && state.recorder) state.recorder.stop(); }, onError: (error) => toast(t('play_error', { error }), 'error'),
     });
     const lane = (id, kind) => D.createLane($(id), {
       onSeek: (at) => player.seek(at),
@@ -550,8 +661,10 @@
     $('audio-clip-volume').addEventListener('input', (e) => { sound().clip_volume = Number(e.target.value); $('audio-clip-value').textContent = `${e.target.value}%`; changed(400, false); });
     $('audio-quieter').addEventListener('change', (e) => { sound().quieter = e.target.checked; changed(); });
     $('audio-headphones').addEventListener('change', (e) => { state.headphones = e.target.checked; });
-    $('voice-voice').addEventListener('change', (e) => { state.voice = e.target.value; });
-    $('voice-speed').addEventListener('input', (e) => { state.speed = Number(e.target.value); $('voice-speed-value').textContent = `${state.speed.toFixed(2)}x`; });
+    $('voice-voice').addEventListener('change', (e) => { state.voice = e.target.value; if (state.heard === 'sample') hush(); renderTrial(); });
+    $('voice-text').addEventListener('input', renderTrial);
+    voiceSound.addEventListener('ended', hush);
+    $('voice-speed').addEventListener('input', (e) => { state.speed = Number(e.target.value); $('voice-speed-value').textContent = `${state.speed.toFixed(2)}x`; renderTrial(); });
     $('audio-play').addEventListener('click', () => player.toggle());
     $('audio-stage').addEventListener('click', () => player.toggle());
     $('audio-mute').addEventListener('click', () => { player.setMuted(!player.muted); muteState(); });
@@ -577,7 +690,6 @@
       const gains = () => (d.timeline?.items || []).forEach((item) => { item.gain = montage ? state.gains[item.clip] ?? 0 : 0; });
       gains();
       player.load(d.timeline, d.sound, { ducking: d.ducking, files: d.sound_files, ...(same ? {} : { time: 0 }) });
-      if (!d.job?.busy) state.making = null;
       render();
       showTime(player.time);
       const missing = montage ? [...new Set(d.timeline.items.map((item) => item.clip))].filter((clip) => !(clip in state.gains)) : [];
@@ -603,6 +715,7 @@
   function leave() {
     if (!state.bound || !state.visible) return;
     state.recorder?.stop();
+    hush();
     state.visible = false;
     state.turn++;
     flush();

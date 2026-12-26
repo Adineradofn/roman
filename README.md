@@ -136,7 +136,7 @@ Choose a montage or a single clip, then add sound:
 
 - **Music:** add your own file, then set its volume, where the song starts, how it fades, and whether it repeats.
 - **Record** your voice while the video plays, or add a recording. The video is muted while you record, unless you say that you use headphones.
-- **Type a voice-over:** choose one of the English voices and a speed. Everything runs on your PC; the first time, Roman downloads the voices (about 115 MB). If a name sounds wrong, write how it should sound under **How to say difficult words**.
+- **Type a voice-over:** choose one of the English voices and a speed, then click **Listen**. Nothing changes in your video until you click **Add to video**, which puts the voice where the video is paused. Everything runs on your PC; the first time, Roman downloads the voices (about 115 MB). If a name sounds wrong, write how it should sound under **How to say difficult words**.
 - Drag music and voice-overs on the bars to move them. The music gets quieter when someone talks.
 
 Then go back to Montage or Preview to make the video.
