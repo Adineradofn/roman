@@ -12,6 +12,12 @@
   <img src="https://img.shields.io/badge/runs-locally-FF003C?style=for-the-badge&labelColor=0B0B0F" alt="Runs locally">
 </p>
 
+<p align="center">
+  <img src=".github/roman-demo.gif" width="800" alt="Roman turning a raw video into a finished short with subtitles and a hook">
+</p>
+
+<p align="center"><sub>Sample footage (edited): <a href="https://mango.blender.org">Tears of Steel</a>, © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></sub></p>
+
 > _"Wake the f\*\*\* up, Samurai. We have a city to burn."_ — Johnny Silverhand, _Cyberpunk 2077_
 
 Got raw footage, choom? Jack it in. **Roman** cuts the dead air, writes the subtitles, adds a hook and renders a video that's ready to post.
