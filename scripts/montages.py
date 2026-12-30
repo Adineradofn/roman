@@ -60,9 +60,11 @@ def clean(data):
             kept["label"] = _text(item["label"], look.HOOK_MAX_CHARS)
         if isinstance(item.get("trim"), dict):
             kept["trim"] = item["trim"]
+        if isinstance(item.get("cuts"), list):
+            kept["cuts"] = item["cuts"]
         if isinstance(item.get("zooms"), list):
             kept["zooms"] = item["zooms"]
-        if ("trim" in kept or "zooms" in kept) and item.get("length") is not None:
+        if ("trim" in kept or "cuts" in kept or "zooms" in kept) and item.get("length") is not None:
             kept["length"] = item["length"]
         items.append(kept)
     margin = data.get("margin_v")
@@ -155,10 +157,10 @@ def settings(recipe):
 
 
 def merged(item, data):
-    """The cut data of one item, with the trim and zooms chosen in the montage."""
+    """The cut data of one item, with the trim, cuts and zooms chosen in the montage."""
     duration = float(data.get("duration") or 0)
     same = item.get("length") is None or abs(float(item["length"]) - duration) < 0.05
-    return {**data, **({key: item[key] for key in ("trim", "zooms") if key in item} if same else {})}
+    return {**data, **({key: item[key] for key in ("trim", "cuts", "zooms") if key in item} if same else {})}
 
 
 def _source(clip_id):

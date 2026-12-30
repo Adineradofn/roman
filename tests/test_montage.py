@@ -81,6 +81,29 @@ class TrimAndZoomTests(unittest.TestCase):
         self.assertEqual([(item["text"], item["start"], item["end"], item["words"]) for item in part["captions"]], [("kept", 1, 4, [1])])
         self.assertEqual([(item["start"], item["end"]) for item in part["zooms"]], [(0, 2)])
 
+    def test_inner_cuts_remap_captions_zooms_and_duration(self):
+        self.assertEqual(look.clean_cuts([{"start": 2, "end": 5}, {"start": 4, "end": 6}, {"start": 8, "end": 8.01}], 10), [{"start": 2, "end": 6}])
+        self.assertEqual(look.clean_cuts([{"start": 0, "end": 9.5}], 10), [])
+        data = {
+            "duration": 10,
+            "cuts": [{"start": 3, "end": 5}],
+            "bursts": [],
+            "zooms": [{"start": 6, "end": 8, "x": 0.5, "y": 0.5}],
+            "captions": [
+                {"start": 1, "end": 2.5, "text": "before", "words": [1, 1.5]},
+                {"start": 3.5, "end": 4.5, "text": "cut"},
+                {"start": 6, "end": 8, "text": "after", "words": [6, 7]},
+            ],
+        }
+        part = look.played_part(data)
+        self.assertEqual(part["kept"], [(0.0, 3.0), (5.0, 10.0)])
+        self.assertEqual(part["duration"], 8.0)
+        self.assertEqual([(item["text"], item["start"], item["end"], item.get("words")) for item in part["captions"]], [
+            ("before", 1, 2.5, [1, 1.5]),
+            ("after", 4.0, 6.0, [4.0, 5.0]),
+        ])
+        self.assertEqual([(item["start"], item["end"]) for item in part["zooms"]], [(4.0, 6.0)])
+
     def test_suggested_zooms_are_during_speech(self):
         zooms = look.suggest_zooms({"duration": 30, "bursts": [{"start": 3, "end": 6, "text": "a"}, {"start": 20, "end": 23, "text": "b"}]}, 0.2, 0.3)
         self.assertEqual([(zoom["start"], zoom["end"]) for zoom in zooms], [(3, 6.3), (20, 23.3)])

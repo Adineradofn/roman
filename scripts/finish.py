@@ -105,7 +105,7 @@ def finish_clip(clip_id, settings):
     try:
         ok, error = look.render_look(
             look.cut_paths(CUT_DIR, clip_id)[0], part["captions"], picture, hook=hook, face=data.get("face"),
-            start=part["start"], end=part["end"] if part["trimmed"] else None, zooms=part["zooms"], voices=voices_of(clip_id, data), **settings,
+            start=part["start"], end=part["end"] if (part["trimmed"] or part["cuts"]) else None, cuts=part["cuts"], zooms=part["zooms"], voices=voices_of(clip_id, data), **settings,
         )
         if not ok:
             raise RuntimeError(error)

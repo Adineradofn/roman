@@ -208,6 +208,43 @@ def clean_trim(trim, duration):
     return None if start < 0.05 and end > duration - 0.05 else {"start": round(start, 2), "end": round(end, 2)}
 
 
+def clean_cuts(cuts, duration, trim=None):
+    """Return sorted, non-overlapping removed ranges inside trim."""
+    start, end = (trim["start"], trim["end"]) if trim else (0.0, duration)
+    found = []
+    for item in cuts if isinstance(cuts, list) else []:
+        if not isinstance(item, dict):
+            continue
+        left, right = _number(item.get("start"), start, end), _number(item.get("end"), start, end)
+        if left is not None and right is not None and right - left >= 0.05:
+            found.append([round(left, 2), round(right, 2)])
+    merged = []
+    for left, right in sorted(found):
+        if merged and left <= merged[-1][1] + 0.01:
+            merged[-1][1] = max(merged[-1][1], right)
+        else:
+            merged.append([left, right])
+    kept = (end - start) - sum(right - left for left, right in merged)
+    if kept < min(TRIM_LEAST, duration):
+        return []
+    return [{"start": left, "end": right} for left, right in merged]
+
+
+def kept_ranges(start, end, cuts):
+    """Return kept (start, end) intervals inside [start, end] after removing cuts."""
+    result, cursor = [], float(start)
+    for item in cuts or []:
+        left, right = float(item["start"]), float(item["end"])
+        if right <= cursor or left >= end:
+            continue
+        if left - cursor >= 0.05:
+            result.append((round(cursor, 3), round(min(left, end), 3)))
+        cursor = max(cursor, right)
+    if end - cursor >= 0.05:
+        result.append((round(cursor, 3), round(float(end), 3)))
+    return result or [(round(float(start), 3), round(float(end), 3))]
+
+
 def clean_zooms(zooms, duration):
     """Return valid zooms in order, without overlap. x and y are the middle, as parts of the picture."""
     clean = []
@@ -236,20 +273,34 @@ def clean_voices(voices):
 
 
 def played_part(data):
-    """What is left of a cut after trimming: start, end, captions and zooms, timed from the new start."""
+    """What is left of a cut after trimming and removing inner cuts, timed from the new start."""
     duration = float(data.get("duration") or 0)
     trim = clean_trim(data.get("trim"), duration)
     start, end = (trim["start"], trim["end"]) if trim else (0.0, duration)
+    cuts = clean_cuts(data.get("cuts"), duration, trim)
+    kept = kept_ranges(start, end, cuts)
+    total = round(sum(stop - begin for begin, stop in kept), 3)
 
-    def move(item):
-        moved = {**item, "start": round(max(0.0, item["start"] - start), 3), "end": round(min(end, item["end"]) - start, 3)}
-        return {**moved, "words": [round(max(0.0, at - start), 3) for at in item["words"]]} if item.get("words") else moved
+    def map_items(items, min_keep):
+        if len(kept) == 1 and not trim:
+            return items
+        mapped = []
+        for item in items:
+            offset = 0.0
+            for begin, stop in kept:
+                part_len = stop - begin
+                overlap_s, overlap_e = max(begin, item["start"]), min(stop, item["end"])
+                if overlap_e - overlap_s >= min_keep:
+                    moved = {**item, "start": round(offset + overlap_s - begin, 3), "end": round(offset + overlap_e - begin, 3)}
+                    if item.get("words"):
+                        moved["words"] = [round(offset + max(begin, at) - begin, 3) for at in item["words"]]
+                    mapped.append(moved)
+                offset += part_len
+        return mapped
 
-    captions = shown_captions(data)
-    if trim:
-        captions = [move(item) for item in captions if min(end, item["end"]) - max(start, item["start"]) > 0.1]
-    zooms = [move(item) for item in clean_zooms(data.get("zooms"), duration) if min(end, item["end"]) - max(start, item["start"]) >= ZOOM_SECONDS_MIN]
-    return {"start": start, "end": end, "trimmed": trim is not None, "captions": captions, "zooms": zooms}
+    captions = map_items(shown_captions(data), 0.1)
+    zooms = map_items(clean_zooms(data.get("zooms"), duration), ZOOM_SECONDS_MIN)
+    return {"start": start, "end": end, "trimmed": trim is not None, "cuts": cuts, "kept": kept, "duration": total, "captions": captions, "zooms": zooms}
 
 
 def suggest_zooms(data, x, y):
@@ -290,16 +341,17 @@ def zoom_filter(zooms, rate):
     return f"perspective={places}:interpolation=cubic:sense=source:eval=frame"
 
 
-def sound_filter(details, seconds, voices=None, gain=0.0):
+def sound_filter(details, seconds, voices=None, gain=0.0, input_label="[0:a:0]", voices_label=None):
     """Return the filter for the sound of one clip. voices is (input number, strength) of the voices-only sound."""
     if not details["sound"]:
         return f"anullsrc=r=48000:cl=stereo,atrim=end={seconds:.6f}[a]"
     ending = f"volume={gain:.2f}dB,alimiter=limit=0.95:level=0,apad,atrim=end={seconds:.6f}[a]"
     if not voices:
-        return f"[0:a:0]{SOUND_FORMAT},{ending}"
+        return f"{input_label}{SOUND_FORMAT},{ending}"
     number, strength = voices
+    only_label = voices_label or f"[{number}:a:0]"
     return (
-        f"[0:a:0]{SOUND_FORMAT},volume={1 - strength / 100:.3f}[all];[{number}:a:0]{SOUND_FORMAT},volume={strength / 100:.3f}[only];"
+        f"{input_label}{SOUND_FORMAT},volume={1 - strength / 100:.3f}[all];{only_label}{SOUND_FORMAT},volume={strength / 100:.3f}[only];"
         f"[all][only]amix=inputs=2:normalize=0:duration=first,{ending}"
     )
 
@@ -555,14 +607,14 @@ def build_ass(bursts, font_size, margin_v, width, height, style=None):
     return "\n".join(lines) + "\n"
 
 
-def build_filter(background, width, height, ass_name=None, hook=None, layout=None, hook_pad=0, zoom="", ending=""):
+def build_filter(background, width, height, ass_name=None, hook=None, layout=None, hook_pad=0, zoom="", ending="", video_input="[0:v]"):
     """Return the filter graph that places the clip on the target frame.
 
     zoom runs first, so subtitles and hook stay still; ending runs last.
     """
     fit = f"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2"
     fill = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
-    first = f"[0:v]{zoom}," if zoom else "[0:v]"
+    first = f"{video_input}{zoom}," if zoom else video_input
     if layout:
         parts = [
             f"crop={w}:{h}:{x}:{y},scale={width}:{tall},setsar=1"
@@ -596,10 +648,10 @@ def build_filter(background, width, height, ass_name=None, hook=None, layout=Non
 
 
 def render_look(source, bursts, output, *, background, margin_v, font_size, orientation, encoder="libx264", hook=None, hook_font_size=HOOK_FONT_SIZE, style=None, face=None,
-                start=0.0, end=None, zooms=None, voices=None, gain=0.0, rate=None):
+                start=0.0, end=None, cuts=None, zooms=None, voices=None, gain=0.0, rate=None):
     """Render source with subtitles, background or face cam, zooms, and hook. Returns (ok, error).
 
-    start and end trim the source; bursts and zooms are timed from the new start.
+    start, end and cuts trim the source; bursts and zooms are timed from the new start.
     voices is (voices-only file, strength). With rate, the result is one part of
     a montage: that exact frame rate, and sound that is as long as the picture.
     """
@@ -631,25 +683,54 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
             hook_input += ["-i", hook_path.name]
         zooms = [] if layout else zooms or []
         trimmed = end is not None
-        details = video_details(source) if zooms or voices or trimmed or rate or gain else None
-        ending, sound, cut, voices_input = "", "", [], []
+        has_cuts = bool(cuts)
+        details = video_details(source) if zooms or voices or trimmed or has_cuts or rate or gain else None
+        ending, sound, cut, voices_input, prefix, video_input = "", "", [], [], "", "[0:v]"
         if details:
-            seconds = (end if trimmed else details["duration"]) - start
+            full_end = end if trimmed else details["duration"]
+            kept = kept_ranges(start, full_end, cuts) if has_cuts else [(start, full_end)]
+            multi = len(kept) > 1
+            seconds = sum(stop - begin for begin, stop in kept) if multi else (kept[0][1] - kept[0][0])
             if rate:
                 frames = max(1, round(seconds * rate))
                 seconds = frames / rate
                 ending = f",fps={rate}:start_time=0,tpad=stop=8:stop_mode=clone,trim=end_frame={frames},setpts=PTS-STARTPTS"
-            cut = ["-ss", f"{start:.3f}", "-t", f"{seconds + 0.1:.3f}"] if trimmed else []
-            if trimmed and not rate:
-                ending = f",trim=end={seconds:.3f}"
-            if voices or trimmed or rate or gain:
+            if multi:
+                video_input = "[cutv]"
+                v_parts = [f"[0:v]trim=start={begin:.3f}:end={stop:.3f},setpts=PTS-STARTPTS[cv{i}]" for i, (begin, stop) in enumerate(kept)]
+                v_concat = "".join(f"[cv{i}]" for i in range(len(kept))) + f"concat=n={len(kept)}:v=1:a=0[cutv]"
+                parts = [*v_parts, v_concat]
+                audio_label = "[0:a:0]"
+                voices_label = None
                 number = 1 + (hook_image is not None)
-                voices_input = [*cut, "-i", str(Path(voices[0]).resolve())] if voices and details["sound"] else []
+                voices_input = ["-i", str(Path(voices[0]).resolve())] if voices and details["sound"] else []
+                if details["sound"]:
+                    a_parts = [f"[0:a:0]atrim=start={begin:.3f}:end={stop:.3f},asetpts=PTS-STARTPTS,{SOUND_FORMAT}[ca{i}]" for i, (begin, stop) in enumerate(kept)]
+                    a_concat = "".join(f"[ca{i}]" for i in range(len(kept))) + f"concat=n={len(kept)}:v=0:a=1[cuta]"
+                    parts += [*a_parts, a_concat]
+                    audio_label = "[cuta]"
+                    if voices_input:
+                        o_parts = [f"[{number}:a:0]atrim=start={begin:.3f}:end={stop:.3f},asetpts=PTS-STARTPTS,{SOUND_FORMAT}[co{i}]" for i, (begin, stop) in enumerate(kept)]
+                        o_concat = "".join(f"[co{i}]" for i in range(len(kept))) + f"concat=n={len(kept)}:v=0:a=1[cuto]"
+                        parts += [*o_parts, o_concat]
+                        voices_label = "[cuto]"
+                prefix = ";".join(parts) + ";"
                 if details["sound"] or rate:
-                    sound = ";" + sound_filter(details, seconds, (number, voices[1]) if voices_input else None, gain)
-        graph = build_filter(
+                    sound = ";" + sound_filter(details, seconds, (number, voices[1]) if voices_input else None, gain, audio_label, voices_label)
+            else:
+                single_start, single_end = kept[0]
+                is_cut = trimmed or has_cuts
+                cut = ["-ss", f"{single_start:.3f}", "-t", f"{seconds + 0.1:.3f}"] if is_cut else []
+                if is_cut and not rate:
+                    ending = f",trim=end={seconds:.3f}"
+                if voices or is_cut or rate or gain:
+                    number = 1 + (hook_image is not None)
+                    voices_input = [*cut, "-i", str(Path(voices[0]).resolve())] if voices and details["sound"] else []
+                    if details["sound"] or rate:
+                        sound = ";" + sound_filter(details, seconds, (number, voices[1]) if voices_input else None, gain)
+        graph = prefix + build_filter(
             background, width, height, ass_path.name if bursts else None, hook if hook_image is not None else None, layout, image_pad(hook_font_size),
-            zoom_filter(zooms, details["rate"]) if zooms else "", ending,
+            zoom_filter(zooms, details["rate"]) if zooms else "", ending, video_input,
         ) + sound
         sound_out = ["-map", "0:a?", "-c:a", "copy"] if not sound else ["-map", "[a]", *(["-c:a", "pcm_s16le"] if rate else ["-c:a", "aac", "-b:a", "192k"])]
         container = ["-video_track_timescale", "60000", "-f", "mov"] if rate else ["-movflags", "+faststart", "-f", "mp4"]
@@ -757,6 +838,18 @@ def save_trim(cut_dir, clip_id, version, trim):
         data.pop("trim", None)
         if clean:
             data["trim"] = clean
+
+    return _update_cut(cut_dir, clip_id, version, change)
+
+
+def save_cuts(cut_dir, clip_id, version, cuts):
+    def change(data):
+        duration = float(data.get("duration") or 0)
+        trim = clean_trim(data.get("trim"), duration)
+        clean = clean_cuts(cuts, duration, trim)
+        data.pop("cuts", None)
+        if clean:
+            data["cuts"] = clean
 
     return _update_cut(cut_dir, clip_id, version, change)
 

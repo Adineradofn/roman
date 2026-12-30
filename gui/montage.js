@@ -211,7 +211,7 @@
 
   function sourceTime() {
     const item = player.item;
-    return item ? D.clamp(player.time - player.offsets[player.index] + item.start, 0, item.duration) : 0;
+    return item ? D.clamp(player.sourceAt(item, player.time - player.offsets[player.index]), 0, item.duration) : 0;
   }
 
   function seekInClip(at) {
@@ -219,7 +219,7 @@
     if (index < 0) return;
     const item = player.items[index];
     player.pause();
-    player.seek(player.offsets[index] + D.clamp(at, item.start, item.end - 0.02) - item.start);
+    player.seek(player.offsets[index] + player.localAt(item, D.clamp(at, item.start, item.end - 0.02)));
     editor.setTime(at);
   }
 
@@ -241,7 +241,7 @@
       <li class="montage-item ${item.key === state.selected ? 'selected' : ''} ${item.missing ? 'has-problem' : ''}" data-key="${esc(item.key)}" draggable="true">
         <div class="montage-row">
           <span class="montage-number mono">${i + 1}</span>
-          <button type="button" class="montage-name" data-do="select" aria-pressed="${item.key === state.selected}"><span class="block">${esc(item.name)}</span><span class="small-note block">${item.missing ? esc(t('gone')) : esc([item.streamer.replace(/^v\d+$/, ''), D.clock(item.end - item.start)].filter(Boolean).join(' · '))}</span></button>
+          <button type="button" class="montage-name" data-do="select" aria-pressed="${item.key === state.selected}"><span class="block">${esc(item.name)}</span><span class="small-note block">${item.missing ? esc(t('gone')) : esc([item.streamer.replace(/^v\d+$/, ''), D.clock(item.kept_duration ?? (item.end - item.start))].filter(Boolean).join(' · '))}</span></button>
           <button type="button" class="icon-btn" data-do="up" ${i ? '' : 'disabled'} title="${esc(t('up'))}" aria-label="${esc(t('up'))}">${icon('arrow_upward')}</button>
           <button type="button" class="icon-btn" data-do="down" ${i < items().length - 1 ? '' : 'disabled'} title="${esc(t('down'))}" aria-label="${esc(t('down'))}">${icon('arrow_downward')}</button>
           <button type="button" class="icon-btn" data-do="remove" title="${esc(t('remove'))}" aria-label="${esc(t('remove'))}">${icon('close')}</button>
@@ -366,7 +366,14 @@
     const kept = recipe().items.find((entry) => entry.key === state.selected);
     if (!item || !kept) return;
     kept.length = item.duration;
-    if (patch.trim) { kept.trim = patch.trim; Object.assign(item, patch.trim); }
+    if (patch.trim) { kept.trim = patch.trim; Object.assign(item, patch.trim); delete item.kept; }
+    if (patch.cuts) {
+      if (patch.cuts.length) kept.cuts = patch.cuts; else delete kept.cuts;
+      item.cuts = patch.cuts;
+      delete item.kept;
+      const keptList = player.keptOf(item);
+      item.kept_duration = keptList.reduce((sum, [s, e]) => sum + (e - s), 0);
+    }
     if (patch.zooms) { kept.zooms = patch.zooms; item.zooms = patch.zooms; }
     player.measure();
     player.draw();

@@ -470,6 +470,7 @@ def _timeline_item(key, clip_id, data, hook, **details):
     return {
         "key": key, "clip": clip_id, "name": _clip_label(clip_id), "streamer": _streamer(clip_id), "duration": duration,
         "url": _file_url(look.cut_paths(CUT_DIR, clip_id)[0]), "start": part["start"], "end": part["end"],
+        "cuts": part["cuts"], "kept": part["kept"], "kept_duration": part["duration"],
         "captions": look.shown_captions(data), "zooms": look.clean_zooms(data.get("zooms"), duration), "speech": sound.speech_parts(data),
         "hook": hook, "face": _known_face(clip_id, data), "voices": _voices(clip_id, data), "gain": 0, **details,
     }
@@ -482,7 +483,7 @@ def _timeline(target):
         settings, items = montages.settings(recipe), []
         for part in montages.parts(target, recipe):
             item, data = part["item"], part["data"]
-            own = {"label": part["label"], "own_label": "label" in item, "own_trim": "trim" in item, "own_zooms": "zooms" in item}
+            own = {"label": part["label"], "own_label": "label" in item, "own_trim": "trim" in item, "own_cuts": "cuts" in item, "own_zooms": "zooms" in item}
             if data is None:
                 items.append({"key": item["key"], "clip": item["clip"], "name": _clip_label(item["clip"]), "missing": True, **own})
                 continue
@@ -753,6 +754,7 @@ class Api:
             "word_times": bool(data) and look.has_word_times(data),
             **_drawing(),
             "trim": look.clean_trim(data.get("trim"), float(data.get("duration") or 0)) if data else None,
+            "cuts": look.clean_cuts(data.get("cuts"), float(data.get("duration") or 0), look.clean_trim(data.get("trim"), float(data.get("duration") or 0))) if data else [],
             "zooms": look.clean_zooms(data.get("zooms"), float(data.get("duration") or 0)) if data else [],
             "voices": _voices(path.stem, data) if data else None,
             "duration": float(data.get("duration") or 0) if data else 0,
@@ -825,6 +827,9 @@ class Api:
 
     def save_trim(self, target_name, version, trim):
         return self._save_edit(target_name, lambda clip_id: look.save_trim(CUT_DIR, clip_id, version, trim).get("trim"))
+
+    def save_cuts(self, target_name, version, cuts):
+        return self._save_edit(target_name, lambda clip_id: look.save_cuts(CUT_DIR, clip_id, version, cuts).get("cuts") or [])
 
     def save_zooms(self, target_name, version, zooms):
         return self._save_edit(target_name, lambda clip_id: look.save_zooms(CUT_DIR, clip_id, version, zooms)["zooms"])

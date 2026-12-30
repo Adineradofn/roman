@@ -113,12 +113,12 @@ If a quarter or more of a clip is silent, Roman keeps it whole and asks in Previ
 
 ### 3. Preview — your braindance editor
 
-Play the video, fix the subtitles, add a hook, and set the background. Edits save as you go. Choose **Apply / Render** to create the finished video in `videos/final/`.
+Play the video, fix or remove individual subtitles (or use **Delete all** to clear them at once; **Reset** brings back the original text), add a hook, and set the background. Edits save as you go. Choose **Apply / Render** to create the finished video in `videos/final/`.
 
 - **Text size:** the subtitles and the hook each have their own size and colour. Roman remembers them for your next videos; **Standard look** brings back the standard size, colour and font.
 - **Text colour, outline and spoken word:** pick a colour, a thin, medium or thick outline, and a colour for **Highlight the spoken word**. Videos processed with Roman 1.2 or older need **Process again** for the highlight; Roman asks first if that replaces subtitles you edited.
 - **Face cam:** choose **On** and drag a box around the face cam. The face goes on top and the game below. Drag the yellow line on the video to make one of them bigger, and drag the game left or right to show the part you want. **Automatic size** lets Roman choose the sizes again. It is off by default, applies only to the video you are editing, and works only in the vertical format. For the next clip of the same streamer, one click on **On** is enough. If the streamer moves the camera, choose **Change the face** and draw the box again.
-- **Length and zoom:** drag the ends of the **Length** bar to shorten the clip. Pause where you want a zoom and click **Zoom on face** or **Zoom on another spot**, then drag it on the bar and choose how strong it is. **Suggest zooms** puts them where someone talks. Subtitles never zoom. Zoom is off while **Face cam** is on.
+- **Length and zoom:** drag the ends of the **Length** bar to shorten the clip, or pause where you want a cut and click **Split**, select a part, then click **Cut part** (or press `Delete`) to remove it. Click a cut part to **Restore part**, or use **Uncut** and **Redo** to step back and forward. Playback skips over cut parts smoothly. Pause where you want a zoom and click **Zoom on face** or **Zoom on another spot**, then drag it on the bar and choose how strong it is. **Suggest zooms** puts them where someone talks. Subtitles never zoom. Zoom is off while **Face cam** is on.
 - **Keep mostly voices:** makes background music quieter, and also the game sound. How well it works depends on the clip, so listen to **Before** and **After**. It keeps singing, and it can't promise that a video gets no copyright claim.
 - **Make all videos:** makes several finished videos with the look on your screen. Each one keeps its own subtitles and hook, and you can untick the ones you don't want.
 - **Your own font:** in **Subtitle font** or **Hook font**, choose **Add your own font...** and pick a `.ttf` or `.otf` file. Letters the font doesn't have use the standard one. Variable fonts don't work: use a file from the font's `static` folder. If you earn money from your videos, check that the font's licence allows it.
@@ -130,7 +130,7 @@ Click **New montage** and tick processed clips. Then:
 
 - Drag the clips into the right order, or use the arrows. Click a clip to jump to it.
 - Press **Play** to watch the whole video with subtitles, names, zooms, music and voice, before anything is rendered.
-- Shorten or zoom each clip. This counts only for the montage; the clips themselves never change.
+- Shorten, split and cut out parts anywhere, or zoom each clip (with **Uncut** and **Redo**). This counts only for the montage; the clips themselves never change.
 - Each clip starts with the streamer's name. Type another text, or turn the names off.
 - Choose **Horizontal 16:9** (standard) or **Vertical 9:16**. This doesn't change the setting for your short videos.
 

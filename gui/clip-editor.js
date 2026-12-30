@@ -6,8 +6,17 @@
   const i18n = {
     en: {
       'trim': 'Length',
-      'trim_note': 'Drag the ends to shorten the clip.',
+      'trim_note': 'Drag the ends to shorten the clip, or press Split to cut parts out.',
       'trim_reset': 'Use the whole clip',
+      'split': 'Split',
+      'cut_part': 'Cut part',
+      'restore_part': 'Restore part',
+      'undo_cut': 'Uncut',
+      'redo_cut': 'Redo',
+      'split_edge': 'Move away from the edge first, then split.',
+      'cut_too_short': 'Keep at least 1 second of the clip.',
+      'cut_selected': 'Click Cut part to remove this section, or press Delete.',
+      'cut_removed_selected': 'This part will be cut out. Click Restore part to keep it.',
       'zoom': 'Zoom',
       'zoom_face': 'Zoom on face',
       'zoom_spot': 'Zoom on another spot',
@@ -35,8 +44,17 @@
     },
     id: {
       'trim': 'Panjang',
-      'trim_note': 'Geser ujungnya untuk memendekkan clip.',
+      'trim_note': 'Geser ujungnya untuk memendekkan clip, atau tekan Pisah untuk memotong bagian.',
       'trim_reset': 'Pakai seluruh clip',
+      'split': 'Pisah',
+      'cut_part': 'Potong bagian',
+      'restore_part': 'Kembalikan bagian',
+      'undo_cut': 'Batal potong',
+      'redo_cut': 'Ulangi',
+      'split_edge': 'Geser menjauh dari ujung dulu, lalu pisah.',
+      'cut_too_short': 'Sisakan minimal 1 detik dari clip.',
+      'cut_selected': 'Klik Potong bagian untuk menghapus bagian ini, atau tekan Delete.',
+      'cut_removed_selected': 'Bagian ini akan dipotong. Klik Kembalikan bagian untuk menyimpannya.',
       'zoom': 'Zoom',
       'zoom_face': 'Zoom ke wajah',
       'zoom_spot': 'Zoom ke titik lain',
@@ -130,19 +148,54 @@
     });
   }
 
+  function keptRanges(start, end, cuts) {
+    const result = [];
+    let cursor = start;
+    for (const item of [...(cuts || [])].sort((a, b) => a.start - b.start)) {
+      if (item.end <= cursor || item.start >= end) continue;
+      if (item.start - cursor >= 0.05) result.push([cursor, Math.min(item.start, end)]);
+      cursor = Math.max(cursor, item.end);
+    }
+    if (end - cursor >= 0.05) result.push([cursor, end]);
+    return result.length ? result : [[start, end]];
+  }
+
+  function mergeCuts(cuts) {
+    const merged = [];
+    for (const item of [...(cuts || [])].filter((c) => c.end - c.start >= 0.05).sort((a, b) => a.start - b.start)) {
+      const last = merged[merged.length - 1];
+      if (last && item.start <= last.end + 0.01) last.end = Math.max(last.end, item.end);
+      else merged.push({ start: Number(item.start.toFixed(2)), end: Number(item.end.toFixed(2)) });
+    }
+    return merged;
+  }
+
   function create(root, { getClip, change, seek, time, video, toast }) {
     let selected = null;
+    let selectedSeg = null;
+    let splits = [];
+    let undoStack = [];
+    let redoStack = [];
+    let dragSnap = null;
+    let lastClipKey = null;
     let locked = false;
     root.classList.add('clip-editor');
     root.innerHTML = `
       <div class="lane-row"><span class="field-label" data-text="trim"></span><div data-lane="trim"></div></div>
+      <div class="zoom-actions cut-actions">
+        <button type="button" class="btn-ghost" data-do="split"><span class="material-symbols-outlined text-[16px]">content_cut</span><span data-text="split"></span></button>
+        <button type="button" class="btn-ghost" data-do="cut-part" hidden><span class="material-symbols-outlined text-[16px]">delete</span><span data-text="cut_part"></span></button>
+        <button type="button" class="btn-ghost" data-do="restore-part" hidden><span class="material-symbols-outlined text-[16px]">restore</span><span data-text="restore_part"></span></button>
+        <button type="button" class="btn-ghost" data-do="undo"><span class="material-symbols-outlined text-[16px]">undo</span><span data-text="undo_cut"></span></button>
+        <button type="button" class="btn-ghost" data-do="redo"><span class="material-symbols-outlined text-[16px]">redo</span><span data-text="redo_cut"></span></button>
+        <button type="button" class="btn-ghost" data-do="reset" data-text="trim_reset"></button>
+      </div>
       <div class="lane-row"><span class="field-label" data-text="zoom"></span><div data-lane="zoom"></div></div>
       <div class="zoom-actions">
         <button type="button" class="btn-ghost" data-do="face"><span class="material-symbols-outlined text-[16px]">center_focus_strong</span><span data-text="zoom_face"></span></button>
         <button type="button" class="btn-ghost" data-do="spot"><span class="material-symbols-outlined text-[16px]">zoom_in</span><span data-text="zoom_spot"></span></button>
         <button type="button" class="btn-ghost" data-do="suggest"><span class="material-symbols-outlined text-[16px]">auto_awesome</span><span data-text="zoom_suggest"></span></button>
         <button type="button" class="btn-ghost" data-do="clear" data-text="zoom_clear"></button>
-        <button type="button" class="btn-ghost" data-do="reset" data-text="trim_reset"></button>
       </div>
       <div class="zoom-chosen" hidden>
         <label class="zoom-amount"><span class="field-label mb-0" data-text="zoom_amount"></span><input type="range" class="slider" step="0.05"><span class="mono text-body-sm" data-value></span></label>
@@ -152,16 +205,125 @@
       </div>
       <p class="small-note" data-note role="status"></p>`;
     const find = (selector) => root.querySelector(selector);
+
+    function segmentsOf(clip) {
+      const cuts = mergeCuts(clip.cuts).filter((c) => c.end > clip.start && c.start < clip.end);
+      const pts = new Set([clip.start, clip.end]);
+      for (const c of cuts) {
+        pts.add(D.clamp(c.start, clip.start, clip.end));
+        pts.add(D.clamp(c.end, clip.start, clip.end));
+      }
+      for (const s of splits) {
+        if (s > clip.start + 0.05 && s < clip.end - 0.05) pts.add(s);
+      }
+      const marks = [...pts].sort((a, b) => a - b);
+      const list = [];
+      for (let i = 0; i < marks.length - 1; i++) {
+        const start = marks[i];
+        const end = marks[i + 1];
+        if (end - start < 0.04) continue;
+        const mid = (start + end) / 2;
+        const removed = cuts.some((c) => mid >= c.start && mid <= c.end);
+        list.push({ id: `seg-${i}`, start, end, removed });
+      }
+      return list;
+    }
+
+    function keptSeconds(clip, cuts = clip.cuts) {
+      return keptRanges(clip.start, clip.end, cuts).reduce((sum, [s, e]) => sum + (e - s), 0);
+    }
+
+    function snapshot(clip) {
+      return {
+        trim: { start: clip.start, end: clip.end },
+        cuts: (clip.cuts || []).map((c) => ({ start: c.start, end: c.end })),
+        splits: [...splits],
+      };
+    }
+
+    function pushUndo(clip, snap = snapshot(clip)) {
+      undoStack.push(snap);
+      if (undoStack.length > 50) undoStack.shift();
+      redoStack = [];
+    }
+
+    function applySnap(snap) {
+      splits = [...snap.splits];
+      selectedSeg = null;
+      change({ trim: { ...snap.trim }, cuts: snap.cuts.map((c) => ({ ...c })) }, true);
+      render();
+    }
+
+    function updateSeg(id, { start, end }, done, part) {
+      const clip = getClip();
+      const segs = segmentsOf(clip);
+      const idx = segs.findIndex((seg) => seg.id === id);
+      if (idx < 0) return;
+      if (!dragSnap) dragSnap = snapshot(clip);
+      const trim = { start: clip.start, end: clip.end };
+      if (segs.length === 1) {
+        if (done && dragSnap) { pushUndo(clip, dragSnap); dragSnap = null; }
+        change({ trim: { start, end }, cuts: [] }, done);
+        if (part !== 'all') seek(part === 'start' ? start : end - 0.05);
+        return;
+      }
+      if (idx === 0 && part === 'start') trim.start = start;
+      else if (idx === segs.length - 1 && part === 'end') trim.end = end;
+      const cuts = mergeCuts((clip.cuts || []).filter((c) => c.end > trim.start && c.start < trim.end).map((c) => ({ start: Math.max(trim.start, c.start), end: Math.min(trim.end, c.end) })));
+      if (keptSeconds({ ...clip, start: trim.start, end: trim.end }, cuts) < Math.min(clip.trim_least || 1, clip.duration)) { if (done) dragSnap = null; return; }
+      if (done && dragSnap) { pushUndo(clip, dragSnap); dragSnap = null; }
+      change({ trim, cuts }, done);
+      if (part !== 'all') seek(part === 'start' ? trim.start : trim.end - 0.05);
+    }
+
+    function removeSegment(segId) {
+      const clip = getClip();
+      const seg = segmentsOf(clip).find((item) => item.id === segId);
+      if (!seg || seg.removed) return;
+      const next = mergeCuts([...(clip.cuts || []), { start: seg.start, end: seg.end }]);
+      if (keptSeconds(clip, next) < Math.min(clip.trim_least || 1, clip.duration)) {
+        toast(t('cut_too_short'), 'warn');
+        return;
+      }
+      pushUndo(clip);
+      selectedSeg = null;
+      change({ cuts: next }, true);
+      render();
+    }
+
+    function restoreSegment(segId) {
+      const clip = getClip();
+      const seg = segmentsOf(clip).find((item) => item.id === segId);
+      if (!seg || !seg.removed) return;
+      const next = mergeCuts((clip.cuts || []).filter((c) => !(c.start < seg.end - 0.02 && c.end > seg.start + 0.02)));
+      pushUndo(clip);
+      selectedSeg = null;
+      change({ cuts: next }, true);
+      render();
+    }
+
     const lanes = {
       trim: D.createLane(find('[data-lane="trim"]'), {
-        name: () => t('trim'),
+        name: (block) => (block.kind === 'cut' ? t('restore_part') : t('trim')),
         onSeek: (at) => seek(at),
-        onChange: (id, { start, end }, done, part) => { change({ trim: { start, end } }, done); if (part !== 'all') seek(part === 'start' ? start : end - 0.05); },
+        onSelect: (id) => {
+          const clip = getClip();
+          if (!clip) return;
+          selectedSeg = id;
+          selected = null;
+          render();
+        },
+        onChange: updateSeg,
+        onDelete: (id) => {
+          const seg = segmentsOf(getClip()).find((item) => item.id === id);
+          if (!seg) return;
+          if (seg.removed) restoreSegment(id); else removeSegment(id);
+        },
       }),
       zoom: D.createLane(find('[data-lane="zoom"]'), {
         name: () => t('zoom'),
         onSeek: (at) => { seek(at); if (selected !== null) { selected = null; render(); } },
-        onSelect: (id) => { selected = Number(id); const zoom = getClip()?.zooms[selected]; render(); if (zoom && (time() < zoom.start || time() > zoom.end)) seek((zoom.start + zoom.end) / 2); },
+        onSelect: (id) => { selected = Number(id); selectedSeg = null; const zoom = getClip()?.zooms[selected]; render(); if (zoom && (time() < zoom.start || time() > zoom.end)) seek((zoom.start + zoom.end) / 2); },
         onChange: (id, place, done) => { selected = Number(id); set(selected, place, done); },
         onDelete: (id) => remove(Number(id)),
       }),
@@ -211,7 +373,39 @@
     }
 
     const actions = {
-      reset: () => { change({ trim: { start: 0, end: getClip().duration } }, true); render(); },
+      reset: () => {
+        const clip = getClip();
+        if (!clip) return;
+        pushUndo(clip);
+        splits = [];
+        selectedSeg = null;
+        change({ trim: { start: 0, end: clip.duration }, cuts: [] }, true);
+        render();
+      },
+      split: () => {
+        const clip = getClip();
+        if (!clip) return;
+        const at = Number(time().toFixed(2));
+        const seg = segmentsOf(clip).find((item) => at > item.start + 0.25 && at < item.end - 0.25);
+        if (!seg) { toast(t('split_edge'), 'info'); return; }
+        pushUndo(clip);
+        splits = [...new Set([...splits, at])].sort((a, b) => a - b);
+        render();
+      },
+      undo: () => {
+        const clip = getClip();
+        if (!clip || !undoStack.length) return;
+        redoStack.push(snapshot(clip));
+        applySnap(undoStack.pop());
+      },
+      redo: () => {
+        const clip = getClip();
+        if (!clip || !redoStack.length) return;
+        undoStack.push(snapshot(clip));
+        applySnap(redoStack.pop());
+      },
+      'cut-part': () => removeSegment(selectedSeg),
+      'restore-part': () => restoreSegment(selectedSeg),
       face: async () => { const spot = await faceSpot(); if (spot) add(spot); },
       spot: async () => { const spot = await spotFor('other'); if (spot) add(spot); },
       suggest: async () => {
@@ -251,7 +445,12 @@
       const zoom = clip?.zooms[selected];
       const off = !!clip?.faceOn;
       find('.zoom-chosen').hidden = !zoom || off;
-      let note = off ? t('zoom_layout') : t(zoom ? 'zoom_selected' : clip?.zooms.length ? 'trim_note' : 'zoom_none');
+      const segs = clip ? segmentsOf(clip) : [];
+      const seg = selectedSeg && segs.find((item) => item.id === selectedSeg);
+      const range = seg ? `${D.clock(seg.start, true)} – ${D.clock(seg.end, true)}` : '';
+      let note = seg
+        ? `${range} · ${t(seg.removed ? 'cut_removed_selected' : segs.length > 1 ? 'cut_selected' : 'trim_note')}`
+        : off ? t('zoom_layout') : t(zoom ? 'zoom_selected' : clip?.zooms.length ? 'trim_note' : 'zoom_none');
       if (zoom && !off) {
         amount.min = clip.zoom_limits.least;
         amount.max = clip.zoom_limits.most;
@@ -271,21 +470,45 @@
       const clip = getClip();
       root.hidden = !clip;
       if (!clip) return;
+      const clipKey = `${clip.clip}:${clip.key || ''}`;
+      if (clipKey !== lastClipKey) { lastClipKey = clipKey; splits = []; undoStack = []; redoStack = []; dragSnap = null; selectedSeg = null; }
       if (!clip.zooms[selected]) selected = null;
       root.querySelectorAll('[data-text]').forEach((el) => { el.textContent = t(el.dataset.text); });
       find('[data-do="move"]').textContent = t('zoom_move');
       find('[data-do="delete"]').textContent = t('zoom_delete');
       find('[data-smooth="1"]').textContent = t('zoom_smooth');
       find('[data-smooth=""]').textContent = t('zoom_instant');
-      const whole = clip.start < 0.05 && clip.end > clip.duration - 0.05;
-      lanes.trim.render([{ id: 'trim', start: clip.start, end: clip.end, label: D.clock(clip.end - clip.start, true), kind: 'trim', resize: true, fixed: whole, least: clip.trim_least }], clip.duration);
+      const segs = segmentsOf(clip);
+      const chosenSeg = segs.find((item) => item.id === selectedSeg) || null;
+      if (!chosenSeg) selectedSeg = null;
+      const hasCuts = !!(clip.cuts && clip.cuts.length);
+      const whole = clip.start < 0.05 && clip.end > clip.duration - 0.05 && !hasCuts && !splits.length;
+      lanes.trim.render(
+        segs.map((seg, i) => ({
+          id: seg.id, start: seg.start, end: seg.end,
+          label: seg.removed ? '✕' : D.clock(seg.end - seg.start, true),
+          kind: seg.removed ? 'cut' : 'trim',
+          resize: i === 0 || i === segs.length - 1,
+          fixed: segs.length === 1 ? whole : true,
+          least: segs.length === 1 ? clip.trim_least : 0.05,
+        })),
+        clip.duration,
+        selectedSeg,
+      );
       lanes.zoom.render(clip.zooms.map((zoom, i) => ({ id: i, start: zoom.start, end: zoom.end, label: `${zoom.amount.toFixed(1)}x`, kind: 'zoom', resize: true, exclusive: true, least: clip.zoom_limits.seconds })), clip.duration, selected);
       lanes.zoom.setOff(locked || !!clip.faceOn);
       lanes.trim.setOff(locked);
+      find('[data-do="cut-part"]').hidden = !chosenSeg || chosenSeg.removed || segs.length <= 1;
+      find('[data-do="restore-part"]').hidden = !chosenSeg || !chosenSeg.removed;
       find('[data-do="reset"]').hidden = whole;
       find('[data-do="clear"]').hidden = !clip.zooms.length || !!clip.faceOn;
       ['face', 'spot', 'suggest'].forEach((name) => { find(`.zoom-actions [data-do="${name}"]`).hidden = !!clip.faceOn; });
-      root.querySelectorAll('button, input').forEach((el) => { el.disabled = locked || (!!clip.faceOn && el.dataset.do !== 'reset'); });
+      root.querySelectorAll('button, input').forEach((el) => {
+        const isCutBtn = ['split', 'cut-part', 'restore-part', 'undo', 'redo', 'reset'].includes(el.dataset.do);
+        el.disabled = locked || (!!clip.faceOn && !isCutBtn);
+      });
+      find('[data-do="undo"]').disabled = locked || !undoStack.length;
+      find('[data-do="redo"]').disabled = locked || !redoStack.length;
       renderChosen();
       setTime(time());
     }
@@ -295,8 +518,8 @@
       lanes.zoom.setTime(at);
     }
 
-    return { render, setTime, setLocked: (value) => { locked = value; render(); }, clear: () => { selected = null; } };
+    return { render, setTime, setLocked: (value) => { locked = value; render(); }, clear: () => { selected = null; selectedSeg = null; splits = []; undoStack = []; redoStack = []; dragSnap = null; } };
   }
 
-  window.romanClipEditor = { create };
+  window.romanClipEditor = { create, keptRanges, mergeCuts };
 })();

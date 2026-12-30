@@ -275,9 +275,12 @@
       const node = e.target.closest('.lane-block');
       const block = node && blocks.find((item) => String(item.id) === node.dataset.id);
       if (!block || (block.fixed && !e.target.dataset.edge)) {
-        drag = { seek: true };
+        drag = { seek: true, selectId: block ? block.id : null };
+        if (node) {
+          holder.querySelectorAll('.lane-block.selected').forEach((item) => item.classList.remove('selected'));
+          node.classList.add('selected');
+        }
         onSeek?.(timeAt(e));
-        if (block) onSelect?.(block.id);
       } else {
         drag = { block, node, part: e.target.dataset.edge || 'all', from: timeAt(e), start: block.start, end: block.end, moved: false };
       }
@@ -296,7 +299,9 @@
     const release = () => {
       const done = drag;
       drag = null;
-      if (!done?.block) return;
+      if (!done) return;
+      if (done.selectId !== null && done.selectId !== undefined) { onSelect?.(done.selectId); return; }
+      if (!done.block) return;
       onSelect?.(done.block.id);
       if (done.moved) onChange?.(done.block.id, { start: done.block.start, end: done.block.end }, true, done.part);
     };

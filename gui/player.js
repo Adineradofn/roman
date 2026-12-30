@@ -66,12 +66,63 @@
       if (!this.items.length) { this.unload(); this.canvas.classList.add('hidden'); return; }
       const index = this.items.findIndex((item) => item.key === key);
       if (index < 0) this.seek(Math.min(options.time ?? 0, this.length));
-      else this.seek(this.offsets[index] + D.clamp((options.time ?? inside) - this.items[index].start, 0, this.items[index].end - this.items[index].start));
+      else this.seek(this.offsets[index] + this.localAt(this.items[index], options.time ?? inside));
+    }
+
+    keptOf(item) {
+      if (item._kept && item._keptFor === item.kept) return item._kept;
+      if (item.kept?.length) { item._kept = item.kept; item._keptFor = item.kept; return item._kept; }
+      const result = [];
+      let cursor = item.start;
+      for (const cut of [...(item.cuts || [])].sort((a, b) => a.start - b.start)) {
+        if (cut.end <= cursor || cut.start >= item.end) continue;
+        if (cut.start - cursor >= 0.05) result.push([cursor, Math.min(cut.start, item.end)]);
+        cursor = Math.max(cursor, cut.end);
+      }
+      if (item.end - cursor >= 0.05) result.push([cursor, item.end]);
+      item._kept = result.length ? result : [[item.start, item.end]];
+      item._keptFor = item.kept;
+      return item._kept;
+    }
+
+    segIndexAt(kept, srcTime) {
+      for (let i = 0; i < kept.length; i++) {
+        if (srcTime < kept[i][1] - 0.02) return i;
+      }
+      return kept.length - 1;
+    }
+
+    sourceAt(item, localTime) {
+      const kept = this.keptOf(item);
+      let left = Math.max(0, localTime);
+      for (const [s, e] of kept) {
+        const len = e - s;
+        if (left < len - 0.001) return s + left;
+        left -= len;
+      }
+      const last = kept[kept.length - 1];
+      return Math.max(last[0], last[1] - 0.02);
+    }
+
+    localAt(item, srcTime) {
+      const kept = this.keptOf(item);
+      let offset = 0;
+      for (const [s, e] of kept) {
+        if (srcTime < s) return offset;
+        if (srcTime <= e) return offset + (srcTime - s);
+        offset += e - s;
+      }
+      return offset;
     }
 
     measure() {
       this.offsets = [0];
-      this.items.forEach((item, i) => this.offsets.push(this.offsets[i] + item.end - item.start));
+      this.items.forEach((item, i) => {
+        delete item._kept;
+        const kept = this.keptOf(item);
+        const len = kept.reduce((sum, [s, e]) => sum + (e - s), 0);
+        this.offsets.push(this.offsets[i] + len);
+      });
       this.master = 1 / Math.max(1, ...this.items.map((item) => loud(item.gain)));
       this.listen();
     }
@@ -150,7 +201,7 @@
       this.time = D.clamp(time, 0, this.length);
       const index = this.indexAt(this.time);
       const item = this.items[index];
-      const at = D.clamp(this.time - this.offsets[index] + item.start, item.start, Math.max(item.start, item.end - 0.02));
+      const at = this.sourceAt(item, this.time - this.offsets[index]);
       const slot = this.slots.find((candidate) => candidate.url === item.url) || this.slots.find((candidate) => candidate !== this.slot) || this.slot;
       const other = this.slots.find((candidate) => candidate !== slot);
       other.video.pause();
@@ -171,12 +222,23 @@
     }
 
     prepareNext() {
+      const slot = this.slots.find((candidate) => candidate !== this.slot);
+      const item = this.item;
+      if (item) {
+        const kept = this.keptOf(item);
+        const nextSeg = kept[this.segIndexAt(kept, this.slot.video.currentTime) + 1];
+        if (nextSeg) {
+          this.fill(slot, this.index);
+          if (Math.abs(slot.video.currentTime - nextSeg[0]) > 0.05) slot.video.currentTime = nextSeg[0];
+          return;
+        }
+      }
       const next = this.items[this.index + 1];
       if (!next) return;
-      const slot = this.slots.find((candidate) => candidate !== this.slot);
       if (next.url === this.slot.url) return;
       this.fill(slot, this.index + 1);
-      if (Math.abs(slot.video.currentTime - next.start) > 0.01) slot.video.currentTime = next.start;
+      const firstStart = this.keptOf(next)[0][0];
+      if (Math.abs(slot.video.currentTime - firstStart) > 0.01) slot.video.currentTime = firstStart;
     }
 
     async start() {
@@ -219,7 +281,9 @@
       const item = this.item;
       const { video } = this.slot;
       if (!item || video.seeking || video.readyState < 2) return;
-      if (video.currentTime >= item.end - 0.01 || video.ended) {
+      const kept = this.keptOf(item);
+      const lastEnd = kept[kept.length - 1][1];
+      if (video.currentTime >= lastEnd - 0.01 || video.ended) {
         if (this.index >= this.items.length - 1) {
           this.time = this.length;
           this.pause();
@@ -227,7 +291,32 @@
         } else this.seek(this.offsets[this.index + 1], false);
         return;
       }
-      this.time = this.offsets[this.index] + Math.max(0, video.currentTime - item.start);
+      const now = video.currentTime;
+      const segIdx = this.segIndexAt(kept, now);
+      const seg = kept[segIdx];
+      if (now < seg[0] - 0.02 || now >= seg[1] - 0.02) {
+        const nextSeg = kept.find(([s]) => s > now - 0.02);
+        if (nextSeg) {
+          const other = this.slots.find((candidate) => candidate !== this.slot);
+          if (other && other.url === item.url && other.video.readyState >= 2 && !other.video.seeking && Math.abs(other.video.currentTime - nextSeg[0]) < 0.2) {
+            this.slot.video.pause();
+            this.slot.voices.pause();
+            this.slot = other;
+            this.time = this.offsets[this.index] + this.localAt(item, nextSeg[0]);
+            this.syncSound(true);
+            this.draw();
+            this.onTime?.(this.time);
+            this.slot.video.play().catch(() => {});
+            this.prepareNext();
+            return;
+          }
+          video.currentTime = nextSeg[0];
+          this.time = this.offsets[this.index] + this.localAt(item, nextSeg[0]);
+          this.syncSound(true);
+          return;
+        }
+      }
+      this.time = this.offsets[this.index] + this.localAt(item, now);
       this.draw();
       this.syncSound();
       this.onTime?.(this.time);
@@ -286,7 +375,7 @@
       const label = this.labels.get(item.labelKey);
       const scene = {
         ...this.timeline, margin: this.timeline.margin_v, face: item.face, zooms: item.zooms, captions: item.captions, time: video.currentTime, playing: this.playing,
-        hook: { ...item.hook, image: label?.img ? label : null }, hookTime: Math.max(0, video.currentTime - item.start),
+        hook: { ...item.hook, image: label?.img ? label : null }, hookTime: this.localAt(item, video.currentTime),
       };
       if (D.drawFrame(this.canvas, video, scene)) this.canvas.classList.remove('hidden');
     }

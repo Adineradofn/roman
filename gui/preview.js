@@ -21,13 +21,19 @@
     saveTimer: 0,
     resetTimer: 0,
     resetArmed: false,
+    deleteAllTimer: 0,
+    deleteAllArmed: false,
     answerArmed: '',
     againArmed: false,
     recutting: false,
     making: false,
     makeClips: [],
-    dirty: { captions: false, hook: false, face: false, trim: false, zooms: false, voices: false },
+    dirty: { captions: false, hook: false, face: false, trim: false, cuts: false, zooms: false, voices: false },
     trim: null,
+    cuts: [],
+    kept: [],
+    activeVideo: null,
+    bufferVideo: null,
     zooms: [],
     voices: null,
     listenBefore: false,
@@ -86,6 +92,9 @@
       'captions_reset': 'Reset',
       'captions_reset_confirm': 'Undo all edits?',
       'captions_reset_hint': 'Go back to the original transcription',
+      'captions_delete_all': 'Delete all',
+      'captions_delete_all_confirm': 'Delete all?',
+      'captions_delete_all_hint': 'Remove all subtitles at once',
       'caption_text': 'Subtitle at {time}',
       'caption_jump': 'Go to {time}',
       'caption_remove': 'Remove this subtitle',
@@ -233,6 +242,9 @@
       'captions_reset': 'Reset',
       'captions_reset_confirm': 'Batalkan semua edit?',
       'captions_reset_hint': 'Kembali ke transkripsi asli',
+      'captions_delete_all': 'Hapus semua',
+      'captions_delete_all_confirm': 'Hapus semua?',
+      'captions_delete_all_hint': 'Hapus semua subtitle sekaligus',
       'caption_text': 'Subtitle di {time}',
       'caption_jump': 'Ke {time}',
       'caption_remove': 'Hapus subtitle ini',
@@ -350,7 +362,25 @@
     for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
     return s;
   };
-  const video = () => $('preview-video');
+  const video = () => state.activeVideo || $('preview-video');
+
+  function refreshKept() {
+    if (!state.data?.duration) { state.kept = []; return; }
+    const start = state.trim?.start || 0;
+    const end = state.trim?.end ?? state.data.duration;
+    state.kept = window.romanClipEditor.keptRanges(start, end, state.cuts);
+    prepareCutBuffer();
+  }
+
+  function prepareCutBuffer() {
+    const buf = state.bufferVideo;
+    const v = video();
+    if (!buf || state.kept.length <= 1 || !v.getAttribute('src')) return;
+    const src = v.getAttribute('src');
+    if (buf.getAttribute('src') !== src) { buf.src = src; buf.load(); }
+    const next = state.kept.find(([s]) => s > v.currentTime + 0.05);
+    if (next && Math.abs(buf.currentTime - next[0]) > 0.05) buf.currentTime = next[0];
+  }
 
   function setStatus(text, kind = 'pending') {
     const el = $('preview-status');
@@ -404,6 +434,8 @@
     $('hook-time').value = state.hook.seconds ? 'fade' : 'always';
     armReset(false);
     $('btn-reset-captions').title = t('captions_reset_hint');
+    armDeleteAll(false);
+    $('btn-delete-all-captions').title = t('captions_delete_all_hint');
     $('margin-title').textContent = t('margin_title');
     $('font-title').textContent = t('font_title');
     $('hook-font-title').textContent = t('hook_font_title');
@@ -755,13 +787,14 @@
     clearTimeout(state.saveTimer);
     const dirty = state.dirty;
     if (!state.data || !Object.values(dirty).some(Boolean)) return state.saving;
-    state.dirty = { captions: false, hook: false, face: false, trim: false, zooms: false, voices: false };
+    state.dirty = { captions: false, hook: false, face: false, trim: false, cuts: false, zooms: false, voices: false };
     const { target, version } = state.data;
     const jobs = [];
     if (dirty.captions) jobs.push(['captions', 'save_captions', state.captions.map((c) => ({ text: c.text, hidden: !!c.hidden }))]);
     if (dirty.hook) jobs.push(['hook', 'save_hook', { ...state.hook }]);
     if (dirty.face) jobs.push(['face', 'save_face', { ...state.face }]);
     if (dirty.trim) jobs.push(['trim', 'save_trim', state.trim]);
+    if (dirty.cuts) jobs.push(['cuts', 'save_cuts', state.cuts]);
     if (dirty.zooms) jobs.push(['zooms', 'save_zooms', state.zooms]);
     if (dirty.voices) jobs.push(['voices', 'save_voices', { on: state.voices.on, strength: state.voices.strength }]);
     state.saving = state.saving.then(async () => {
@@ -802,8 +835,19 @@
     return false;
   }
 
+  function keptTimeAt(srcTime) {
+    const kept = state.kept.length ? state.kept : [[state.trim?.start || 0, state.trim?.end ?? (state.data?.duration || 0)]];
+    let offset = 0;
+    for (const [s, e] of kept) {
+      if (srcTime < s) return offset;
+      if (srcTime <= e) return offset + (srcTime - s);
+      offset += e - s;
+    }
+    return offset;
+  }
+
   function hookAlpha(time) {
-    return D.hookAlpha(state.hook, Math.max(0, time - (state.trim?.start || 0)), state.data.hook_fade);
+    return D.hookAlpha(state.hook, keptTimeAt(time), state.data.hook_fade);
   }
 
   function hookBox() {
@@ -1207,6 +1251,29 @@
     if (armed) state.resetTimer = setTimeout(() => armReset(false), 4000);
   }
 
+  function armDeleteAll(armed) {
+    clearTimeout(state.deleteAllTimer);
+    state.deleteAllArmed = armed;
+    $('btn-delete-all-captions').textContent = t(armed ? 'captions_delete_all_confirm' : 'captions_delete_all');
+    if (armed) state.deleteAllTimer = setTimeout(() => armDeleteAll(false), 4000);
+  }
+
+  function deleteAllCaptions() {
+    if (!state.data?.editable || !state.captions.some((c) => !c.hidden)) return;
+    if (!state.deleteAllArmed) {
+      armDeleteAll(true);
+      return;
+    }
+    armDeleteAll(false);
+    state.captions.forEach((c, i) => {
+      c.hidden = true;
+      updateCaptionRow(i);
+    });
+    captionsChanged();
+    markActiveCaption();
+    setControls();
+  }
+
   async function resetCaptions() {
     if (!state.data?.editable) return;
     if (!state.resetArmed) {
@@ -1272,6 +1339,7 @@
       markActiveCaption();
     });
     $('btn-reset-captions').addEventListener('click', resetCaptions);
+    $('btn-delete-all-captions').addEventListener('click', deleteAllCaptions);
   }
 
   function captionFont(scale) {
@@ -1286,7 +1354,7 @@
     if (!d) return;
     const drawn = D.drawFrame($('preview-canvas'), v, {
       ...d, plain: !d.editable, margin: state.margin, background: state.background, style: state.style, captions: state.captions, face: state.face, zooms: state.zooms,
-      time: v.currentTime, playing: !v.paused, hook: { ...state.hook, image: state.hookImage }, hookTime: Math.max(0, v.currentTime - (state.trim?.start || 0)),
+      time: v.currentTime, playing: !v.paused, hook: { ...state.hook, image: state.hookImage }, hookTime: keptTimeAt(v.currentTime),
     });
     if (!drawn) return;
     $('preview-canvas').classList.remove('hidden');
@@ -1301,7 +1369,7 @@
     const d = state.data;
     if (!d?.editable || !d.duration) return null;
     return {
-      ...d, clip: d.target.slice('cut/'.length).replace(/\.mp4$/, ''), start: state.trim?.start || 0, end: state.trim?.end ?? d.duration, zooms: state.zooms, face: state.face,
+      ...d, clip: d.target.slice('cut/'.length).replace(/\.mp4$/, ''), start: state.trim?.start || 0, end: state.trim?.end ?? d.duration, cuts: state.cuts, zooms: state.zooms, face: state.face,
       faceOn: state.face.on && faceUsable(), setFace: (face) => { state.face = { ...state.face, box: face.box }; renderFace(); },
     };
   }
@@ -1312,6 +1380,8 @@
       state.trim = start < 0.05 && end > state.data.duration - 0.05 ? null : { start, end };
       state.dirty.trim = true;
     }
+    if (patch.cuts) { state.cuts = patch.cuts; state.dirty.cuts = true; }
+    if (patch.trim || patch.cuts) refreshKept();
     if (patch.zooms) { state.zooms = patch.zooms; state.dirty.zooms = true; }
     draw();
     if (done) queueSave(150);
@@ -1349,8 +1419,31 @@
 
   function keepInTrim() {
     const v = video();
-    if (!state.trim || v.paused || v.seeking) return;
-    if (v.currentTime >= state.trim.end) { v.pause(); v.currentTime = Math.max(state.trim.start, state.trim.end - 0.02); }
+    if ((!state.trim && !state.cuts.length) || v.paused || v.seeking) return;
+    const kept = state.kept;
+    if (!kept.length) return;
+    const lastEnd = kept[kept.length - 1][1];
+    if (v.currentTime >= lastEnd - 0.02) { v.pause(); v.currentTime = Math.max(kept[0][0], lastEnd - 0.02); return; }
+    const now = v.currentTime;
+    const inside = kept.some(([s, e]) => now >= s - 0.02 && now < e - 0.02);
+    if (!inside) {
+      const next = kept.find(([s]) => s > now - 0.02);
+      if (!next) return;
+      const buf = state.bufferVideo;
+      if (buf && buf.getAttribute('src') === v.getAttribute('src') && buf.readyState >= 2 && !buf.seeking && Math.abs(buf.currentTime - next[0]) < 0.2) {
+        buf.muted = v.muted;
+        buf.volume = v.volume;
+        v.pause();
+        state.activeVideo = buf;
+        state.bufferVideo = v;
+        buf.play().catch(() => {});
+        playVoices();
+        prepareCutBuffer();
+        return;
+      }
+      v.currentTime = next[0];
+      prepareCutBuffer();
+    }
   }
 
   function bindSound() {
@@ -1386,7 +1479,13 @@
     const v = video();
     if ($('btn-play').disabled) return;
     if (!v.paused && !v.ended) { v.pause(); return; }
-    if (state.trim && (v.currentTime < state.trim.start - 0.05 || v.currentTime >= state.trim.end - 0.05)) v.currentTime = state.trim.start;
+    if (state.trim || state.cuts.length) {
+      const start = state.trim?.start || 0;
+      const end = state.trim?.end ?? (state.data?.duration || 0);
+      const kept = window.romanClipEditor.keptRanges(start, end, state.cuts);
+      const inside = kept.some(([s, e]) => v.currentTime >= s - 0.05 && v.currentTime < e - 0.05);
+      if (!inside) v.currentTime = kept[0][0];
+    }
     try {
       await v.play();
     } catch (e) {
@@ -1407,10 +1506,11 @@
   }
 
   function unloadVideo() {
-    const v = video();
-    v.pause();
-    v.removeAttribute('src');
-    v.load();
+    [state.activeVideo || $('preview-video'), state.bufferVideo].filter(Boolean).forEach((el) => {
+      el.pause();
+      el.removeAttribute('src');
+      el.load();
+    });
     delete voiceSound.dataset.url;
     voiceSound.removeAttribute('src');
     voiceSound.load();
@@ -1438,6 +1538,7 @@
       else if (first) v.currentTime = (first.start + first.end) / 2;
       draw();
       updateTime();
+      prepareCutBuffer();
     };
     v.onerror = () => {
       if (seq !== state.loadSeq || !v.getAttribute('src')) return;
@@ -1477,6 +1578,7 @@
     $('btn-refresh').disabled = waiting;
     $('btn-make-all').disabled = waiting || !state.data?.clips.some((c) => c.folder === 'cut');
     $('btn-reset-captions').disabled = locked || !state.edited;
+    $('btn-delete-all-captions').disabled = locked || !state.captions.some((c) => !c.hidden);
     $('captions-list').querySelectorAll('input, button').forEach((el) => { el.disabled = locked; });
     document.querySelectorAll('[data-margin]').forEach((btn) => { btn.disabled = locked; });
   }
@@ -1494,7 +1596,7 @@
     const seq = ++state.dataSeq;
     try {
       await saveEdits();
-      state.dirty = { captions: false, hook: false, face: false, trim: false, zooms: false, voices: false };
+      state.dirty = { captions: false, hook: false, face: false, trim: false, cuts: false, zooms: false, voices: false };
       state.saving = Promise.resolve(true);
       const d = await apiCall('get_preview_data', target);
       if (seq !== state.dataSeq) return;
@@ -1535,6 +1637,8 @@
       $('preview-background').value = state.background;
       state.face = d.face;
       state.trim = d.trim;
+      state.cuts = d.cuts || [];
+      refreshKept();
       state.zooms = d.zooms || [];
       state.voices = d.voices;
       state.listenBefore = false;
@@ -1655,20 +1759,31 @@
     bindFace();
     bindSplit();
     bindSizes();
-    const v = video();
+    const primary = $('preview-video');
+    const secondary = document.createElement('video');
+    secondary.className = 'preview-source';
+    secondary.playsInline = true;
+    secondary.preload = 'auto';
+    primary.parentElement.appendChild(secondary);
+    state.activeVideo = primary;
+    state.bufferVideo = secondary;
     bindCaptions();
     bindHook();
-    v.addEventListener('play', () => { updatePlayButton(); drawLoop(); });
-    v.addEventListener('pause', () => { updatePlayButton(); draw(); updateTime(); });
-    v.addEventListener('ended', updatePlayButton);
-    v.addEventListener('seeked', () => { draw(); updateTime(); });
-    v.addEventListener('volumechange', updateMuteButton);
-    for (const name of ['pause', 'seeked', 'ended']) v.addEventListener(name, playVoices);
+    const attachVideoEvents = (el) => {
+      el.addEventListener('play', () => { if (el === video()) { updatePlayButton(); drawLoop(); } });
+      el.addEventListener('pause', () => { if (el === video()) { updatePlayButton(); draw(); updateTime(); } });
+      el.addEventListener('ended', () => { if (el === video()) updatePlayButton(); });
+      el.addEventListener('seeked', () => { if (el === video()) { draw(); updateTime(); prepareCutBuffer(); } });
+      el.addEventListener('volumechange', () => { if (el === video()) updateMuteButton(); });
+      for (const name of ['pause', 'seeked', 'ended']) el.addEventListener(name, () => { if (el === video()) playVoices(); });
+    };
+    attachVideoEvents(primary);
+    attachVideoEvents(secondary);
     $('btn-play').addEventListener('click', togglePlay);
     $('preview-canvas').addEventListener('click', () => {
       if (state.dragged) state.dragged = false; else togglePlay();
     });
-    $('btn-mute').addEventListener('click', () => { v.muted = !v.muted; });
+    $('btn-mute').addEventListener('click', () => { const muted = !video().muted; primary.muted = muted; secondary.muted = muted; });
     $('btn-refresh').addEventListener('click', () => loadData());
     $('btn-apply').addEventListener('click', applyLook);
     $('btn-silence-cut').addEventListener('click', () => answerSilence('cut'));
@@ -1676,7 +1791,7 @@
     $('preview-target').addEventListener('change', (e) => { state.resumeAt = null; loadData(e.target.value, true); });
     $('preview-seek').addEventListener('input', (e) => {
       state.seeking = true;
-      v.currentTime = Number(e.target.value);
+      video().currentTime = Number(e.target.value);
     });
     $('preview-seek').addEventListener('change', () => { state.seeking = false; });
     $('preview-margin').addEventListener('input', (e) => setMargin(Number(e.target.value)));

@@ -104,7 +104,7 @@ def make(montage_id, step=lambda number, total: None):
     sources = [look.cut_paths(finish.CUT_DIR, part["item"]["clip"])[0] for part in parts]
     rate = frame_rate(look.video_details(source)["rate"] for source in sources)
     finish.FINAL_DIR.mkdir(parents=True, exist_ok=True)
-    total = sum(part["end"] - part["start"] for part in played)
+    total = sum(part["duration"] for part in played)
     if shutil.disk_usage(finish.FINAL_DIR).free < 2.2 * total * BYTES_PER_SECOND[rate] + SPARE_BYTES:
         raise ValueError(NO_SPACE)
 
@@ -122,13 +122,13 @@ def make(montage_id, step=lambda number, total: None):
             ok, error = look.render_look(
                 source, play["captions"] if recipe["subtitles"] else [], output, face=data.get("face"),
                 hook={"text": part["label"], "top": montages.LABEL_TOP, "seconds": montages.LABEL_SECONDS},
-                start=play["start"], end=play["end"], zooms=play["zooms"], voices=finish.voices_of(clip_id, data),
+                start=play["start"], end=play["end"], cuts=play["cuts"], zooms=play["zooms"], voices=finish.voices_of(clip_id, data),
                 gain=clip_gain(clip_id), rate=rate, **settings,
             )
             if not ok:
                 raise RuntimeError(error)
             speech += [(at + start, at + end) for start, end in sound.speech_parts(data)]
-            lengths.append(max(1, round((play["end"] - play["start"]) * rate)) / rate)
+            lengths.append(max(1, round(play["duration"] * rate)) / rate)
             at += lengths[-1]
         step(len(parts) + 1, len(parts) + 1)
         log("Joining the clips...")
