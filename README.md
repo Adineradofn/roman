@@ -9,6 +9,7 @@
 <p align="center">
   <a href="https://github.com/Adineradofn/roman/releases/latest"><img src="https://img.shields.io/github/v/release/Adineradofn/roman?style=for-the-badge&color=FCEE0A&labelColor=0B0B0F" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-00F0FF?style=for-the-badge&labelColor=0B0B0F" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/macOS-12%2B-A855F7?style=for-the-badge&labelColor=0B0B0F" alt="macOS 12+">
   <img src="https://img.shields.io/badge/runs-locally-FF003C?style=for-the-badge&labelColor=0B0B0F" alt="Runs locally">
 </p>
 
@@ -65,7 +66,13 @@ If a download fails or a part goes missing, open Roman again: it gets the missin
 - **ZIP or source code:** Roman tells you about a new version, but you download it yourself.
 - **YouTube or Twitch links stopped working?** Open **Settings / Paths** and click **Fix link downloads**. It gets the newest version of yt-dlp, the tool Roman downloads with. If the new one doesn't start, Roman puts the old one back.
 
-### ZIP or source code
+### macOS (Apple Silicon & Intel)
+
+1. Download `Roman-3.0.0.zip` from the [Releases page](https://github.com/Adineradofn/roman/releases/latest) and extract it.
+2. Double-click **`setup-mac.command`** once. It creates `.venv`, installs dependencies, and installs/checks `ffmpeg` via Homebrew. If macOS says the developer cannot be verified, right-click → **Open**.
+3. Double-click **`Roman-Mac.command`** to launch Roman.
+
+### ZIP or source code (Windows)
 
 1. **Install Python 3.13** from [python.org](https://www.python.org/downloads/) and tick **Add python.exe to PATH**. Versions 3.12 and 3.14 also work; 3.11 and older do not.
 2. **Get Roman.** Download `Roman-<version>.zip` from the Releases page and extract it, or clone the repository.

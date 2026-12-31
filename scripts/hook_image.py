@@ -10,10 +10,14 @@ TEXT_FONT_CANDIDATES = [
     r"C:\Windows\Fonts\arialbd.ttf",
     r"C:\Windows\Fonts\arial.ttf",
     r"C:\Windows\Fonts\segoeui.ttf",
+    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+    "/System/Library/Fonts/Supplemental/Arial.ttf",
+    "/System/Library/Fonts/Helvetica.ttc",
 ]
 EMOJI_FONT_CANDIDATES = [
     r"C:\Windows\Fonts\seguiemj.ttf",
     r"C:\Windows\Fonts\seguisym.ttf",
+    "/System/Library/Fonts/Apple Color Emoji.ttc",
 ]
 
 

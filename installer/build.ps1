@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $pythonVersion = "3.13.17"
 $pythonHash = "DCE409744B088F94C6E37BA41F8100C384C27E029E843237364C602D30D475E5"
-$appFiles = "README.md", "requirements.txt", "setup.bat", "roman.bat", "roman.vbs", "assets", "config", "docs", "gui", "scripts", "data/.gitkeep", "videos"
+$appFiles = "README.md", "requirements.txt", "setup.bat", "roman.bat", "roman.vbs", "setup-mac.command", "Roman-Mac.command", "assets", "config", "docs", "gui", "scripts", "data/.gitkeep", "videos"
 
 $root = Split-Path -Parent $PSScriptRoot
 $written = (& git -C $root show "${Ref}:scripts/version.py") -join ""
@@ -28,7 +28,7 @@ try {
   [IO.File]::WriteAllText("$stage\launcher.cs", $code.Replace("0.0.0.0", "$Version.0"), [Text.Encoding]::UTF8)
   & $csc /nologo /target:winexe /platform:x64 /optimize+ "/win32icon:$stage\app\assets\roman.ico" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/out:$stage\app\Roman.exe" "$stage\launcher.cs"
   if ($LASTEXITCODE) { throw "Roman.exe could not be compiled" }
-  "roman.bat", "roman.vbs", "scripts\run_gui.bat", "scripts\run_gui_silent.vbs" | ForEach-Object { Remove-Item "$stage\app\$_" }
+  "roman.bat", "roman.vbs", "setup-mac.command", "Roman-Mac.command", "scripts\run_gui.bat", "scripts\run_gui_silent.vbs" | ForEach-Object { Remove-Item "$stage\app\$_" }
 
   $package = "$stage\python.nupkg"
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12

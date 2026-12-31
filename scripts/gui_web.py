@@ -68,7 +68,7 @@ except ImportError:
 SCRIPTS_DIR = BASE_DIR / "scripts"
 CONFIG_FILE = BASE_DIR / "config" / "config.json"
 MANUAL_URLS_FILE = BASE_DIR / "config" / "manual_urls.txt"
-PY = BASE_DIR / ".venv" / "Scripts" / "python.exe"
+PY = BASE_DIR / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 PIPELINE_LOG = BASE_DIR / "logs" / "pipeline.log"
 APP_LOG_FILE = BASE_DIR / "logs" / "roman_app.log"
 FINAL_DIR = VIDEOS_DIR / "final"
@@ -455,6 +455,15 @@ def _load_int_config_value(key, default, minimum=0, maximum=None):
 
 
 def _copy_to_clipboard(text):
+    if sys.platform == "darwin":
+        subprocess.run(["pbcopy"], input=str(text).encode("utf-8"), check=True)
+        return
+    if os.name != "nt":
+        for cmd in (["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]):
+            if shutil.which(cmd[0]):
+                subprocess.run(cmd, input=str(text).encode("utf-8"), check=True)
+                return
+        raise OSError("No clipboard tool found.")
     import ctypes
     from ctypes import wintypes
 
@@ -1386,7 +1395,12 @@ class Api:
         if path is None:
             return {"ok": False, "error": "This video was moved or deleted."}
         try:
-            subprocess.Popen(f'explorer /select,"{path.resolve()}"')
+            if os.name == "nt":
+                subprocess.Popen(f'explorer /select,"{path.resolve()}"')
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", "-R", str(path.resolve())])
+            else:
+                subprocess.Popen(["xdg-open", str(path.resolve().parent)])
             return {"ok": True}
         except OSError as exc:
             return {"ok": False, "error": str(exc)}
@@ -1629,7 +1643,7 @@ class Api:
             text=True,
             encoding="utf-8",
             errors="replace",
-            creationflags=CREATE_NO_WINDOW,
+            **({"creationflags": CREATE_NO_WINDOW} if os.name == "nt" else {}),
         )
         with self._lock:
             self.proc = proc

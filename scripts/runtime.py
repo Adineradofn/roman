@@ -37,6 +37,11 @@ def _registry_path():
 
 
 def find_ffmpeg_folder():
+    if os.name != "nt":
+        for folder in (str(BASE_DIR / "bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"):
+            if all(os.path.isfile(os.path.join(folder, name)) for name in ("ffmpeg", "ffprobe")):
+                return folder
+        return None
     local = os.environ.get("LOCALAPPDATA", "")
     folders = _registry_path() + [str(BASE_DIR / "bin")]
     if local:
@@ -60,6 +65,8 @@ def add_ffmpeg_to_path():
 
 def speech_runtime_ready():
     """The speech engine needs the Visual C++ runtime, which a new PC may not have."""
+    if os.name != "nt":
+        return True
     try:
         for name in ("msvcp140.dll", "msvcp140_1.dll"):
             ctypes.CDLL(name)
@@ -88,8 +95,16 @@ def ask_for_setup():
 
 def whisper_home():
     """Use D:\\data\\whisper when it can be used, otherwise the user's app data."""
-    fallback = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Roman" / "whisper"
-    for folder in (PREFERRED_WHISPER_HOME, fallback):
+    if sys.platform == "darwin":
+        candidates = (Path.home() / "Library" / "Application Support" / "Roman" / "whisper",)
+        fallback = candidates[0]
+    elif os.name != "nt":
+        candidates = (Path.home() / ".local" / "share" / "roman" / "whisper",)
+        fallback = candidates[0]
+    else:
+        fallback = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Roman" / "whisper"
+        candidates = (PREFERRED_WHISPER_HOME, fallback)
+    for folder in candidates:
         try:
             folder.mkdir(parents=True, exist_ok=True)
             if os.access(folder, os.W_OK):
