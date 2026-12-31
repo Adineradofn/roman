@@ -337,7 +337,20 @@ def cut_line(line):
     return cut_moment(read_moments(video_id), int(start), int(end))
 
 
-ACTIONS = {"files": add_file, "links": add_link, "scan": scan_moments, "cut": cut_line}
+def add_link_full(link):
+    found = link_id(link)
+    if not found:
+        raise AddError("unsupported")
+    clip_id, url, _is_long = found
+    target = fetch.RAW_DIR / f"{clip_id}.mp4"
+    existed = target.is_file() and target.stat().st_size > 0
+    path, error = fetch.download_clip(clip_id, url)
+    if path is None:
+        raise AddError("download", str(error or ""))
+    return save_download(clip_id, url, path, "manual", existed)
+
+
+ACTIONS = {"files": add_file, "links": add_link, "links_full": add_link_full, "scan": scan_moments, "cut": cut_line}
 MESSAGES = {"added": "Added", "duplicate": "Already added", "choose": "Moments to choose from"}
 
 

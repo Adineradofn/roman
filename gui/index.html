@@ -81,6 +81,7 @@
           <button id="job-stop" type="button" class="btn-ghost" hidden></button>
         </div>
         <div class="flex items-center gap-gutter-md">
+          <button id="tutorial-open" type="button" class="btn-ghost py-1 px-2 text-xs"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">help</span><span id="tutorial-btn-label">Tutorial</span></button>
           <span id="clock" class="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hidden sm:inline"></span>
           <div class="flex items-center rounded border border-light-outline dark:border-dark-outline bg-light-surface-elevated dark:bg-dark-surface-elevated p-[2px] gap-[2px]" role="group" aria-label="Theme mode">
             <button id="theme-dark" type="button" class="theme-btn px-gutter-sm py-[4px] rounded-sm font-label text-label-sm">Dark</button>
@@ -98,241 +99,7 @@
       <main class="flex-1 p-gutter-xl min-w-0">
         <div id="page-dashboard" class="page"></div>
         <div id="page-fetch" class="page hidden"></div>
-        <div id="page-process" class="page hidden"></div>
-        <div id="page-preview" class="page hidden">
-          <div class="panel preview-toolbar">
-            <label for="preview-target" class="field-label mb-0 shrink-0">Video</label>
-            <select id="preview-target" class="select mono"></select>
-            <span id="preview-status" class="status-chip chip-pending" role="status" hidden></span>
-            <button id="btn-refresh" type="button" class="btn-ghost shrink-0"></button>
-            <button id="btn-make-all" type="button" class="btn-ghost shrink-0" disabled></button>
-            <button id="btn-apply" type="button" class="btn-primary shrink-0" disabled></button>
-          </div>
-          <section id="preview-question" class="panel preview-question" aria-labelledby="question-text" hidden>
-            <span class="material-symbols-outlined" aria-hidden="true">volume_off</span>
-            <div class="min-w-0 flex-1">
-              <p id="question-text" class="font-semibold"></p>
-              <p id="question-note" class="small-note" role="status"></p>
-            </div>
-            <button id="btn-silence-cut" type="button" class="btn-ghost shrink-0"></button>
-            <button id="btn-silence-keep" type="button" class="btn-ghost shrink-0"></button>
-          </section>
-          <div id="preview-grid" class="preview-grid empty">
-            <section class="panel preview-player" aria-label="Video">
-              <div class="preview-stage">
-                <div id="preview-placeholder" class="small-note preview-placeholder"></div>
-                <canvas id="preview-canvas" class="preview-canvas hidden" aria-label="Video preview"></canvas>
-                <div id="face-split" class="face-split" role="slider" tabindex="0" aria-orientation="vertical" hidden></div>
-                <video id="preview-video" class="preview-source" playsinline preload="auto"></video>
-              </div>
-              <div class="preview-transport">
-                <input id="preview-seek" type="range" min="0" max="0" step="0.01" value="0" class="slider" aria-label="Position" disabled>
-                <div class="flex items-center gap-gutter-md">
-                  <button id="btn-play" type="button" class="btn-primary preview-play" disabled></button>
-                  <span id="preview-seek-label" class="small-note mono flex-1">0:00 / 0:00</span>
-                  <button id="btn-mute" type="button" class="btn-ghost"></button>
-                </div>
-              </div>
-              <div id="preview-editor"></div>
-            </section>
-            <div id="preview-side" class="preview-side" hidden>
-              <section id="captions" class="panel captions" aria-labelledby="captions-title">
-                <div class="panel-header flex items-start justify-between gap-gutter-md">
-                  <div class="min-w-0">
-                    <h2 id="captions-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
-                    <p id="captions-note" class="mt-1 small-note" role="status"></p>
-                  </div>
-                  <div class="flex items-center gap-gutter-sm shrink-0">
-                    <button id="btn-delete-all-captions" type="button" class="btn-ghost shrink-0"></button>
-                    <button id="btn-reset-captions" type="button" class="btn-ghost shrink-0"></button>
-                  </div>
-                </div>
-                <ol id="captions-list" class="captions-list"></ol>
-              </section>
-              <div class="preview-settings">
-                <section class="panel" aria-labelledby="hook-title">
-                  <div class="panel-header flex items-start justify-between gap-gutter-md">
-                    <div class="min-w-0">
-                      <h2 id="hook-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
-                      <p id="hook-hint" class="mt-1 small-note"></p>
-                    </div>
-                    <button type="button" class="btn-ghost shrink-0" data-standard="hook"></button>
-                  </div>
-                  <div class="panel-body preview-fields">
-                    <div>
-                      <div class="field-row">
-                        <label id="hook-text-title" for="hook-text" class="field-label mb-0"></label>
-                        <span id="hook-note" class="small-note" role="status"></span>
-                      </div>
-                      <textarea id="hook-text" class="textarea hook-text" rows="2" maxlength="150" spellcheck="false"></textarea>
-                    </div>
-                    <div>
-                      <label id="hook-font-title" for="hook-font" class="field-label"></label>
-                      <select id="hook-font" class="select" data-font="hook_font"></select>
-                    </div>
-                    <div>
-                      <div class="field-row">
-                        <label id="hook-size-title" for="hook-size" class="field-label mb-0"></label>
-                        <span class="mono text-body-sm text-light-secondary dark:text-dark-secondary" data-size-label="hook_size"></span>
-                      </div>
-                      <input id="hook-size" type="range" min="32" max="160" step="2" value="64" class="slider" data-size="hook_size">
-                    </div>
-                    <div>
-                      <span id="hook-color-title" class="field-label"></span>
-                      <div class="swatches" role="group" aria-labelledby="hook-color-title" data-color="hook_color"></div>
-                    </div>
-                    <div>
-                      <div class="field-row">
-                        <label id="hook-top-title" for="hook-top" class="field-label mb-0"></label>
-                        <span id="hook-warning" class="small-note hook-warning" role="status"></span>
-                      </div>
-                      <input id="hook-top" type="range" min="40" max="1700" step="10" value="320" class="slider">
-                    </div>
-                    <div>
-                      <label id="hook-time-title" for="hook-time" class="field-label"></label>
-                      <div class="flex items-center gap-gutter-sm">
-                        <select id="hook-time" class="select flex-1 min-w-0"></select>
-                        <span id="hook-seconds-wrap" class="flex items-center gap-gutter-sm shrink-0" hidden>
-                          <input id="hook-seconds" type="number" min="0.5" max="600" step="0.5" value="2" class="input" aria-labelledby="hook-time-title hook-seconds-unit">
-                          <span id="hook-seconds-unit" class="small-note"></span>
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </section>
-                <section class="panel" aria-labelledby="face-title">
-                  <div class="panel-header">
-                    <h2 id="face-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
-                    <p id="face-hint" class="mt-1 small-note"></p>
-                  </div>
-                  <div class="panel-body preview-fields">
-                    <div class="flex items-center gap-gutter-sm">
-                      <div class="preset-row outline-row flex-1" role="group" aria-labelledby="face-title">
-                        <button type="button" class="preset-btn" data-face="off"></button>
-                        <button type="button" class="preset-btn" data-face="on"></button>
-                      </div>
-                      <button id="btn-face" type="button" class="btn-ghost shrink-0"></button>
-                    </div>
-                    <div id="face-split-wrap">
-                      <div class="flex items-center justify-between gap-gutter-md">
-                        <p id="face-drag" class="small-note"></p>
-                        <button id="btn-face-auto" type="button" class="btn-ghost shrink-0"></button>
-                      </div>
-                    </div>
-                    <div id="face-game-wrap">
-                      <label id="face-game-title" for="face-game" class="field-label"></label>
-                      <input id="face-game" type="range" min="0" max="100" step="1" value="50" class="slider">
-                    </div>
-                    <p id="face-note" class="small-note" role="status"></p>
-                  </div>
-                </section>
-                <section class="panel" aria-labelledby="sound-title">
-                  <div class="panel-header">
-                    <h2 id="sound-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
-                    <p id="sound-hint" class="mt-1 small-note"></p>
-                  </div>
-                  <div class="panel-body preview-fields">
-                    <label class="check-row"><input type="checkbox" id="voices-on"><span id="voices-title"></span></label>
-                    <p id="voices-note" class="small-note" role="status"></p>
-                    <div id="voices-wrap" hidden>
-                      <div class="field-row">
-                        <label id="voices-strength-title" for="voices-strength" class="field-label mb-0"></label>
-                        <span id="voices-strength-label" class="mono text-body-sm text-light-secondary dark:text-dark-secondary"></span>
-                      </div>
-                      <input id="voices-strength" type="range" min="0" max="100" step="5" value="80" class="slider">
-                      <div class="preset-row" role="group" aria-labelledby="voices-title">
-                        <button type="button" class="preset-btn" data-listen="before"></button>
-                        <button type="button" class="preset-btn" data-listen="after"></button>
-                      </div>
-                    </div>
-                    <button id="btn-audio" type="button" class="btn-ghost self-start"></button>
-                  </div>
-                </section>
-                <section class="panel" aria-labelledby="look-title">
-                  <div class="panel-header flex items-start justify-between gap-gutter-md">
-                    <div class="min-w-0">
-                      <h2 id="look-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
-                      <p id="look-note" class="mt-1 small-note"></p>
-                    </div>
-                    <button type="button" class="btn-ghost shrink-0" data-standard="subtitle"></button>
-                  </div>
-                  <div class="panel-body preview-fields">
-                    <div>
-                      <label id="font-title" for="preview-font" class="field-label"></label>
-                      <select id="preview-font" class="select" data-font="font"></select>
-                    </div>
-                    <div>
-                      <div class="field-row">
-                        <label id="size-title" for="preview-size" class="field-label mb-0"></label>
-                        <span class="mono text-body-sm text-light-secondary dark:text-dark-secondary" data-size-label="size"></span>
-                      </div>
-                      <input id="preview-size" type="range" min="24" max="120" step="2" value="42" class="slider" data-size="size">
-                    </div>
-                    <div>
-                      <span id="color-title" class="field-label"></span>
-                      <div class="swatches" role="group" aria-labelledby="color-title" data-color="color"></div>
-                    </div>
-                    <div>
-                      <span id="highlight-title" class="field-label"></span>
-                      <div class="swatches" role="group" aria-labelledby="highlight-title" data-color="highlight"></div>
-                      <div id="highlight-help" class="highlight-help" hidden>
-                        <p id="highlight-note" class="small-note" role="status"></p>
-                        <button id="btn-again" type="button" class="btn-ghost shrink-0"></button>
-                      </div>
-                    </div>
-                    <div>
-                      <span id="outline-title" class="field-label"></span>
-                      <div class="preset-row outline-row" role="group" aria-labelledby="outline-title">
-                        <button type="button" class="preset-btn" data-outline="thin"></button>
-                        <button type="button" class="preset-btn" data-outline="medium"></button>
-                        <button type="button" class="preset-btn" data-outline="thick"></button>
-                      </div>
-                    </div>
-                    <div>
-                      <div class="fall-row">
-                        <div>
-                          <label id="fall-in-title" for="fall-in" class="field-label"></label>
-                          <select id="fall-in" class="select" data-fall="fall_in"></select>
-                        </div>
-                        <div>
-                          <label id="fall-out-title" for="fall-out" class="field-label"></label>
-                          <select id="fall-out" class="select" data-fall="fall_out"></select>
-                        </div>
-                      </div>
-                      <p id="fall-hint" class="mt-1 small-note"></p>
-                    </div>
-                    <div>
-                      <div class="field-row">
-                        <label id="margin-title" for="preview-margin" class="field-label mb-0"></label>
-                        <span id="preview-margin-label" class="mono text-body-sm text-light-secondary dark:text-dark-secondary">680</span>
-                      </div>
-                      <input id="preview-margin" type="range" min="40" max="1880" step="20" value="680" class="slider">
-                      <div class="preset-row" role="group" aria-labelledby="margin-title">
-                        <button type="button" class="preset-btn" data-margin="preset-high"></button>
-                        <button type="button" class="preset-btn" data-margin="preset-middle"></button>
-                        <button type="button" class="preset-btn" data-margin="preset-low"></button>
-                        <button type="button" class="preset-btn" data-margin="preset-default"></button>
-                      </div>
-                    </div>
-                    <div>
-                      <label id="background-title" class="field-label" for="preview-background"></label>
-                      <select id="preview-background" class="select"></select>
-                      <p id="background-note" class="mt-1 small-note"></p>
-                    </div>
-                  </div>
-                </section>
-              </div>
-            </div>
-            <section id="preview-locked" class="panel preview-locked" aria-labelledby="locked-title" hidden>
-              <div class="panel-header">
-                <h2 id="locked-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
-                <p id="locked-note" class="mt-1 small-note"></p>
-              </div>
-            </section>
-          </div>
-        </div>
-        <div id="page-montage" class="page hidden"></div>
-        <div id="page-audio" class="page hidden"></div>
+        <div id="page-edit" class="page hidden"></div>
         <div id="page-post" class="page hidden"></div>
         <div id="page-logs" class="page hidden"></div>
         <div id="page-settings" class="page hidden"></div>
@@ -394,14 +161,28 @@
       <button id="make-start" type="button" class="btn-primary"></button>
     </div>
   </dialog>
+  <dialog id="tutorial-dialog" class="panel make-dialog tutorial-dialog" aria-labelledby="tutorial-title">
+    <div class="panel-header flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2 min-w-0">
+        <span id="tutorial-icon" class="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary" aria-hidden="true">school</span>
+        <h2 id="tutorial-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
+      </div>
+      <span id="tutorial-step" class="mono small-note shrink-0"></span>
+    </div>
+    <div id="tutorial-body" class="panel-body flex flex-col gap-3 text-body-md"></div>
+    <div class="make-actions">
+      <button id="tutorial-skip" type="button" class="btn-ghost"></button>
+      <span class="flex-1"></span>
+      <button id="tutorial-prev" type="button" class="btn-ghost"></button>
+      <button id="tutorial-next" type="button" class="btn-primary"></button>
+    </div>
+  </dialog>
   <div id="toast-wrap" class="fixed bottom-4 right-4 flex flex-col gap-2 z-50 pointer-events-none"></div>
   <script src="./draw.js"></script>
   <script src="./player.js"></script>
   <script src="./clip-editor.js"></script>
   <script src="./montage-timeline.js"></script>
-  <script src="./preview.js"></script>
-  <script src="./montage.js"></script>
-  <script src="./audio.js"></script>
+  <script src="./edit.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

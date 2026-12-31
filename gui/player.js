@@ -23,8 +23,8 @@
   }
 
   class RomanPlayer {
-    constructor(root, { onTime, onState, onItem, onError }) {
-      Object.assign(this, { root, onTime, onState, onItem, onError });
+    constructor(root, { onTime, onState, onItem, onError, onDraw }) {
+      Object.assign(this, { root, onTime, onState, onItem, onError, onDraw });
       this.canvas = root.querySelector('canvas');
       this.slots = [0, 1].map(() => {
         const video = document.createElement('video');
@@ -41,6 +41,8 @@
       this.slot = this.slots[0];
       this.extra = new Map();
       this.labels = new Map();
+      this.imageCache = new Map();
+      this.selectedImage = null;
       this.items = [];
       this.index = -1;
       this.time = 0;
@@ -62,6 +64,8 @@
       this.setSound(sound, options.ducking, options.files);
       this.labels.forEach((label) => { label.used = false; });
       this.items.forEach((item) => this.loadLabel(item));
+      this.loadMontageHook();
+      this.loadImages();
       D.loadFont(timeline?.style.font).then((fresh) => fresh && this.draw()).catch((e) => this.onError?.(String(e.message || e)));
       if (!this.items.length) { this.unload(); this.canvas.classList.add('hidden'); return; }
       const index = this.items.findIndex((item) => item.key === key);
@@ -139,6 +143,55 @@
       const clips = this.items.flatMap((item, i) => item.speech.map(([start, end]) => [start + this.offsets[i], end + this.offsets[i]]));
       this.spoken = joined(voices, this.ducking.join);
       this.speech = joined([...voices, ...clips], this.ducking.join);
+    }
+
+    async loadMontageHook() {
+      const mh = this.timeline?.montage_hook;
+      if (!mh?.text) return;
+      const { hook_font: font, hook_size: size, hook_color: color } = this.timeline.style;
+      const orientation = this.timeline.width > this.timeline.height ? 'horizontal' : 'vertical';
+      const key = JSON.stringify([mh.text, font, size, color, orientation]);
+      this.montageHookKey = key;
+      if (this.labels.has(key)) return;
+      this.labels.set(key, {});
+      try {
+        const r = await window.pywebview.api.draw_hook(mh.text, font, size, color, orientation);
+        if (!r?.image) return;
+        const img = new Image();
+        img.src = r.image;
+        await img.decode();
+        this.labels.set(key, { img, pad: r.pad });
+        this.draw();
+      } catch (e) { this.labels.delete(key); }
+    }
+
+    refreshMontageHook() {
+      this.loadMontageHook();
+      this.draw();
+    }
+
+    loadImages() {
+      const base = this.timeline?.image_files || '';
+      const list = this.timeline?.images || [];
+      for (const item of list) {
+        if (!item?.file || this.imageCache.has(item.file) || !base) continue;
+        const img = new Image();
+        img.src = `${base}/${encodeURIComponent(item.file)}`;
+        this.imageCache.set(item.file, img);
+        img.onload = () => this.draw();
+      }
+    }
+
+    setSelectedImage(idx) {
+      this.selectedImage = idx;
+      this.draw();
+    }
+
+    refreshLook() {
+      this.items.forEach((item) => this.loadLabel(item));
+      this.loadMontageHook();
+      D.loadFont(this.timeline?.style.font).then((fresh) => fresh && this.draw()).catch(() => {});
+      this.draw();
     }
 
     async loadLabel(item) {
@@ -377,7 +430,7 @@
       };
       (this.sound?.music || []).forEach((item, i) => {
         const past = this.time - item.at;
-        const seconds = item.loop ? this.length - item.at : Math.min(this.length - item.at, item.seconds - item.start);
+        const seconds = item.duration > 0 ? Math.min(this.length - item.at, item.duration) : item.loop ? this.length - item.at : Math.min(this.length - item.at, item.seconds - item.start);
         const place = item.loop ? (item.start + past) % item.seconds : item.start + past;
         const fadeIn = item.fade_in ? Math.min(1, past / Math.min(item.fade_in, seconds / 2)) : 1;
         const fadeOut = item.fade_out ? Math.min(1, (seconds - past) / Math.min(item.fade_out, seconds / 2)) : 1;
@@ -387,16 +440,50 @@
       this.extra.forEach((audio, key) => { if (!used.has(key)) { audio.pause(); this.extra.delete(key); } });
     }
 
+    updateVolumes() {
+      const volumes = this.volumes();
+      this.slot.video.volume = D.clamp(volumes.clip, 0, 1);
+      if (!this.playing) return;
+      if (this.slot.voicesUrl) this.slot.voices.volume = D.clamp(volumes.voices, 0, 1);
+      (this.sound?.music || []).forEach((item, i) => {
+        const audio = this.extra.get(`music${i}${item.file}`);
+        if (!audio) return;
+        const past = this.time - item.at;
+        const seconds = item.duration > 0 ? Math.min(this.length - item.at, item.duration) : item.loop ? this.length - item.at : Math.min(this.length - item.at, item.seconds - item.start);
+        const fadeIn = item.fade_in ? Math.min(1, past / Math.min(item.fade_in, seconds / 2)) : 1;
+        const fadeOut = item.fade_out ? Math.min(1, (seconds - past) / Math.min(item.fade_out, seconds / 2)) : 1;
+        audio.volume = D.clamp(volumes.music * item.volume / 100 * Math.max(0, Math.min(fadeIn, fadeOut)), 0, 1);
+      });
+      (this.sound?.voices || []).forEach((item, i) => {
+        const audio = this.extra.get(`voice${i}${item.file}`);
+        if (audio) audio.volume = D.clamp(volumes.over * item.volume / 100, 0, 1);
+      });
+    }
+
     draw() {
       const item = this.item;
       if (!item || !this.timeline) return;
       const { video } = this.slot;
-      const label = this.labels.get(item.labelKey);
+      const mh = this.timeline.montage_hook;
+      const mhActive = mh?.text && (!mh.seconds || this.time < mh.seconds + (this.timeline.hook_fade || 0.4));
+      let hookScene;
+      let hookTime;
+      if (mhActive) {
+        const mhLabel = this.labels.get(this.montageHookKey);
+        hookScene = { ...mh, image: mhLabel?.img ? mhLabel : null };
+        hookTime = this.time;
+      } else {
+        const label = this.labels.get(item.labelKey);
+        hookScene = { ...item.hook, image: label?.img ? label : null };
+        hookTime = this.localAt(item, video.currentTime);
+      }
+      const activeImages = (this.timeline.images || []).map((it, i) => ({ ...it, img: this.imageCache.get(it.file), selected: i === this.selectedImage })).filter((it) => it.img?.complete && it.img.naturalWidth);
       const scene = {
         ...this.timeline, margin: this.timeline.margin_v, face: item.face, zooms: item.zooms, captions: item.captions, time: video.currentTime, playing: this.playing,
-        hook: { ...item.hook, image: label?.img ? label : null }, hookTime: this.localAt(item, video.currentTime),
+        hook: hookScene, hookTime, images: activeImages, imageTime: this.time,
       };
       if (D.drawFrame(this.canvas, video, scene)) this.canvas.classList.remove('hidden');
+      this.onDraw?.();
     }
 
     setMuted(muted) { this.muted = muted; this.syncSound(); }

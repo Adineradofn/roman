@@ -150,13 +150,59 @@
     return { x: (scene.width - img.width) / 2, y: Math.round(hook.top * scene.height / FRAME_HEIGHT) - pad, w: img.width, h: img.height };
   }
 
+  function drawImages(ctx, scene, width, height) {
+    const list = scene.images || [];
+    const at = scene.imageTime ?? scene.time;
+    for (const item of list) {
+      if (!item?.img || at < item.start || at > item.end) continue;
+      const nw = item.img.naturalWidth;
+      const nh = item.img.naturalHeight;
+      const cl = clamp(item.crop_l || 0, 0, 0.45);
+      const cr = clamp(item.crop_r || 0, 0, 0.45);
+      const ct = clamp(item.crop_t || 0, 0, 0.45);
+      const cb = clamp(item.crop_b || 0, 0, 0.45);
+      const sx = nw * cl;
+      const sy = nh * ct;
+      const sw = Math.max(1, nw * (1 - cl - cr));
+      const sh = Math.max(1, nh * (1 - ct - cb));
+      const w = Math.max(8, Math.round((item.scale || 0.35) * width));
+      const h = item.scale_y > 0 ? Math.max(8, Math.round(item.scale_y * height)) : Math.max(8, Math.round(w * (sh / sw)));
+      const cx = item.x * width;
+      const cy = item.y * height;
+      const rad = ((item.rotate || 0) * Math.PI) / 180;
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (rad) ctx.rotate(rad);
+      ctx.drawImage(item.img, sx, sy, sw, sh, -w / 2, -h / 2, w, h);
+      if (item.selected) {
+        ctx.strokeStyle = '#FCEE0A';
+        ctx.lineWidth = Math.max(2, Math.round(width / 360));
+        ctx.strokeRect(-w / 2, -h / 2, w, h);
+        const hs = Math.max(6, Math.round(width / 90));
+        ctx.fillStyle = '#FCEE0A';
+        for (const [hx, hy] of [[-w / 2, -h / 2], [0, -h / 2], [w / 2, -h / 2], [-w / 2, 0], [w / 2, 0], [-w / 2, h / 2], [0, h / 2], [w / 2, h / 2]]) {
+          ctx.fillRect(hx - hs / 2, hy - hs / 2, hs, hs);
+        }
+      }
+      ctx.restore();
+    }
+  }
+
   function drawHook(ctx, scene, scale) {
     const box = hookBox(scene, scene.hook);
     const alpha = box ? hookAlpha(scene.hook, scene.hookTime, scene.hook_fade) : 0;
     if (!alpha) return;
+    const w = box.w * scale;
+    const h = box.h * scale;
+    const cx = box.x * scale + w / 2;
+    const cy = box.y * scale + h / 2;
+    const rad = ((scene.hook?.rotate || 0) * Math.PI) / 180;
+    ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.drawImage(scene.hook.image.img, box.x * scale, box.y * scale, box.w * scale, box.h * scale);
-    ctx.globalAlpha = 1;
+    ctx.translate(cx, cy);
+    if (rad) ctx.rotate(rad);
+    ctx.drawImage(scene.hook.image.img, -w / 2, -h / 2, w, h);
+    ctx.restore();
   }
 
   function drawFrame(canvas, v, scene) {
@@ -202,6 +248,7 @@
       place(fit);
     }
     if (!plain) {
+      drawImages(ctx, scene, width, height);
       drawSubtitle(ctx, scene, scale, width, height);
       drawHook(ctx, scene, scale);
     }

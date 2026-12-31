@@ -124,7 +124,7 @@ class TrimAndZoomTests(unittest.TestCase):
 
 class ButtonTests(unittest.TestCase):
     def test_nothing_to_save_counts_as_saved(self):
-        for name in ("montage.js", "audio.js", "preview.js", "app.js"):
+        for name in ("edit.js", "app.js"):
             source = (GUI / name).read_text(encoding="utf-8")
             self.assertIn("saving: Promise.resolve(true)", source, name)
             self.assertNotIn("saving: Promise.resolve()", source, name)
@@ -149,10 +149,19 @@ class RecipeTests(ProjectCase):
         self.assertEqual((self.cut / "a.json").read_bytes(), before)
 
     def test_labels_are_the_streamer_unless_typed(self):
-        recipe = montages.clean({"items": []})
+        recipe = montages.clean({"items": [], "labels": True})
         self.assertEqual(montages.label_of(recipe, {"clip": "a"}, {"streamer": "tarik"}), "tarik")
         self.assertEqual(montages.label_of(recipe, {"clip": "a", "label": ""}, {"streamer": "tarik"}), "")
-        self.assertEqual(montages.label_of({**recipe, "labels": False}, {"clip": "a"}, {"streamer": "tarik"}), "")
+        self.assertEqual(montages.label_of(montages.clean({"items": []}), {"clip": "a"}, {"streamer": "tarik"}), "")
+
+    def test_montage_keeps_its_own_hook(self):
+        self.write_cut("a", 10)
+        mid = montages.create("Hooked", ["a"])
+        recipe = montages.read(mid)
+        recipe["hook"] = {"text": "WAIT FOR IT", "top": 250, "seconds": 4}
+        montages.save(mid, recipe)
+        saved = montages.read(mid)
+        self.assertEqual(saved["hook"], {"text": "WAIT FOR IT", "top": 250, "seconds": 4})
 
     def test_wrong_ids_and_missing_clips_give_a_clear_message(self):
         with self.assertRaisesRegex(ValueError, "deleted"):

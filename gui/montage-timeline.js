@@ -16,6 +16,9 @@
       'reset_clip': 'Reset clip',
       'track_clips': 'Clips',
       'track_zoom': 'Zoom',
+      'track_music': 'Music',
+      'track_voice': 'Voice',
+      'track_images': 'Images',
       'fit': 'Fit',
       'zoom_in_tl': 'Zoom in timeline',
       'zoom_out_tl': 'Zoom out timeline',
@@ -55,6 +58,9 @@
       'reset_clip': 'Reset clip',
       'track_clips': 'Clip',
       'track_zoom': 'Zoom',
+      'track_music': 'Musik',
+      'track_voice': 'Suara',
+      'track_images': 'Gambar',
       'fit': 'Pas',
       'zoom_in_tl': 'Perbesar timeline',
       'zoom_out_tl': 'Perkecil timeline',
@@ -93,10 +99,14 @@
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const icon = (name, size = 16) => `<span class="material-symbols-outlined text-[${size}px]" aria-hidden="true">${name}</span>`;
 
-  function create(root, { getItems, getPlayer, getSelectedKey, onSelectClip, editClipByKey, getMeta, isVisible, toast }) {
+  function create(root, { getItems, getPlayer, getSelectedKey, onSelectClip, editClipByKey, getMeta, isVisible, toast, getSound, onSoundChange, onSoundDelete, onSoundSplit, getImages, onImageChange, onImageDelete, onImageSplit, onSelectImage, onRestoreAll }) {
     let selectedSeg = null;
     let selectedSeam = null;
     let selectedZoom = null;
+    let selectedAudio = null;
+    let selectedImage = null;
+    let audioTabOn = false;
+    let imageTabOn = false;
     let showCuts = false;
     let zoomScale = 1;
     let splitsByKey = new Map();
@@ -129,12 +139,18 @@
           <div class="mt-ruler-label"></div>
           <div class="mt-track-label" data-text="track_clips"></div>
           <div class="mt-track-label" data-text="track_zoom"></div>
+          <div class="mt-track-label mt-audio-row" data-text="track_music" hidden></div>
+          <div class="mt-track-label mt-audio-row" data-text="track_voice" hidden></div>
+          <div class="mt-track-label mt-image-row" data-text="track_images" hidden></div>
         </div>
         <div class="mt-viewport">
           <div class="mt-canvas">
             <div class="mt-ruler" data-mt-scrub></div>
             <div class="mt-track mt-clips-track" data-mt-scrub></div>
             <div class="mt-track mt-zoom-track" data-mt-scrub></div>
+            <div class="mt-track mt-music-track mt-audio-row" data-mt-scrub hidden></div>
+            <div class="mt-track mt-voice-track mt-audio-row" data-mt-scrub hidden></div>
+            <div class="mt-track mt-images-track mt-image-row" data-mt-scrub hidden></div>
             <div class="mt-playhead" aria-hidden="true"></div>
           </div>
         </div>
@@ -159,6 +175,9 @@
     const ruler = find('.mt-ruler');
     const clipsTrack = find('.mt-clips-track');
     const zoomTrack = find('.mt-zoom-track');
+    const musicTrack = find('.mt-music-track');
+    const voiceTrack = find('.mt-voice-track');
+    const imagesTrack = find('.mt-images-track');
     const playhead = find('.mt-playhead');
 
     function activeItems() {
@@ -383,7 +402,9 @@
       for (const [key, list] of splitsByKey.entries()) {
         if (list.length) splits[key] = [...list];
       }
-      return { clips, splits };
+      const sound = getSound ? JSON.parse(JSON.stringify(getSound())) : null;
+      const images = getImages ? JSON.parse(JSON.stringify(getImages())) : null;
+      return { clips, splits, sound, images };
     }
 
     function pushUndo(snap = snapshot()) {
@@ -396,11 +417,14 @@
       splitsByKey = new Map(Object.entries(snap.splits || {}).map(([k, v]) => [k, [...v]]));
       selectedSeg = null;
       selectedSeam = null;
+      selectedAudio = null;
+      selectedImage = null;
       const keys = Object.keys(snap.clips || {});
       keys.forEach((key, idx) => {
         const data = snap.clips[key];
         editClipByKey(key, { trim: { ...data.trim }, cuts: data.cuts.map((c) => ({ ...c })) }, idx === keys.length - 1, true);
       });
+      onRestoreAll?.({ sound: snap.sound, images: snap.images });
       render();
     }
 
@@ -590,6 +614,27 @@
         zoomHtml += `<div class="mt-zoom-block${isSel ? ' selected' : ''}" data-zkey="${esc(z.clipKey)}" data-zidx="${z.index}" style="left:${pct(z.xStart)};width:${widthPct(z.xStart, z.xEnd)}"><i class="mt-edge" data-edge="start"></i><span>${z.amount.toFixed(1)}x</span><i class="mt-edge" data-edge="end"></i></div>`;
       });
       zoomTrack.innerHTML = zoomHtml;
+
+      const snd = getSound?.();
+      const showAudio = !!(audioTabOn || snd?.music?.length || snd?.voices?.length);
+      root.querySelectorAll('.mt-audio-row').forEach((el) => { el.hidden = !showAudio; });
+      if (showAudio && snd) {
+        const musicEnd = (m) => (m.duration > 0 ? Math.min(total, m.at + m.duration) : m.loop ? total : Math.min(total, m.at + m.seconds - (m.start || 0)));
+        musicTrack.innerHTML = (snd.music || []).map((m, i) => {
+          const isSel = selectedAudio && selectedAudio.skind === 'music' && selectedAudio.sidx === i;
+          return `<div class="mt-audio-block mt-music-block${isSel ? ' selected' : ''}" data-skind="music" data-sidx="${i}" style="left:${pct(m.at)};width:${widthPct(m.at, Math.max(m.at + 0.1, musicEnd(m)))}"><i class="mt-edge" data-edge="start"></i><span>${esc(m.name)}</span><i class="mt-edge" data-edge="end"></i></div>`;
+        }).join('');
+        voiceTrack.innerHTML = (snd.voices || []).map((v, i) => {
+          const isSel = selectedAudio && selectedAudio.skind === 'voices' && selectedAudio.sidx === i;
+          return `<div class="mt-audio-block mt-voice-block${isSel ? ' selected' : ''}" data-skind="voices" data-sidx="${i}" style="left:${pct(v.at)};width:${widthPct(v.at, v.at + v.seconds)}"><span>${esc(v.name)}</span></div>`;
+        }).join('');
+      }
+      const imgs = getImages?.() || [];
+      const showImgs = !!(imageTabOn || imgs.length);
+      root.querySelectorAll('.mt-image-row').forEach((el) => { el.hidden = !showImgs; });
+      if (showImgs) {
+        imagesTrack.innerHTML = imgs.map((im, i) => `<div class="mt-audio-block mt-image-block${selectedImage === i ? ' selected' : ''}" data-img-idx="${i}" style="left:${pct(im.start)};width:${widthPct(im.start, Math.max(im.start + 0.1, im.end))}"><i class="mt-edge" data-edge="start"></i><span>${esc(im.name)}</span><i class="mt-edge" data-edge="end"></i></div>`).join('');
+      }
     }
 
     function renderZoomChosen() {
@@ -663,7 +708,7 @@
       toggleBtn.classList.toggle('active', showCuts);
       find('#mt-show-cuts').textContent = cutCount ? t('show_cuts_count', { count: cutCount }) : t('show_cuts');
 
-      const segCanCut = selectedSeg && !selectedSeg.removed;
+      const segCanCut = (selectedSeg && !selectedSeg.removed) || selectedAudio !== null || selectedImage !== null;
       const canRestore = !!selectedSeam || !!selectedSeg?.removed;
       find('[data-mt="cut"]').hidden = !segCanCut;
       find('[data-mt="restore"]').hidden = !canRestore;
@@ -683,8 +728,39 @@
     }
 
     const actions = {
-      split: splitAtPlayhead,
-      cut: cutSelected,
+      split: () => {
+        if (selectedAudio?.skind === 'music') {
+          const item = getSound?.()?.music?.[selectedAudio.sidx];
+          const at = getPlayer().time;
+          if (!item) return;
+          const total = item.duration > 0 ? item.duration : item.loop ? lastLayout.length - item.at : Math.max(0, item.seconds - (item.start || 0));
+          const end = item.at + total;
+          if (at <= item.at + 0.25 || at >= end - 0.25) { toast(t('split_edge'), 'info'); return; }
+          const firstDur = Number((at - item.at).toFixed(2));
+          const secondDur = Number((end - at).toFixed(2));
+          const second = { ...item, at: Number(at.toFixed(2)), start: Number(((item.start || 0) + firstDur).toFixed(2)), duration: secondDur, loop: false };
+          pushUndo();
+          onSoundSplit?.(selectedAudio.sidx, { duration: firstDur, loop: false }, second);
+          render();
+          return;
+        }
+        if (selectedImage !== null) {
+          const im = (getImages?.() || [])[selectedImage];
+          const at = getPlayer().time;
+          if (!im) return;
+          if (at <= im.start + 0.25 || at >= im.end - 0.25) { toast(t('split_edge'), 'info'); return; }
+          pushUndo();
+          onImageSplit?.(selectedImage, Number(at.toFixed(2)));
+          render();
+          return;
+        }
+        splitAtPlayhead();
+      },
+      cut: () => {
+        if (selectedAudio) { pushUndo(); onSoundDelete?.(selectedAudio.skind, selectedAudio.sidx); selectedAudio = null; render(); return; }
+        if (selectedImage !== null) { pushUndo(); onImageDelete?.(selectedImage); selectedImage = null; onSelectImage?.(null); render(); return; }
+        cutSelected();
+      },
       restore: restoreSelected,
       'toggle-cuts': () => { showCuts = !showCuts; selectedSeam = null; selectedSeg = null; render(); },
       undo: () => { if (!undoStack.length) return; redoStack.push(snapshot()); applySnap(undoStack.pop()); },
@@ -751,6 +827,45 @@
         return;
       }
 
+      const imgNode = e.target.closest('[data-img-idx]');
+      if (imgNode) {
+        const idx = Number(imgNode.dataset.imgIdx);
+        const im = (getImages?.() || [])[idx];
+        if (im) {
+          selectedImage = idx;
+          selectedAudio = null;
+          selectedSeg = null;
+          selectedSeam = null;
+          selectedZoom = null;
+          onSelectImage?.(idx);
+          drag = { kind: 'image', idx, edge: e.target.dataset.edge || 'all', fromX: xFromEvent(e), origStart: im.start, origEnd: im.end, snap: snapshot(), moved: false };
+          canvas.setPointerCapture(e.pointerId);
+          render();
+        }
+        return;
+      }
+
+      const aNode = e.target.closest('.mt-audio-block');
+      if (aNode) {
+        const skind = aNode.dataset.skind;
+        const sidx = Number(aNode.dataset.sidx);
+        const snd = getSound?.();
+        const item = snd?.[skind]?.[sidx];
+        if (item) {
+          selectedAudio = { skind, sidx };
+          selectedImage = null;
+          selectedSeg = null;
+          selectedSeam = null;
+          selectedZoom = null;
+          onSelectImage?.(null);
+          const origDur = item.duration > 0 ? item.duration : item.loop ? lastLayout.length - item.at : Math.max(0.2, item.seconds - (item.start || 0));
+          drag = { kind: 'audio', skind, sidx, edge: e.target.dataset.edge || 'all', fromX: xFromEvent(e), origAt: item.at || 0, origStart: item.start || 0, origDur, snap: snapshot(), moved: false };
+          canvas.setPointerCapture(e.pointerId);
+          render();
+        }
+        return;
+      }
+
       const zNode = e.target.closest('.mt-zoom-block');
       if (zNode) {
         const clipKey = zNode.dataset.zkey;
@@ -799,7 +914,7 @@
       canvas.setPointerCapture(e.pointerId);
       renderTracks();
       renderZoomChosen();
-      const segCanCut = selectedSeg && !selectedSeg.removed;
+      const segCanCut = (selectedSeg && !selectedSeg.removed) || selectedAudio !== null || selectedImage !== null;
       const canRestore = !!selectedSeam || !!selectedSeg?.removed;
       find('[data-mt="cut"]').hidden = !segCanCut;
       find('[data-mt="restore"]').hidden = !canRestore;
@@ -830,6 +945,33 @@
         lastLayout = buildLayout(activeItems());
         renderTracks();
         updatePlayhead();
+        return;
+      }
+
+      if (drag.kind === 'image') {
+        const dur = drag.origEnd - drag.origStart;
+        let nextS = drag.origStart;
+        let nextE = drag.origEnd;
+        if (drag.edge === 'start') nextS = D.clamp(drag.origStart + delta, 0, drag.origEnd - 0.2);
+        else if (drag.edge === 'end') nextE = D.clamp(drag.origEnd + delta, drag.origStart + 0.2, lastLayout.length);
+        else { nextS = D.clamp(drag.origStart + delta, 0, Math.max(0, lastLayout.length - dur)); nextE = nextS + dur; }
+        onImageChange?.(drag.idx, { start: Number(nextS.toFixed(2)), end: Number(nextE.toFixed(2)) }, false);
+        renderTracks();
+        return;
+      }
+
+      if (drag.kind === 'audio') {
+        if (drag.skind === 'music' && drag.edge === 'end') {
+          const nextDur = Math.max(0.2, drag.origDur + delta);
+          onSoundChange?.('music', drag.sidx, { duration: Number(nextDur.toFixed(2)), loop: false }, false);
+        } else if (drag.skind === 'music' && drag.edge === 'start') {
+          const clamped = D.clamp(delta, -drag.origAt, drag.origDur - 0.2);
+          onSoundChange?.('music', drag.sidx, { at: Number((drag.origAt + clamped).toFixed(2)), start: Number(Math.max(0, drag.origStart + clamped).toFixed(2)), duration: Number((drag.origDur - clamped).toFixed(2)), loop: false }, false);
+        } else {
+          const nextAt = D.clamp(drag.origAt + delta, 0, Math.max(0, lastLayout.length - 0.1));
+          onSoundChange?.(drag.skind, drag.sidx, { at: Number(nextAt.toFixed(2)) }, false);
+        }
+        renderTracks();
         return;
       }
 
@@ -865,6 +1007,17 @@
         pushUndo(done.snap);
         if (item) editClipByKey(done.clipKey, { trim: { start: item.start, end: item.end }, cuts: item.cuts || [] }, true);
         render();
+      } else if (done.kind === 'image' && done.moved) {
+        const im = (getImages?.() || [])[done.idx];
+        pushUndo(done.snap);
+        if (im) onImageChange?.(done.idx, { start: im.start, end: im.end }, true);
+        render();
+      } else if (done.kind === 'audio' && done.moved) {
+        const snd = getSound?.();
+        const item = snd?.[done.skind]?.[done.sidx];
+        pushUndo(done.snap);
+        if (item) onSoundChange?.(done.skind, done.sidx, { at: item.at, start: item.start, duration: item.duration, loop: item.loop }, true);
+        render();
       } else if (done.kind === 'zoom' && done.moved) {
         const item = activeItems().find((it) => it.key === done.clipKey);
         const z = item?.zooms?.[done.zIdx];
@@ -888,7 +1041,8 @@
         e.preventDefault();
         actions.split();
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (selectedZoom) { e.preventDefault(); actions['z-delete'](); }
+        if (selectedAudio || selectedImage !== null) { e.preventDefault(); actions.cut(); }
+        else if (selectedZoom) { e.preventDefault(); actions['z-delete'](); }
         else if (selectedSeg && !selectedSeg.removed) { e.preventDefault(); actions.cut(); }
         else if (selectedSeam || selectedSeg?.removed) { e.preventDefault(); actions.restore(); }
       }
@@ -897,10 +1051,16 @@
     return {
       render,
       setTime: (srcTime) => { currentTime = srcTime; updatePlayhead(); },
+      setAudioVisible: (on) => { audioTabOn = !!on; render(); },
+      setImageVisible: (on) => { imageTabOn = !!on; render(); },
+      selectImage: (idx) => { selectedImage = idx; if (idx !== null) { selectedAudio = null; selectedSeg = null; selectedZoom = null; } render(); },
+      pushUndo: () => { pushUndo(); render(); },
       resetHistory: () => {
         selectedSeg = null;
         selectedSeam = null;
         selectedZoom = null;
+        selectedAudio = null;
+        selectedImage = null;
         splitsByKey = new Map();
         undoStack = [];
         redoStack = [];

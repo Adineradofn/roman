@@ -86,7 +86,9 @@ def clean(sound):
             }
             if kind == "music":
                 common.update(
-                    start=_number(item.get("start"), 0, max(0, common["seconds"] - 1), 0), loop=item.get("loop") is not False,
+                    start=_number(item.get("start"), 0, max(0, common["seconds"] - 1), 0),
+                    duration=_number(item.get("duration"), 0, 86400, 0),
+                    loop=item.get("loop") is not False,
                     fade_in=_number(item.get("fade_in", 1), 0, 20, 1), fade_out=_number(item.get("fade_out", 2), 0, 20, 2),
                 )
             elif item.get("text"):
@@ -273,7 +275,9 @@ def mix(video, output, sound, speech, container="mp4"):
         music = []
         for item in sound["music"]:
             length = seconds - item["at"]
-            if not item["loop"]:
+            if item.get("duration", 0) > 0:
+                length = min(length, item["duration"])
+            elif not item["loop"]:
                 length = min(length, item["seconds"] - item["start"])
             if length <= 0.05:
                 continue

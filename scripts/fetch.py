@@ -41,11 +41,24 @@ except ImportError:
     from scripts import runtime
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-VIDEOS_DIR = BASE_DIR / "videos"
-RAW_DIR = VIDEOS_DIR / "raw"
-READY_DIR = VIDEOS_DIR / "ready"
 STATE_FILE = BASE_DIR / "data" / "state.json"
 MANUAL_URLS_FILE = BASE_DIR / "config" / "manual_urls.txt"
+CONFIG_FILE = BASE_DIR / "config" / "config.json"
+
+
+def _configured_dir(key, default):
+    try:
+        raw = str((json.loads(CONFIG_FILE.read_text(encoding="utf-8")) or {}).get(key) or "").strip()
+        if raw and Path(raw).is_absolute():
+            return Path(raw)
+    except (OSError, ValueError, TypeError):
+        pass
+    return default
+
+
+VIDEOS_DIR = _configured_dir("videos_dir", BASE_DIR / "videos")
+RAW_DIR = VIDEOS_DIR / "raw"
+READY_DIR = VIDEOS_DIR / "ready"
 
 CLIP_EXTENSIONS = (".mp4", ".mkv", ".webm", ".mov")
 

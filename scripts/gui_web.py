@@ -53,6 +53,7 @@ try:
     import find_clips
     import finish
     import fonts
+    import images
     import montages
     import sound
     import speak
@@ -62,7 +63,7 @@ try:
     import updates
     import voices_only
 except ImportError:
-    from scripts import add_video, faces, final_files, find_clips, finish, fonts, montages, sound, speak, speech_model, stitch, storage, updates, voices_only
+    from scripts import add_video, faces, final_files, find_clips, finish, fonts, images, montages, sound, speak, speech_model, stitch, storage, updates, voices_only
 
 SCRIPTS_DIR = BASE_DIR / "scripts"
 CONFIG_FILE = BASE_DIR / "config" / "config.json"
@@ -522,7 +523,10 @@ def _timeline_item(key, clip_id, data, hook, **details):
         "key": key, "clip": clip_id, "name": _clip_label(clip_id), "streamer": _streamer(clip_id), "duration": duration,
         "url": _file_url(look.cut_paths(CUT_DIR, clip_id)[0]), "start": part["start"], "end": part["end"],
         "cuts": part["cuts"], "kept": part["kept"], "kept_duration": part["duration"],
-        "captions": look.shown_captions(data), "zooms": look.clean_zooms(data.get("zooms"), duration), "speech": sound.speech_parts(data),
+        "captions": look.shown_captions(data), "all_captions": look.all_captions(data),
+        "version": data.get("created_at"), "edited": "captions" in data,
+        "word_times": look.has_word_times(data), "silence": look.silence_question(data), "no_speech": bool(data.get("no_speech")),
+        "zooms": look.clean_zooms(data.get("zooms"), duration), "speech": sound.speech_parts(data),
         "hook": hook, "face": _known_face(clip_id, data), "voices": _voices(clip_id, data), "gain": 0, **details,
     }
 
@@ -541,15 +545,21 @@ def _timeline(target):
             hook = look.clean_hook({"text": part["label"], "top": montages.LABEL_TOP, "seconds": montages.LABEL_SECONDS})
             shown = _timeline_item(item["key"], item["clip"], data, hook, **own)
             items.append(shown if recipe["subtitles"] else {**shown, "captions": []})
+        montage_hook = look.clean_hook(recipe.get("hook"))
+        extra = {"montage_hook": montage_hook, "subtitles_on": recipe["subtitles"], "labels_on": recipe["labels"], "images": images.clean(recipe.get("images"))}
     else:
         data = look.read_cut(CUT_DIR, target)
         if data is None:
             raise ValueError(NOT_EDITABLE)
         settings, items = finish.saved_look(), [_timeline_item("clip", target, data, look.clean_hook(data.get("hook")))]
+        extra = {"montage_hook": None, "subtitles_on": True, "labels_on": False, "images": images.clean(data.get("images"), float(data.get("duration") or 0))}
     width, height = look.target_dimensions(settings["orientation"])
     return {
-        "target": target, "items": items, "width": width, "height": height, "margin_v": settings["margin_v"], "background": settings["background"],
-        "style": {**settings["style"], "size": settings["font_size"], "hook_size": settings["hook_font_size"]}, **_drawing(),
+        "target": target, "items": items, "width": width, "height": height, "orientation": settings["orientation"], "resolution": settings["resolution"],
+        "margin_v": settings["margin_v"], "background": settings["background"],
+        "image_files": images.IMAGES_DIR.resolve().as_uri(),
+        "style": {**settings["style"], "size": settings["font_size"], "hook_size": settings["hook_font_size"]},
+        **extra, **_drawing(),
     }
 
 
@@ -674,6 +684,8 @@ class Api:
             "theme": _load_theme_pref(),
             "language": _load_config_value("ui_language", "en", ("en", "id")),
             "video_orientation": _load_config_value("video_orientation", "vertical", ("vertical", "horizontal")),
+            "whisper_model": _load_config_value("whisper_model", "small", ("small", "medium", "large-v3-turbo")),
+            "tutorial_seen": _load_config_value("tutorial_seen", "no") == "yes",
             "base_dir": str(BASE_DIR),
             "paths": {k: str(v) for k, v in ALLOWED_OPEN_KEYS.items()},
             "config_exists": CONFIG_FILE.exists(),
@@ -683,7 +695,7 @@ class Api:
             "nav": [
                 {"key": "dashboard", "label": "Dashboard"},
                 {"key": "fetch", "label": "Add video"},
-                {"key": "process", "label": "Process"},
+                {"key": "edit", "label": "Edit"},
                 {"key": "post", "label": "Ready to post"},
                 {"key": "logs", "label": "Logs & Status"},
                 {"key": "settings", "label": "Settings / Paths"},
@@ -710,6 +722,7 @@ class Api:
             "cut_mode": ("none", "silence", "interesting"),
             "interesting_method": ("analysis", "audio"),
             "subtitles_in": ("english", "spoken"),
+            "whisper_model": ("small", "medium", "large-v3-turbo"),
         }
         if key not in rules:
             return {"ok": False, "error": UNKNOWN_CHOICE}
@@ -736,6 +749,10 @@ class Api:
             "job": self._snapshot_job(),
         }
 
+    def set_tutorial_seen(self):
+        _save_config_value("tutorial_seen", "yes")
+        return {"ok": True}
+
     def close_welcome(self):
         _save_config_value("welcome_closed", "yes")
         return {"ok": True}
@@ -756,7 +773,11 @@ class Api:
             "raw_count": len(raw),
             "found": _found_moments(),
             "streamers": find_clips.read_streamers(),
+            "counts": _counts(),
             "cut_mode": _load_config_value("cut_mode", "none", ("none", "silence", "interesting")),
+            "interesting_method": _load_config_value("interesting_method", "analysis", ("analysis", "audio")),
+            "subtitles_in": _load_config_value("subtitles_in", "english", ("english", "spoken")),
+            "whisper_model": _load_config_value("whisper_model", "small", ("small", "medium", "large-v3-turbo")),
             "job": self._snapshot_job(),
         }
 
@@ -780,6 +801,7 @@ class Api:
             "cut_mode": _load_config_value("cut_mode", "none", ("none", "silence", "interesting")),
             "interesting_method": _load_config_value("interesting_method", "analysis", ("analysis", "audio")),
             "subtitles_in": _load_config_value("subtitles_in", "english", ("english", "spoken")),
+            "whisper_model": _load_config_value("whisper_model", "small", ("small", "medium", "large-v3-turbo")),
             "job": self._snapshot_job(),
         }
 
@@ -1027,7 +1049,7 @@ class Api:
         listing.write_text("\n".join(chosen) + "\n", encoding="utf-8")
         return self._start_job([str(SCRIPTS_DIR / "finish.py"), str(listing)], "Make videos")
 
-    def apply_preview(self, target_name, margin_v=look.CAPTION_MARGIN_V, background="blur", style=None):
+    def apply_preview(self, target_name, margin_v=look.CAPTION_MARGIN_V, background="blur", style=None, resolution=None):
         folder, _, name = str(target_name or "").partition("/")
         clip_id = Path(name).stem
         data = look.read_cut(CUT_DIR, clip_id) if folder == "cut" and Path(name).name == name else None
@@ -1048,6 +1070,9 @@ class Api:
         code = 1
         try:
             settings = self._look(margin_v, background, style)
+            if resolution is not None:
+                settings["resolution"] = look.clean_resolution(resolution)
+                _save_config_value("video_resolution", settings["resolution"])
             output, hook = finish.finish_clip(clip_id, settings)
             if hook["text"]:
                 _save_config_value("hook_safe_zone_top", hook["top"])
@@ -1062,6 +1087,61 @@ class Api:
                 self.busy = False
                 self.job_exit_code = code
             self.log_q.put(("done", {"name": f"Apply {name}", "exit_code": code}))
+
+    def get_edit_data(self, target=None):
+        """Everything needed by the unified Edit page (montages, clips, text/hook, subtitles, style, audio)."""
+        listed = []
+        for montage_id in montages.ids():
+            recipe = montages.read(montage_id)
+            listed.append({"id": montage_id, "title": recipe["title"], "count": len(recipe["items"]), "state": _montage_state(montage_id, recipe)})
+        processed = _processed_entries()
+        clips = []
+        for path in _list_cuts():
+            data = look.read_cut(CUT_DIR, path.stem) or {}
+            clips.append({
+                "id": path.stem, "label": _clip_label(path.stem), "streamer": _source_detail(path.stem, "streamer"),
+                "seconds": float(data.get("duration") or 0),
+                "state": finish.clip_state(path.stem, processed.get(find_state_key(processed, path.stem) or "")),
+            })
+        all_ids = {item["id"] for item in listed} | {item["id"] for item in clips}
+        if target in all_ids:
+            chosen = target
+        elif listed:
+            chosen = listed[0]["id"]
+        elif clips:
+            chosen = clips[0]["id"]
+        else:
+            chosen = None
+        is_mont = bool(chosen and montages.is_montage(chosen))
+        return {
+            "ok": True,
+            "montages": listed,
+            "clips": clips,
+            "target": chosen,
+            "kind": "montage" if is_mont else ("clip" if chosen else None),
+            "recipe": montages.read(chosen) if is_mont else None,
+            "timeline": _timeline(chosen) if chosen else None,
+            "sound": sound.read(chosen) if chosen else None,
+            **_sound_playing(),
+            "voices": [{"id": key, "name": name, "accent": "british" if key[0] == "b" else "american", "kind": "female" if key[1] == "f" else "male"} for key, name in speak.VOICES.items()],
+            "standard_voice": speak.STANDARD_VOICE, "voice_ready": speak.installed(), "speeds": [speak.SPEED_MIN, speak.SPEED_MAX], "text_limit": speak.MAX_TEXT,
+            "say_words": speak.read_sounds(),
+            "margin_limits": [look.MARGIN_MIN, look.MARGIN_MAX],
+            "hook_top_min": look.HOOK_TOP_MIN, "hook_top_max": look.HOOK_TOP_MAX,
+            "sizes": look.SIZES,
+            "job": self._snapshot_job(),
+        }
+
+    def save_look(self, margin_v, background, style, orientation=None, resolution=None):
+        settings = self._look(margin_v, background, style)
+        self._save_look(settings)
+        if orientation in ("vertical", "horizontal"):
+            _save_config_value("video_orientation", orientation)
+            settings["orientation"] = orientation
+        if resolution is not None and str(resolution).lower() in look.RESOLUTIONS:
+            settings["resolution"] = look.clean_resolution(resolution)
+            _save_config_value("video_resolution", settings["resolution"])
+        return {"ok": True, "look": settings}
 
     def get_montage_data(self, target=None):
         """The list of montages, the chosen one as a timeline, and the clips that can be added."""
@@ -1318,11 +1398,102 @@ class Api:
         except OSError as exc:
             return {"ok": False, "error": "The text could not be copied. Try again."}
 
+    def add_image(self):
+        import webview
+
+        indonesian = _load_config_value("ui_language", "en", ("en", "id")) == "id"
+        pattern = ";".join(f"*{ext}" for ext in images.IMAGE_EXTENSIONS)
+        picked = webview.windows[0].create_file_dialog(webview.OPEN_DIALOG, file_types=(f"{'File gambar' if indonesian else 'Image files'} ({pattern})",))
+        if not picked:
+            return {"ok": True, "cancelled": True}
+        try:
+            return {"ok": True, "item": images.add_file(picked[0])}
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        except OSError:
+            return {"ok": False, "error": images.BAD_IMAGE}
+
+    def save_images(self, target_name, version, items):
+        def _save(clip_id):
+            data = look.read_cut(CUT_DIR, clip_id)
+            if data is None:
+                raise ValueError(NOT_EDITABLE)
+            cleaned = images.clean(items, float(data.get("duration") or 0))
+            data["images"] = cleaned
+            _, json_path = look.cut_paths(CUT_DIR, clip_id)
+            json_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            return cleaned
+
+        return self._save_edit(target_name, _save)
+
+    def _reload_paths(self):
+        global VIDEOS_DIR, RAW_DIR, CUT_DIR, READY_DIR, FINAL_DIR
+        videos_override = _load_config_value("videos_dir", "")
+        if videos_override and Path(videos_override).is_absolute():
+            VIDEOS_DIR = Path(videos_override)
+        else:
+            VIDEOS_DIR = BASE_DIR / "videos"
+        RAW_DIR = VIDEOS_DIR / "raw"
+        CUT_DIR = VIDEOS_DIR / "cut"
+        READY_DIR = VIDEOS_DIR / "ready"
+        final_override = _load_config_value("final_dir", "")
+        if final_override and Path(final_override).is_absolute():
+            FINAL_DIR = Path(final_override)
+        else:
+            FINAL_DIR = VIDEOS_DIR / "final"
+        ALLOWED_OPEN_KEYS.update({"videos": VIDEOS_DIR, "raw": RAW_DIR, "cut": CUT_DIR, "ready": READY_DIR, "final": FINAL_DIR})
+        PREVIEW_FOLDERS.update({"cut": CUT_DIR, "ready": READY_DIR, "final": FINAL_DIR})
+        finish.CUT_DIR = CUT_DIR
+        finish.FINAL_DIR = FINAL_DIR
+
+    def choose_folder(self, key):
+        if key not in ("videos_dir", "final_dir"):
+            return {"ok": False, "error": UNKNOWN_CHOICE}
+        import webview
+
+        picked = webview.windows[0].create_file_dialog(webview.FOLDER_DIALOG)
+        if not picked:
+            return {"ok": True, "cancelled": True}
+        folder = str(Path(picked[0]).resolve())
+        _save_config_value(key, folder)
+        self._reload_paths()
+        return {"ok": True, "path": folder}
+
+    def reset_folder(self, key):
+        if key not in ("videos_dir", "final_dir"):
+            return {"ok": False, "error": UNKNOWN_CHOICE}
+        _save_config_value(key, "")
+        self._reload_paths()
+        return {"ok": True}
+
+    def clear_log(self, kind):
+        target = PIPELINE_LOG if kind == "pipeline" else APP_LOG_FILE if kind == "app" else None
+        if target is None:
+            return {"ok": False, "error": UNKNOWN_CHOICE}
+        try:
+            if target.exists():
+                target.write_text("", encoding="utf-8")
+            return {"ok": True}
+        except OSError:
+            return {"ok": False, "error": "The log could not be cleared."}
+
     def get_logs(self):
+        try:
+            free_gb = round(shutil.disk_usage(BASE_DIR).free / (1024 ** 3), 1)
+        except OSError:
+            free_gb = 0.0
         return {
             "pipeline_log": _read_last_lines(PIPELINE_LOG, 400),
             "app_log": _read_last_lines(APP_LOG_FILE, 200),
             "log_path": str(PIPELINE_LOG),
+            "health": {
+                "ffmpeg": bool(shutil.which("ffmpeg")),
+                "ffprobe": bool(shutil.which("ffprobe")),
+                "yt_dlp": _downloader_version(),
+                "whisper": speech_model.installed(),
+                "free_gb": free_gb,
+                "version": updates.VERSION,
+            },
             "job": self._snapshot_job(),
         }
 
@@ -1341,6 +1512,7 @@ class Api:
         return {
             "language": _load_config_value("ui_language", "en", ("en", "id")),
             "video_orientation": _load_config_value("video_orientation", "vertical", ("vertical", "horizontal")),
+            "whisper_model": _load_config_value("whisper_model", "small", ("small", "medium", "large-v3-turbo")),
             "paths": {
                 "BASE_DIR": str(BASE_DIR),
                 "videos/raw": str(RAW_DIR),
@@ -1566,12 +1738,19 @@ class Api:
             return {"ok": True, "cancelled": True}
         return self._start_add("files", [str(path) for path in picked], "Add videos")
 
-    def run_fetch_links(self, links_text):
+    def run_fetch_links(self, links_text, mode="top5", auto_process=False):
         links = [line.strip() for line in (links_text or "").splitlines()]
         links = list(dict.fromkeys(line for line in links if line and not line.startswith("#")))
         if not links:
             return {"ok": False, "error": "Paste a link first."}
-        return self._start_add("links", links, "Download links")
+        def _process_pending():
+            pending = [p for p in _list_mp4(RAW_DIR) if look.read_cut(CUT_DIR, p.stem) is None]
+            return [SCRIPTS_DIR / "process.py", "--cut-only"] if pending else None
+        extra = {"then": _process_pending} if auto_process else {}
+        if mode in ("silence", "whole"):
+            _save_config_value("cut_mode", "silence" if mode == "silence" else "none")
+            return self._start_add("links_full", links, "Download links", **extra)
+        return self._start_add("links", links, "Download links", **extra)
 
     def find_clips(self, names, period):
         """List the most watched clips of these streamers, and remember the names."""
@@ -1676,6 +1855,12 @@ class Api:
             current["interesting_method"] = _load_config_value("interesting_method", "analysis", ("analysis", "audio"))
         saved = {"subtitles_in": "english", **data}
         return look.silence_pending(data) or any(saved.get(key) != value for key, value in current.items())
+
+    def redetect_subtitles(self, clip_id):
+        clip_id = Path(str(clip_id or "")).stem
+        if not clip_id or look.read_cut(CUT_DIR, clip_id) is None:
+            return {"ok": False, "error": NOT_EDITABLE}
+        return self._start_job([str(SCRIPTS_DIR / "process.py"), "--redetect", clip_id], "Redetect subtitles")
 
     def run_process(self, target_name=None, replace_edits=False):
         target = (target_name or "").strip()

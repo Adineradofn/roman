@@ -17,6 +17,7 @@ from pathlib import Path
 try:
     import final_files
     import finish
+    import images
     import montages
     import posting
     import render_look as look
@@ -24,7 +25,7 @@ try:
     import sound
     from fetch import BASE_DIR, log
 except ImportError:
-    from scripts import final_files, finish, montages, posting, runtime, sound
+    from scripts import final_files, finish, images, montages, posting, runtime, sound
     from scripts import render_look as look
     from scripts.fetch import BASE_DIR, log
 
@@ -113,6 +114,8 @@ def make(montage_id, step=lambda number, total: None):
         raise ValueError(NO_SPACE)
 
     choices = sound.read(montage_id)
+    montage_hook = look.clean_hook(recipe.get("hook"))
+    montage_images = images.clean(recipe.get("images"))
     stem = f"_roman_{montage_id}_{os.getpid()}"
     listing, joined = finish.FINAL_DIR / f"{stem}.txt", finish.FINAL_DIR / f"{stem}_all.mov"
     files, speech, lengths, at = [], [], [], 0.0
@@ -123,11 +126,25 @@ def make(montage_id, step=lambda number, total: None):
             log(f"Rendering {clip_id}...")
             output = finish.FINAL_DIR / f"{stem}_{number:03d}.mov"
             files.append(output)
+            if montage_hook["text"]:
+                if not montage_hook["seconds"]:
+                    part_hook = montage_hook
+                elif at < montage_hook["seconds"] + look.HOOK_FADE:
+                    part_hook = {**montage_hook, "seconds": round(max(0.05, montage_hook["seconds"] - at), 2)}
+                else:
+                    part_hook = {"text": part["label"], "top": montages.LABEL_TOP, "seconds": montages.LABEL_SECONDS}
+            else:
+                part_hook = {"text": part["label"], "top": montages.LABEL_TOP, "seconds": montages.LABEL_SECONDS}
+            part_end = at + play["duration"]
+            part_images = [
+                {**im, "start": round(max(0.0, im["start"] - at), 2), "end": round(min(play["duration"], im["end"] - at), 2), "path": images.file_path(im["file"])}
+                for im in montage_images if im["end"] > at and im["start"] < part_end
+            ]
             ok, error = look.render_look(
                 source, play["captions"] if recipe["subtitles"] else [], output, face=data.get("face"),
-                hook={"text": part["label"], "top": montages.LABEL_TOP, "seconds": montages.LABEL_SECONDS},
+                hook=part_hook,
                 start=play["start"], end=play["end"], cuts=play["cuts"], zooms=play["zooms"], voices=finish.voices_of(clip_id, data),
-                gain=clip_gain(clip_id), rate=rate, **settings,
+                gain=clip_gain(clip_id), rate=rate, images=part_images, **settings,
             )
             if not ok:
                 raise RuntimeError(error)
@@ -157,7 +174,7 @@ def make(montage_id, step=lambda number, total: None):
         for part in parts if not part["source"].get("local") and (part["source"].get("streamer") or part["source"].get("url"))
     }.values())
     posting.update_record(montage_id, lambda record: record.update(
-        montage={"title": recipe["title"], "credits": credit, "chapters": chapters(zip(names, lengths))}, hook="",
+        montage={"title": recipe["title"], "credits": credit, "chapters": chapters(zip(names, lengths))}, hook=montage_hook["text"],
     ))
     montages.update(montage_id, {"final_file": output.relative_to(BASE_DIR).as_posix(), "finished_at": started})
     return output

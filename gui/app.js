@@ -9,6 +9,11 @@
     boot: null,
     dashboard: null,
     fetch: null,
+    queueTab: 'auto',
+    reprocessConfirm: '',
+    linkMode: 'top5',
+    linkAutoProcess: true,
+    tutorialStep: 0,
     links: '',
     picks: {},
     advancedOpen: false,
@@ -27,6 +32,7 @@
       'nav.dashboard': 'Dashboard',
       'nav.fetch': 'Add video',
       'nav.process': 'Process',
+      'nav.edit': 'Edit',
       'nav.preview': 'Preview',
       'nav.post': 'Ready to post',
       'nav.logs': 'Logs & Status',
@@ -148,7 +154,18 @@
       'fetch.result_failed': '{count} not added:',
       'fetch.result_prepared': '{count} ready to edit.',
       'fetch.result_unprepared': '{count} saved but not cut yet. Try again on the Process page.',
-      'fetch.next_preview': 'Go to Preview',
+      'fetch.queue_waiting': 'Waiting',
+      'fetch.queue_cut': 'Ready to edit',
+      'fetch.queue_done': 'Finished',
+      'fetch.queue_all': 'All',
+      'fetch.queue_process_waiting': 'Process waiting ({count})',
+      'fetch.queue_caught_up': 'All caught up',
+      'fetch.queue_open_edit': 'Open in Edit',
+      'fetch.queue_process_one': 'Process',
+      'fetch.queue_retry': 'Retry',
+      'fetch.queue_reprocess': 'Re-process',
+      'fetch.queue_empty_tab': 'No videos in this tab.',
+      'fetch.next_preview': 'Go to Edit',
       'fetch.next': 'Go to Process',
       'fetch.reason_missing': 'the file was moved or deleted.',
       'fetch.reason_no_video': 'this is not a video Roman can read.',
@@ -269,7 +286,68 @@
       'logs.title': 'Logs & Status',
       'logs.heading': 'Logs & Status',
       'logs.subtitle': 'Tail local pipeline log. Filter is display-only.',
+      'fetch.link_mode': 'For long videos',
+      'fetch.link_mode_top5': 'Top 5 clips (choose moments)',
+      'fetch.link_mode_silence': 'Full video — cut silent parts',
+      'fetch.link_mode_whole': 'Full video — don\'t shorten',
+      'fetch.link_auto_process': 'Process & detect subtitles right after download',
+      'fetch.link_whisper': 'Speech accuracy',
+      'tutorial.btn': 'Tutorial',
+      'tutorial.replay': 'Open tutorial',
+      'tutorial.replay_sub': 'Walk through how to add videos, edit, add subtitles, and export.',
+      'tutorial.step': 'Step {current} of {total}',
+      'tutorial.skip': 'Skip',
+      'tutorial.back': 'Back',
+      'tutorial.next': 'Next',
+      'tutorial.done': 'Get started',
+      'tutorial.s1_title': 'Welcome to Roman 3.0',
+      'tutorial.s1_body': 'Roman turns raw footage into ready-to-post Shorts, Reels, TikToks, and YouTube videos — completely on your PC.',
+      'tutorial.s1_p1': 'Click any stat card on the Dashboard to jump straight to that stage.',
+      'tutorial.s1_p2': 'Your workflow is 4 simple steps: Dashboard → Add video → Edit → Ready to post.',
+      'tutorial.s1_p3': 'Click Tutorial in the top bar anytime to replay this guide.',
+      'tutorial.s2_title': 'Add video & auto-subtitles',
+      'tutorial.s2_body': 'Bring in footage from your PC, from Twitch/YouTube links, or using the Twitch Clip Finder.',
+      'tutorial.s2_p1': 'Paste a link and choose Top 5 clips, Cut silent parts, or Full video.',
+      'tutorial.s2_p2': 'Keep "Process & detect subtitles right after download" ticked so clips are ready to edit immediately.',
+      'tutorial.s2_p3': 'Pick Speech accuracy: small (fast), medium (balanced), or large-v3-turbo (best accuracy).',
+      'tutorial.s3_title': 'Unified Edit studio',
+      'tutorial.s3_body': 'Edit single clips and multi-clip montages in one place.',
+      'tutorial.s3_p1': 'Switch between 9:16 / 16:9 and pick Resolution (720p, 1080p, 1440p, or 4K) in the top bar.',
+      'tutorial.s3_p2': 'Use Text & Images to add hooks, stickers, resize, crop, and rotate overlays live.',
+      'tutorial.s3_p3': 'Fix subtitles inline or click Re-detect after changing speech accuracy.',
+      'tutorial.s3_p4': 'Add music, record your mic, generate American/British voice-overs, and drag Clips to reorder.',
+      'tutorial.s4_title': 'Ready to post hub',
+      'tutorial.s4_body': 'Finished videos are organized into dated folders automatically.',
+      'tutorial.s4_p1': 'Copy titles, descriptions, or TikTok/IG captions with one click.',
+      'tutorial.s4_p2': 'Track YT, TT, and IG status pills and save cover frames from any timestamp.',
+      'tutorial.s4_p3': 'Marking a video as posted moves it and its cover into videos/final/posted/.',
+      'tutorial.s5_title': 'Shortcuts & Settings',
+      'tutorial.s5_body': 'A few quick keys make editing much faster.',
+      'tutorial.s5_p1': 'Space: Play/Pause · S: Split at playhead · Delete: Cut selected part.',
+      'tutorial.s5_p2': 'Ctrl+Z / Ctrl+Y: Undo and Redo for video clips, music, voice, and images.',
+      'tutorial.s5_p3': 'Open Settings / Paths to switch language, speech accuracy, or custom output folders.',
       'logs.pipeline': 'Pipeline Log',
+      'logs.app': 'App Log',
+      'logs.search': 'Search log...',
+      'logs.copy': 'Copy log',
+      'logs.clear': 'Clear log',
+      'logs.cleared': 'Log cleared.',
+      'logs.empty': 'No log entries yet.',
+      'logs.health_ffmpeg': 'FFmpeg',
+      'logs.health_ytdlp': 'yt-dlp',
+      'logs.health_whisper': 'Whisper',
+      'logs.health_disk': 'Free space',
+      'logs.ready': 'Ready',
+      'logs.missing': 'Missing',
+      'settings.change_path': 'Change',
+      'settings.reset_path': 'Reset',
+      'settings.path_updated': 'Folder updated. Existing files stay in their old location.',
+      'process.whisper_model': 'Speech accuracy',
+      'process.model_small': 'Accuracy: Fast (small)',
+      'process.model_medium': 'Accuracy: Balanced (medium)',
+      'process.model_large-v3-turbo': 'Accuracy: Best (large-v3-turbo)',
+      'settings.whisper_sub': 'Higher accuracy catches more words but downloads a larger model once.',
+      'job.Redetect subtitles': 'Re-detecting subtitles',
       'logs.filter_all': 'All',
       'logs.filter_error': 'Error',
       'logs.filter_warn': 'Warning',
@@ -371,6 +449,7 @@
       'nav.dashboard': 'Dasbor',
       'nav.fetch': 'Tambah Video',
       'nav.process': 'Proses',
+      'nav.edit': 'Edit',
       'nav.preview': 'Pratinjau',
       'nav.post': 'Siap Diposting',
       'nav.logs': 'Log & Status',
@@ -492,7 +571,18 @@
       'fetch.result_failed': '{count} tidak ditambahkan:',
       'fetch.result_prepared': '{count} siap diedit.',
       'fetch.result_unprepared': '{count} tersimpan tapi belum dipotong. Coba lagi di halaman Proses.',
-      'fetch.next_preview': 'Buka Pratinjau',
+      'fetch.queue_waiting': 'Menunggu',
+      'fetch.queue_cut': 'Siap diedit',
+      'fetch.queue_done': 'Selesai',
+      'fetch.queue_all': 'Semua',
+      'fetch.queue_process_waiting': 'Proses menunggu ({count})',
+      'fetch.queue_caught_up': 'Semua sudah diproses',
+      'fetch.queue_open_edit': 'Buka di Edit',
+      'fetch.queue_process_one': 'Proses',
+      'fetch.queue_retry': 'Coba lagi',
+      'fetch.queue_reprocess': 'Proses ulang',
+      'fetch.queue_empty_tab': 'Tidak ada video di tab ini.',
+      'fetch.next_preview': 'Buka Edit',
       'fetch.next': 'Buka Proses',
       'fetch.reason_missing': 'file sudah dipindah atau dihapus.',
       'fetch.reason_no_video': 'ini bukan video yang bisa dibaca Roman.',
@@ -613,7 +703,68 @@
       'logs.title': 'Log & Status',
       'logs.heading': 'Log & Status',
       'logs.subtitle': 'Tampilkan log pipeline lokal. Filter hanya untuk tampilan.',
+      'fetch.link_mode': 'Untuk video panjang',
+      'fetch.link_mode_top5': '5 clip terbaik (pilih momen)',
+      'fetch.link_mode_silence': 'Video penuh — potong bagian sunyi',
+      'fetch.link_mode_whole': 'Video penuh — jangan dipendekkan',
+      'fetch.link_auto_process': 'Langsung proses & deteksi subtitle setelah unduh',
+      'fetch.link_whisper': 'Akurasi suara',
+      'tutorial.btn': 'Tutorial',
+      'tutorial.replay': 'Buka tutorial',
+      'tutorial.replay_sub': 'Panduan singkat cara menambah video, mengedit, memberi subtitle, dan mengekspor.',
+      'tutorial.step': 'Langkah {current} dari {total}',
+      'tutorial.skip': 'Lewati',
+      'tutorial.back': 'Kembali',
+      'tutorial.next': 'Lanjut',
+      'tutorial.done': 'Mulai',
+      'tutorial.s1_title': 'Selamat datang di Roman 3.0',
+      'tutorial.s1_body': 'Roman mengubah rekaman mentah menjadi video siap posting — semuanya berjalan di PC kamu.',
+      'tutorial.s1_p1': 'Klik kartu statistik di Dasbor untuk langsung menuju tahap tersebut.',
+      'tutorial.s1_p2': 'Alurnya cuma 4 langkah: Dasbor → Tambah Video → Edit → Siap Diposting.',
+      'tutorial.s1_p3': 'Klik Tutorial di bagian atas kapan saja untuk membuka panduan ini lagi.',
+      'tutorial.s2_title': 'Tambah video & subtitle otomatis',
+      'tutorial.s2_body': 'Masukkan video dari PC, link Twitch/YouTube, atau Pencari Clip Twitch.',
+      'tutorial.s2_p1': 'Tempel link lalu pilih 5 clip terbaik, potong bagian sunyi, atau video penuh.',
+      'tutorial.s2_p2': 'Centang "Langsung proses & deteksi subtitle setelah unduh" agar clip langsung siap diedit.',
+      'tutorial.s2_p3': 'Pilih Akurasi suara: small (cepat), medium (seimbang), atau large-v3-turbo (terbaik).',
+      'tutorial.s3_title': 'Studio Edit terpadu',
+      'tutorial.s3_body': 'Edit satu clip atau gabungkan montase di satu tempat.',
+      'tutorial.s3_p1': 'Pilih rasio 9:16 / 16:9 dan Resolusi (720p, 1080p, 1440p, atau 4K) di bilah atas.',
+      'tutorial.s3_p2': 'Gunakan tab Teks & Gambar untuk menambah hook, stiker, ubah ukuran, crop, dan putar.',
+      'tutorial.s3_p3': 'Perbaiki subtitle langsung atau klik Deteksi ulang setelah mengganti akurasi suara.',
+      'tutorial.s3_p4': 'Tambahkan musik, rekam suara, buat TTS Amerika/Inggris, dan seret urutan Clip.',
+      'tutorial.s4_title': 'Pusat Siap Diposting',
+      'tutorial.s4_body': 'Video jadi otomatis dirapikan ke folder bertanggal.',
+      'tutorial.s4_p1': 'Salin judul, deskripsi, atau caption TikTok/IG dengan satu klik.',
+      'tutorial.s4_p2': 'Pantau status YT, TT, dan IG serta simpan frame cover.',
+      'tutorial.s4_p3': 'Menandai sudah diposting memindahkan video dan cover ke videos/final/posted/.',
+      'tutorial.s5_title': 'Pintasan & Pengaturan',
+      'tutorial.s5_body': 'Beberapa tombol cepat membuat proses edit jauh lebih ringan.',
+      'tutorial.s5_p1': 'Spasi: Putar/Jeda · S: Pisah di posisi sekarang · Delete: Potong bagian terpilih.',
+      'tutorial.s5_p2': 'Ctrl+Z / Ctrl+Y: Urungkan dan Ulangi untuk clip video, musik, suara, dan gambar.',
+      'tutorial.s5_p3': 'Buka Pengaturan / Path untuk ubah bahasa, akurasi suara, atau folder penyimpanan.',
       'logs.pipeline': 'Log Pipeline',
+      'logs.app': 'Log Aplikasi',
+      'logs.search': 'Cari di log...',
+      'logs.copy': 'Salin log',
+      'logs.clear': 'Bersihkan log',
+      'logs.cleared': 'Log dibersihkan.',
+      'logs.empty': 'Belum ada catatan log.',
+      'logs.health_ffmpeg': 'FFmpeg',
+      'logs.health_ytdlp': 'yt-dlp',
+      'logs.health_whisper': 'Whisper',
+      'logs.health_disk': 'Ruang kosong',
+      'logs.ready': 'Siap',
+      'logs.missing': 'Tidak ada',
+      'settings.change_path': 'Ubah',
+      'settings.reset_path': 'Reset',
+      'settings.path_updated': 'Folder diperbarui. File lama tetap di lokasi sebelumnya.',
+      'process.whisper_model': 'Akurasi suara',
+      'process.model_small': 'Akurasi: Cepat (small)',
+      'process.model_medium': 'Akurasi: Seimbang (medium)',
+      'process.model_large-v3-turbo': 'Akurasi: Terbaik (large-v3-turbo)',
+      'settings.whisper_sub': 'Akurasi lebih tinggi menangkap kata lebih tepat, tapi mengunduh model yang lebih besar sekali saja.',
+      'job.Redetect subtitles': 'Mendeteksi ulang subtitle',
       'logs.filter_all': 'Semua',
       'logs.filter_error': 'Error',
       'logs.filter_warn': 'Peringatan',
@@ -716,10 +867,7 @@
   const navItems = [
     { key: 'dashboard', label: 'nav.dashboard', icon: 'dashboard' },
     { key: 'fetch', label: 'nav.fetch', icon: 'add_box' },
-    { key: 'process', label: 'nav.process', icon: 'subtitles' },
-    { key: 'preview', label: 'nav.preview', icon: 'visibility' },
-    { key: 'montage', label: 'nav.montage', icon: 'movie_edit' },
-    { key: 'audio', label: 'nav.audio', icon: 'music_note' },
+    { key: 'edit', label: 'nav.edit', icon: 'movie_edit' },
     { key: 'post', label: 'nav.post', icon: 'send' },
     { key: 'logs', label: 'nav.logs', icon: 'terminal', sep: true },
     { key: 'settings', label: 'nav.settings', icon: 'folder_open' },
@@ -769,6 +917,7 @@
     setBusyUI(state.job);
     $('page-title').textContent = t(navItems.find((n) => n.key === state.page)?.label || state.page);
     $('sidebar-note').textContent = t('header.sidebar_note');
+    if ($('tutorial-btn-label')) $('tutorial-btn-label').textContent = t('tutorial.btn');
     try {
       const r = await apiCall('set_language', value);
       if (r?.ok === false) toast(r.error || t('common.failed'), 'error');
@@ -824,6 +973,8 @@
     "Write a valid file name.": "Tulis nama file yang valid.",
     "Roman can't open this upload page.": "Roman tidak bisa membuka halaman unggah ini.",
     "The cover image could not be saved.": "Gambar cover tidak bisa disimpan.",
+    "The log could not be cleared.": "Log tidak bisa dibersihkan.",
+    "This file is not an image Roman can use. Choose a PNG, JPG, or WebP file.": "File ini bukan gambar yang bisa dipakai Roman. Pilih file PNG, JPG, atau WebP.",
   };
 
   window.romanError = (text) => (state.language === 'id' && errorsId[text]) || text;
@@ -922,10 +1073,7 @@
     try {
       if (state.page === 'dashboard') await loadDashboard();
       else if (state.page === 'fetch') await loadFetch();
-      else if (state.page === 'process') await loadProcess();
-      else if (state.page === 'preview') await loadPreview();
-      else if (state.page === 'montage') await window.romanMontage.show(state.language);
-      else if (state.page === 'audio') await window.romanAudio.show(state.language);
+      else if (state.page === 'edit') await window.romanEdit.show(state.language);
       else if (state.page === 'post') await loadPost();
       else if (state.page === 'logs') await loadLogs();
       else if (state.page === 'settings') await loadSettings();
@@ -940,7 +1088,7 @@
       savePostText();
       $('post-video')?.pause();
     }
-    const studio = { preview: window.romanPreview, montage: window.romanMontage, audio: window.romanAudio };
+    const studio = { edit: window.romanEdit };
     if (key !== state.page) studio[state.page]?.leave();
     state.page = key;
     renderNav();
@@ -1021,10 +1169,10 @@
       ${d.welcome ? welcomeBox(d.speech_ready) : ''}
 
       <div class="grid grid-cols-4 gap-4 mb-4">
-        ${statCard(t('dashboard.raw'), c.raw ?? 0, t('dashboard.raw_note'))}
-        ${statCard(t('dashboard.cut'), c.to_finish ?? 0, t('dashboard.cut_note'), 'text-light-secondary dark:text-dark-secondary')}
-        ${statCard(t('dashboard.final'), c.final ?? 0, t('dashboard.final_note'), 'text-light-primary dark:text-dark-primary')}
-        ${statCard(t('dashboard.posted'), c.posted ?? 0, t('dashboard.posted_note'))}
+        <button type="button" class="stat-card-btn text-left" data-goto="fetch-waiting">${statCard(t('dashboard.raw'), c.raw ?? 0, t('dashboard.raw_note'))}</button>
+        <button type="button" class="stat-card-btn text-left" data-goto="edit">${statCard(t('dashboard.cut'), c.to_finish ?? 0, t('dashboard.cut_note'), 'text-light-secondary dark:text-dark-secondary')}</button>
+        <button type="button" class="stat-card-btn text-left" data-goto="post-to-post">${statCard(t('dashboard.final'), c.final ?? 0, t('dashboard.final_note'), 'text-light-primary dark:text-dark-primary')}</button>
+        <button type="button" class="stat-card-btn text-left" data-goto="post-posted">${statCard(t('dashboard.posted'), c.posted ?? 0, t('dashboard.posted_note'))}</button>
       </div>
 
       <div class="grid grid-cols-12 gap-4">
@@ -1034,7 +1182,7 @@
         <div class="col-span-5 flex flex-col gap-4">
           ${panel(t('dashboard.quick'), t('dashboard.quick_sub'), `
             <div class="flex flex-col gap-2">
-              <button class="btn-primary justify-center" data-busy-disable data-action="run-fetch"><span class="material-symbols-outlined text-[18px]">download</span>${esc(t('dashboard.fetch_new'))}</button>
+              <button class="btn-primary justify-center" data-action="go-add"><span class="material-symbols-outlined text-[18px]">add_box</span>${esc(t('nav.fetch'))}</button>
               <button class="btn-ghost justify-center" data-busy-disable data-action="run-process"><span class="material-symbols-outlined text-[18px]">subtitles</span>${esc(t('dashboard.process_pending'))}</button>
               <button class="btn-ghost justify-center" data-action="open-final"><span class="material-symbols-outlined text-[18px]">folder_open</span>${esc(t('dashboard.open_final'))}</button>
             </div>
@@ -1067,13 +1215,20 @@
       await loadDashboard();
     });
     $('page-dashboard').querySelector('[data-action="refresh-dashboard"]')?.addEventListener('click', loadDashboard);
-    $('page-dashboard').querySelector('[data-action="run-fetch"]')?.addEventListener('click', async () => { await runAction(() => apiCall('run_fetch')); });
+    $('page-dashboard').querySelector('[data-action="go-add"]')?.addEventListener('click', () => goPage('fetch'));
     $('page-dashboard').querySelector('[data-action="run-process"]')?.addEventListener('click', async () => { await runAction(() => apiCall('run_process', 'all')); });
     $('page-dashboard').querySelector('[data-action="open-final"]')?.addEventListener('click', () => openPath('final'));
+    $('page-dashboard').querySelectorAll('[data-goto]').forEach((btn) => btn.addEventListener('click', () => {
+      const dest = btn.dataset.goto;
+      if (dest === 'fetch-waiting') { state.queueTab = 'waiting'; goPage('fetch'); }
+      else if (dest === 'edit') goPage('edit');
+      else if (dest === 'post-to-post') { state.post.tab = 'to_post'; goPage('post'); }
+      else if (dest === 'post-posted') { state.post.tab = 'posted'; goPage('post'); }
+    }));
   }
 
   const ADD_JOBS = ['Add videos', 'Download links', 'Find moments', 'Download moments', 'Prepare moments', 'Save clips', 'Prepare clips'];
-  const SUGGESTED = 3;
+  const SUGGESTED = 5;
 
   function clockTime(seconds) {
     const total = Math.max(0, Math.round(seconds));
@@ -1432,15 +1587,33 @@
     const d = await apiCall('get_fetch_data');
     state.fetch = d; state.job = d.job || state.job;
     const files = d.raw_files || [];
-    const rows = files.map(r => `
+    const c = d.counts || {};
+    const pendingCount = files.filter((r) => r.status === 'PENDING' || r.status === 'FAILED').length;
+    const cutCount = files.filter((r) => r.status === 'CUT' || r.status === 'READY').length;
+    const doneCount = files.filter((r) => r.status === 'DONE').length;
+    const activeTab = state.queueTab === 'auto' ? (pendingCount ? 'waiting' : 'all') : state.queueTab;
+    const visible = files.filter((r) => {
+      if (activeTab === 'waiting') return r.status === 'PENDING' || r.status === 'FAILED';
+      if (activeTab === 'cut') return r.status === 'CUT' || r.status === 'READY';
+      if (activeTab === 'done') return r.status === 'DONE';
+      return true;
+    });
+    const rows = visible.map((r) => {
+      const isWait = r.status === 'PENDING' || r.status === 'FAILED';
+      const actionHtml = isWait
+        ? `<button type="button" class="btn-primary py-1 px-2 text-xs" data-busy-disable data-qproc="${esc(r.name)}">${esc(t(r.status === 'FAILED' ? 'fetch.queue_retry' : 'fetch.queue_process_one'))}</button>`
+        : `<div class="flex items-center gap-1 justify-end"><button type="button" class="btn-primary py-1 px-2 text-xs" data-qedit="${esc(r.name)}">${esc(t('fetch.queue_open_edit'))}</button><button type="button" class="icon-btn" data-busy-disable data-qproc="${esc(r.name)}" title="${esc(t('fetch.queue_reprocess'))}" aria-label="${esc(t('fetch.queue_reprocess'))}"><span class="material-symbols-outlined text-[16px]">refresh</span></button></div>`;
+      return `
       <tr class="border-b border-light-outline/60 dark:border-dark-outline/60">
         <td class="px-3 py-2">${videoCell(r)}</td>
         <td class="px-3 py-2 whitespace-nowrap">${esc(r.size)}</td>
         <td class="px-3 py-2 muted-cell whitespace-nowrap">${esc(r.mtime)}</td>
         <td class="px-3 py-2">${badge(r.status)}</td>
-      </tr>`).join('') || `<tr><td colspan="4" class="empty">${esc(t('fetch.empty'))}</td></tr>`;
-    const orientation = d.video_orientation || state.video_orientation || 'vertical';
+        <td class="px-3 py-2 text-right whitespace-nowrap">${actionHtml}</td>
+      </tr>`;
+    }).join('') || `<tr><td colspan="5" class="empty">${esc(t(files.length ? 'fetch.queue_empty_tab' : 'fetch.empty'))}</td></tr>`;
     const count = d.raw_count ?? files.length;
+    const queueBusy = state.busy && String(state.job?.job_name || '').startsWith('Process');
 
     $('page-fetch').innerHTML = `
       <div class="mb-6">
@@ -1457,6 +1630,21 @@
         ${panel(t('fetch.link_title'), t('fetch.link_sub'), `
           <label class="field-label" for="add-links">${esc(t('fetch.urls_label'))}</label>
           <textarea id="add-links" class="textarea mono add-links" spellcheck="false" placeholder="${esc(t('fetch.link_placeholder'))}">${esc(state.links)}</textarea>
+          <div class="mt-2">
+            <label class="field-label" for="link-mode">${esc(t('fetch.link_mode'))}</label>
+            <select id="link-mode" class="select">
+              <option value="top5" ${state.linkMode === 'top5' ? 'selected' : ''}>${esc(t('fetch.link_mode_top5'))}</option>
+              <option value="silence" ${state.linkMode === 'silence' ? 'selected' : ''}>${esc(t('fetch.link_mode_silence'))}</option>
+              <option value="whole" ${state.linkMode === 'whole' ? 'selected' : ''}>${esc(t('fetch.link_mode_whole'))}</option>
+            </select>
+          </div>
+          <div class="mt-2">
+            <label class="field-label" for="link-whisper-model">${esc(t('fetch.link_whisper'))}</label>
+            <select id="link-whisper-model" class="select">
+              ${['small', 'medium', 'large-v3-turbo'].map((v) => `<option value="${v}" ${(d.whisper_model || 'small') === v ? 'selected' : ''}>${esc(t(`process.model_${v}`))}</option>`).join('')}
+            </select>
+          </div>
+          <label class="check-row mt-2"><input type="checkbox" id="link-auto-process" ${state.linkAutoProcess ? 'checked' : ''}><span>${esc(t('fetch.link_auto_process'))}</span></label>
           <div class="flex items-center gap-4 mt-3">
             <button class="btn-primary shrink-0" data-busy-disable data-action="fetch-links"><span class="material-symbols-outlined text-[18px]">download</span>${esc(t('fetch.fetch_links'))}</button>
             <p class="small-note">${esc(t('fetch.link_note'))}</p>
@@ -1474,15 +1662,34 @@
           <div id="finder-clips"></div>
         `, 'col-span-12')}
         <section class="panel col-span-12">
-          <div class="panel-header flex items-center justify-between gap-4">
+          <div class="panel-header flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">${esc(t('fetch.raw_clips'))}</h2>
               <p class="mt-1 font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(t(count > files.length ? 'fetch.raw_sub_limited' : 'fetch.raw_sub', { count, shown: files.length }))}</p>
             </div>
-            <button class="btn-ghost" data-action="open-raw"><span class="material-symbols-outlined text-[16px]">folder_open</span>${esc(t('fetch.open_raw'))}</button>
+            <div class="flex flex-wrap items-center gap-2">
+              <button class="btn-primary" data-busy-disable data-action="process-waiting" ${pendingCount ? '' : 'disabled'}><span class="material-symbols-outlined text-[18px]">subtitles</span>${esc(pendingCount ? t('fetch.queue_process_waiting', { count: pendingCount }) : t('fetch.queue_caught_up'))}</button>
+              <select id="queue-cut-mode" class="select w-auto" aria-label="${esc(t('process.cut_mode'))}">
+                <option value="none" ${(d.cut_mode || 'none') === 'none' ? 'selected' : ''}>${esc(t('process.cut_none'))}</option>
+                <option value="silence" ${d.cut_mode === 'silence' ? 'selected' : ''}>${esc(t('process.cut_silence'))}</option>
+                <option value="interesting" ${d.cut_mode === 'interesting' ? 'selected' : ''}>${esc(t('process.cut_interesting'))}</option>
+              </select>
+              <select id="queue-subtitles-in" class="select w-auto" aria-label="${esc(t('process.subtitles_in'))}">
+                ${['english', 'spoken'].map((v) => `<option value="${v}" ${d.subtitles_in === v ? 'selected' : ''}>${esc(t(`process.subtitles_${v}`))}</option>`).join('')}
+              </select>
+              <select id="queue-whisper-model" class="select w-auto" aria-label="${esc(t('process.whisper_model'))}">
+                ${['small', 'medium', 'large-v3-turbo'].map((v) => `<option value="${v}" ${(d.whisper_model || 'small') === v ? 'selected' : ''}>${esc(t(`process.model_${v}`))}</option>`).join('')}
+              </select>
+              ${(c.ready || 0) > 0 ? `<button class="btn-ghost" data-action="open-ready"><span class="material-symbols-outlined text-[16px]">folder_open</span>${esc(t('process.open_ready'))}</button>` : ''}
+              <button class="btn-ghost" data-action="open-raw"><span class="material-symbols-outlined text-[16px]">folder_open</span>${esc(t('fetch.open_raw'))}</button>
+            </div>
+          </div>
+          ${queueBusy ? `<div class="px-4 py-2 border-b border-light-outline dark:border-dark-outline flex items-center gap-3"><span class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary">sync</span><span class="small-note flex-1">${esc(jobLabel(state.job))}</span><button type="button" class="btn-ghost py-1 px-2 text-xs" data-action="queue-stop">${esc(t('common.stop'))}</button></div>` : ''}
+          <div class="post-tabs" id="queue-tabs">
+            ${[['waiting', pendingCount], ['cut', cutCount], ['done', doneCount], ['all', files.length]].map(([k, n]) => `<button type="button" class="post-tab ${activeTab === k ? 'active' : ''}" data-qtab="${k}">${esc(t(`fetch.queue_${k}`))} <span class="mono">${n}</span></button>`).join('')}
           </div>
           <div class="panel-body">
-            <div class="table-wrap max-h-[360px] overflow-auto border border-light-outline dark:border-dark-outline rounded">
+            <div class="table-wrap max-h-[380px] overflow-auto border border-light-outline dark:border-dark-outline rounded">
               <table class="w-full text-left text-body-sm">
                 <thead class="sticky-th bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface-muted dark:text-dark-on-surface-muted">
                   <tr>
@@ -1490,6 +1697,7 @@
                     <th class="px-3 py-2 font-semibold">${esc(t('fetch.size'))}</th>
                     <th class="px-3 py-2 font-semibold">${esc(t('fetch.modified'))}</th>
                     <th class="px-3 py-2 font-semibold">${esc(t('fetch.status'))}</th>
+                    <th class="px-3 py-2 font-semibold text-right"></th>
                   </tr>
                 </thead>
                 <tbody class="bg-light-surface dark:bg-dark-surface">${rows}</tbody>
@@ -1497,13 +1705,7 @@
             </div>
           </div>
         </section>
-        ${panel(t('fetch.orientation'), t('fetch.orientation_sub'), `
-          <select id="video-orientation" class="select" aria-label="${esc(t('fetch.orientation'))}">
-            <option value="vertical" ${orientation === 'vertical' ? 'selected' : ''}>${esc(t('fetch.vertical'))}</option>
-            <option value="horizontal" ${orientation === 'horizontal' ? 'selected' : ''}>${esc(t('fetch.horizontal'))}</option>
-          </select>
-        `, 'col-span-4 self-start')}
-        <details class="panel col-span-8 self-start add-advanced" id="add-advanced" ${state.advancedOpen ? 'open' : ''}>
+        <details class="panel col-span-12 self-start add-advanced" id="add-advanced" ${state.advancedOpen ? 'open' : ''}>
           <summary>
             <span><span class="font-headline text-headline-sm block">${esc(t('fetch.advanced'))}</span>
             <span class="small-note">${esc(t('fetch.advanced_sub'))}</span></span>
@@ -1532,22 +1734,57 @@
 
   function bindFetchActions() {
     const p = $('page-fetch');
-    p.querySelector('[data-action="go-preview"]')?.addEventListener('click', () => goPage('preview'));
+    p.querySelector('[data-action="go-preview"]')?.addEventListener('click', () => goPage('edit'));
     p.querySelector('[data-action="fix-links"]')?.addEventListener('click', fixLinks);
-    p.querySelector('[data-action="go-process"]')?.addEventListener('click', () => goPage('process'));
+    p.querySelector('[data-action="go-process"]')?.addEventListener('click', () => { state.queueTab = 'waiting'; loadFetch(); });
+    p.querySelector('[data-action="process-waiting"]')?.addEventListener('click', () => runAction(() => apiCall('run_process', 'all')));
+    p.querySelector('[data-action="queue-stop"]')?.addEventListener('click', () => apiCall('stop_job'));
+    p.querySelector('[data-action="open-ready"]')?.addEventListener('click', () => openPath('ready'));
+    p.querySelector('#queue-cut-mode')?.addEventListener('change', async (e) => {
+      const r = await apiCall('set_cut_option', 'cut_mode', e.target.value);
+      if (r?.ok === false) toast(r.error || t('common.failed'), 'error');
+    });
+    p.querySelector('#queue-subtitles-in')?.addEventListener('change', async (e) => {
+      const r = await apiCall('set_cut_option', 'subtitles_in', e.target.value);
+      if (r?.ok === false) toast(r.error || t('common.failed'), 'error');
+    });
+    p.querySelector('#queue-whisper-model')?.addEventListener('change', async (e) => {
+      const val = e.target.value;
+      const other = p.querySelector('#link-whisper-model');
+      if (other) other.value = val;
+      const r = await apiCall('set_cut_option', 'whisper_model', val);
+      if (r?.ok === false) toast(r.error || t('common.failed'), 'error');
+    });
+    p.querySelector('#link-whisper-model')?.addEventListener('change', async (e) => {
+      const val = e.target.value;
+      const other = p.querySelector('#queue-whisper-model');
+      if (other) other.value = val;
+      const r = await apiCall('set_cut_option', 'whisper_model', val);
+      if (r?.ok === false) toast(r.error || t('common.failed'), 'error');
+    });
+    p.querySelector('#link-auto-process')?.addEventListener('change', (e) => { state.linkAutoProcess = e.target.checked; });
+    p.querySelectorAll('[data-qtab]').forEach((btn) => btn.addEventListener('click', () => {
+      state.queueTab = btn.dataset.qtab;
+      loadFetch();
+    }));
+    p.querySelectorAll('[data-qedit]').forEach((btn) => btn.addEventListener('click', () => {
+      window.romanEdit.choose(`cut/${btn.dataset.qedit}`);
+      goPage('edit');
+    }));
+    p.querySelectorAll('[data-qproc]').forEach((btn) => btn.addEventListener('click', async () => {
+      const name = btn.dataset.qproc;
+      const confirmed = state.reprocessConfirm === name;
+      const r = await runAction(() => apiCall('run_process', name, confirmed));
+      if (r?.replaces_edits) {
+        state.reprocessConfirm = name;
+        toast(t('process.replaces_edits'), 'warn');
+      } else {
+        state.reprocessConfirm = '';
+      }
+    }));
     p.querySelector('[data-action="add-videos"]').addEventListener('click', () => runAction(() => apiCall('add_videos')));
     $('add-links').addEventListener('input', (e) => { state.links = e.target.value; });
     $('add-advanced').addEventListener('toggle', (e) => { state.advancedOpen = e.target.open; });
-    p.querySelector('#video-orientation').addEventListener('change', async (e) => {
-      const value = e.target.value;
-      try {
-        const r = await apiCall('set_video_orientation', value);
-        if (r?.ok === false) throw new Error(r.error || t('common.failed'));
-        state.video_orientation = value;
-      } catch (err) {
-        toast(String(err.message || err), 'error');
-      }
-    });
     p.querySelector('[data-action="open-raw"]').addEventListener('click', () => openPath('raw'));
     p.querySelector('[data-action="open-manual"]').addEventListener('click', () => openPath('config'));
     p.querySelector('[data-action="save-urls"]').addEventListener('click', async () => {
@@ -1563,9 +1800,10 @@
         else toast(r.error || t('common.failed'), 'warn');
       } catch (e) { toast(String(e.message || e), 'error'); }
     });
+    p.querySelector('#link-mode')?.addEventListener('change', (e) => { state.linkMode = e.target.value; });
     p.querySelector('[data-action="fetch-links"]').addEventListener('click', async () => {
       if (!state.links.trim()) { toast(t('toast.paste_url'), 'warn'); $('add-links').focus(); return; }
-      await runAction(() => apiCall('run_fetch_links', state.links));
+      await runAction(() => apiCall('run_fetch_links', state.links, state.linkMode, state.linkAutoProcess));
     });
     p.querySelector('[data-action="scan-channel"]').addEventListener('click', async () => { await runAction(() => apiCall('run_fetch')); });
     $('finder').addEventListener('submit', findClips);
@@ -2016,8 +2254,8 @@
     root.querySelector('[data-action="edit"]')?.addEventListener('click', async () => {
       await savePostText();
       releasePostVideo();
-      if (c.kind === 'montage') { window.romanMontage.choose(c.clip_id); goPage('montage'); }
-      else { window.romanPreview.choose(`cut/${c.clip_id}.mp4`); goPage('preview'); }
+      if (c.kind === 'montage') { window.romanEdit.choose(c.clip_id); goPage('edit'); }
+      else { window.romanEdit.choose(`cut/${c.clip_id}.mp4`); goPage('edit'); }
     });
     root.querySelector('[data-action="rename"]').addEventListener('click', () => {
       p.renaming = !p.renaming;
@@ -2130,7 +2368,10 @@
   async function loadLogs() {
     const d = await apiCall('get_logs');
     state.logs = d; state.job = d.job || state.job;
-    const lines = (d.pipeline_log || '').split(/\r?\n/);
+    state._logTab = state._logTab || 'pipeline';
+    state._logSearch = state._logSearch || '';
+    const h = d.health || {};
+    const statusPill = (label, ok, text) => `<div class="panel panel-body py-3 px-4"><p class="small-note">${esc(label)}</p><p class="font-semibold ${ok ? 'text-light-success dark:text-dark-success' : 'text-light-error dark:text-dark-error'}">${esc(text)}</p></div>`;
     $('page-logs').innerHTML = `
       <div class="flex items-end justify-between gap-4 mb-6">
         <div>
@@ -2143,31 +2384,43 @@
           <button class="btn-ghost" data-action="open-logs-folder"><span class="material-symbols-outlined text-[16px]">folder_open</span>Logs</button>
         </div>
       </div>
-      <div class="grid grid-cols-12 gap-4">
-        <div class="col-span-12">
-          ${panel(t('logs.pipeline'), `<span class="mono">${esc(d.log_path || '')}</span>`, `
-            <div class="flex flex-wrap items-center gap-2 mb-3">
-              <span class="small-note mr-2">Filter:</span>
-              <button class="btn-ghost" data-log-filter="all">${esc(t('logs.filter_all'))}</button>
-              <button class="btn-ghost" data-log-filter="error">${esc(t('logs.filter_error'))}</button>
-              <button class="btn-ghost" data-log-filter="warn">${esc(t('logs.filter_warn'))}</button>
-              <button class="btn-ghost" data-log-filter="info">${esc(t('logs.filter_info'))}</button>
-              <span id="log-count" class="small-note ml-auto"></span>
-            </div>
-            <div id="log-view" class="scroll-log max-h-[560px] overflow-auto rounded border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background p-3"></div>
-          `)}
+      <div class="grid grid-cols-4 gap-3 mb-4">
+        ${statusPill(t('logs.health_ffmpeg'), h.ffmpeg && h.ffprobe, h.ffmpeg && h.ffprobe ? t('logs.ready') : t('logs.missing'))}
+        ${statusPill(t('logs.health_ytdlp'), !!h.yt_dlp, h.yt_dlp ? `v${h.yt_dlp}` : t('logs.missing'))}
+        ${statusPill(t('logs.health_whisper'), !!h.whisper, h.whisper ? t('logs.ready') : t('logs.missing'))}
+        ${statusPill(t('logs.health_disk'), (h.free_gb || 0) >= 2, `${h.free_gb ?? 0} GB`)}
+      </div>
+      <div class="panel">
+        <div class="post-tabs">
+          <button type="button" class="post-tab ${state._logTab === 'pipeline' ? 'active' : ''}" data-log-tab="pipeline">${esc(t('logs.pipeline'))}</button>
+          <button type="button" class="post-tab ${state._logTab === 'app' ? 'active' : ''}" data-log-tab="app">${esc(t('logs.app'))}</button>
+        </div>
+        <div class="panel-body">
+          <div class="flex flex-wrap items-center gap-2 mb-3">
+            <input id="log-search" type="search" class="input w-56 py-1.5" placeholder="${esc(t('logs.search'))}" value="${esc(state._logSearch)}">
+            <button class="btn-ghost" data-log-filter="all">${esc(t('logs.filter_all'))}</button>
+            <button class="btn-ghost" data-log-filter="error">${esc(t('logs.filter_error'))}</button>
+            <button class="btn-ghost" data-log-filter="warn">${esc(t('logs.filter_warn'))}</button>
+            <button class="btn-ghost" data-log-filter="info">${esc(t('logs.filter_info'))}</button>
+            <span id="log-count" class="small-note ml-auto"></span>
+            <button class="btn-ghost" data-action="copy-log">${esc(t('logs.copy'))}</button>
+            <button class="btn-ghost" data-action="clear-log">${esc(t('logs.clear'))}</button>
+          </div>
+          <div id="log-view" class="scroll-log max-h-[520px] overflow-auto rounded border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background p-3"></div>
         </div>
       </div>`;
-    state._logLines = lines;
-    state._logFilter = 'all';
+    state._logLines = (state._logTab === 'app' ? d.app_log : d.pipeline_log || '').split(/\r?\n/);
+    state._logFilter = state._logFilter || 'all';
     renderLogView();
     bindLogsActions();
   }
 
   function renderLogView() {
     const filter = state._logFilter || 'all';
+    const q = (state._logSearch || '').trim().toLowerCase();
     const lines = (state._logLines || []).filter((ln) => {
       const l = ln.toLowerCase();
+      if (q && !l.includes(q)) return false;
       if (filter === 'error') return l.includes('error') || l.includes('failed') || l.includes('traceback');
       if (filter === 'warn') return l.includes('warn');
       if (filter === 'info') return l.includes('[info]') || l.includes('info');
@@ -2182,7 +2435,7 @@
       else if (l.includes('warn')) cls = 'text-light-warning dark:text-dark-warning';
       else if (l.includes('[ok]') || l.includes('done') || l.includes('saved')) cls = 'text-light-success dark:text-dark-success';
       return `<div class="${cls}">${esc(ln)}</div>`;
-    }).join('') || '<div class="small-note">(kosong)</div>';
+    }).join('') || `<div class="small-note">${esc(t('logs.empty'))}</div>`;
     const count = $('log-count');
     if (count) count.textContent = `${lines.length} line(s)`;
     el.scrollTop = el.scrollHeight;
@@ -2193,6 +2446,20 @@
     p.querySelector('[data-action="refresh-logs"]').addEventListener('click', loadLogs);
     p.querySelector('[data-action="open-log"]').addEventListener('click', () => openPath('pipeline_log'));
     p.querySelector('[data-action="open-logs-folder"]').addEventListener('click', () => openPath('logs'));
+    p.querySelector('[data-action="copy-log"]').addEventListener('click', async () => {
+      const r = await apiCall('copy_text', (state._logLines || []).join('\n'));
+      toast(r?.ok ? t('post.copied') : r?.error || '', r?.ok ? 'success' : 'error');
+    });
+    p.querySelector('[data-action="clear-log"]').addEventListener('click', async () => {
+      const r = await apiCall('clear_log', state._logTab || 'pipeline');
+      if (r?.ok) { toast(t('logs.cleared'), 'success'); loadLogs(); }
+      else toast(r?.error || t('common.failed'), 'error');
+    });
+    p.querySelectorAll('[data-log-tab]').forEach((btn) => btn.addEventListener('click', () => {
+      state._logTab = btn.dataset.logTab;
+      loadLogs();
+    }));
+    $('log-search').addEventListener('input', (e) => { state._logSearch = e.target.value; renderLogView(); });
     p.querySelectorAll('[data-log-filter]').forEach((btn) => btn.addEventListener('click', () => {
       state._logFilter = btn.dataset.logFilter;
       renderLogView();
@@ -2202,11 +2469,17 @@
   async function loadSettings() {
     const d = await apiCall('get_settings');
     state.settings = d; state.job = d.job || state.job;
-    const rows = Object.entries(d.paths || {}).map(([k,v]) => `
+    const rows = Object.entries(d.paths || {}).map(([k,v]) => {
+      const keyMap = { 'videos/raw': 'videos_dir', 'videos/final': 'final_dir' };
+      const cfgKey = keyMap[k];
+      const btns = cfgKey ? `<td class="px-3 py-2 text-right whitespace-nowrap"><button type="button" class="btn-ghost py-1 px-2 text-xs mr-1" data-path-change="${cfgKey}">${esc(t('settings.change_path'))}</button><button type="button" class="btn-ghost py-1 px-2 text-xs" data-path-reset="${cfgKey}">${esc(t('settings.reset_path'))}</button></td>` : '<td class="px-3 py-2"></td>';
+      return `
       <tr class="border-b border-light-outline/60 dark:border-dark-outline/60">
         <td class="px-3 py-2 font-semibold text-light-on-surface dark:text-dark-on-surface">${esc(k)}</td>
         <td class="px-3 py-2 mono text-[12px] text-light-on-surface-muted dark:text-dark-on-surface-muted break-all">${esc(v)}</td>
-      </tr>`).join('');
+        ${btns}
+      </tr>`;
+    }).join('');
     const cfgPreview = d.config_preview ? `<pre class="scroll-log max-h-[260px] overflow-auto rounded border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background p-3">${esc(JSON.stringify(d.config_preview, null, 2))}</pre>`
       : `<div class="small-note">${esc(t('settings.no_config'))}</div>`;
 
@@ -2227,6 +2500,18 @@
               <option value="en" ${state.language === 'en' ? 'selected' : ''}>English</option>
               <option value="id" ${state.language === 'id' ? 'selected' : ''}>Bahasa Indonesia</option>
             </select>
+            <label class="field-label mt-4" for="settings-whisper-model">${esc(t('process.whisper_model'))}</label>
+            <select id="settings-whisper-model" class="select">
+              ${['small', 'medium', 'large-v3-turbo'].map((v) => `<option value="${v}" ${(d.whisper_model || 'small') === v ? 'selected' : ''}>${esc(t(`process.model_${v}`))}</option>`).join('')}
+            </select>
+            <p class="small-note mt-1">${esc(t('settings.whisper_sub'))}</p>
+            <div class="settings-action mt-4">
+              <div class="min-w-0">
+                <p class="font-semibold">${esc(t('tutorial.btn'))}</p>
+                <p class="small-note">${esc(t('tutorial.replay_sub'))}</p>
+              </div>
+              <button type="button" class="btn-ghost shrink-0" data-action="open-tutorial">${esc(t('tutorial.replay'))}</button>
+            </div>
           `)}
           ${panel(t('update.title'), esc(t('update.title_sub')), `
             <div class="settings-action">
@@ -2285,12 +2570,28 @@
       await setLanguage(e.target.value);
       await loadSettings();
     });
+    p.querySelector('#settings-whisper-model').addEventListener('change', async (e) => {
+      const r = await apiCall('set_cut_option', 'whisper_model', e.target.value);
+      if (r?.ok === false) toast(r.error || t('common.failed'), 'error');
+    });
+    p.querySelector('[data-action="open-tutorial"]').addEventListener('click', () => openTutorial(0));
     p.querySelector('[data-action="refresh-settings"]').addEventListener('click', loadSettings);
     p.querySelector('[data-action="fix-links"]').addEventListener('click', fixLinks);
     p.querySelector('[data-action="check-update"]').addEventListener('click', (e) => checkUpdate(e.currentTarget));
     p.querySelector('[data-action="open-config"]').addEventListener('click', () => openPath('config'));
     p.querySelector('[data-action="open-base"]').addEventListener('click', () => openPath('base'));
     p.querySelector('[data-action="open-app-log"]').addEventListener('click', () => openPath('app_log'));
+    p.querySelectorAll('[data-path-change]').forEach((btn) => btn.addEventListener('click', async () => {
+      const r = await apiCall('choose_folder', btn.dataset.pathChange);
+      if (r?.cancelled) return;
+      if (r?.ok) { toast(t('settings.path_updated'), 'success'); loadSettings(); }
+      else toast(r?.error || t('common.failed'), 'error');
+    }));
+    p.querySelectorAll('[data-path-reset]').forEach((btn) => btn.addEventListener('click', async () => {
+      const r = await apiCall('reset_folder', btn.dataset.pathReset);
+      if (r?.ok) { toast(t('settings.path_updated'), 'success'); loadSettings(); }
+      else toast(r?.error || t('common.failed'), 'error');
+    }));
   }
   function fixLinks() {
     return runAction(() => apiCall('update_downloader'));
@@ -2389,11 +2690,11 @@
           const ok = payload.exit_code === 0;
           const speech = (snap.results || []).find((r) => r.status === 'speech_tool');
           if (speech) { state.notice = speech.reason; renderNotice(); }
-          if (payload.stopped) { toast(t('toast.job_stopped'), 'info'); window.romanAudio.voiceMade({ stopped: true }); }
+          if (payload.stopped) { toast(t('toast.job_stopped'), 'info'); window.romanEdit.voiceMade({ stopped: true }); }
           else if (ADD_JOBS.includes(payload.name)) finishAddJob(snap);
           else if (payload.name === 'Make videos') finishMaking(snap);
           else if (payload.name === 'Make montage') finishMontage(snap);
-          else if (payload.name === 'Make voice') await window.romanAudio.voiceMade(snap);
+          else if (payload.name === 'Make voice') await window.romanEdit.voiceMade(snap);
           else if (payload.name === 'Find voices' && !ok) toast(t('toast.job_failed', { name: jobLabel({ job_name: payload.name }) }), 'error');
           else if (payload.name === 'Update downloader') finishFixLinks(snap);
           else if (payload.name === 'Update Roman' && ok) { await installUpdate(); continue; }
@@ -2411,9 +2712,53 @@
     }
   }
 
+  const TUTORIAL_STEPS = [
+    { page: 'dashboard', icon: 'dashboard', title: 'tutorial.s1_title', body: 'tutorial.s1_body', points: ['tutorial.s1_p1', 'tutorial.s1_p2', 'tutorial.s1_p3'] },
+    { page: 'fetch', icon: 'add_box', title: 'tutorial.s2_title', body: 'tutorial.s2_body', points: ['tutorial.s2_p1', 'tutorial.s2_p2', 'tutorial.s2_p3'] },
+    { page: 'edit', icon: 'movie_edit', title: 'tutorial.s3_title', body: 'tutorial.s3_body', points: ['tutorial.s3_p1', 'tutorial.s3_p2', 'tutorial.s3_p3', 'tutorial.s3_p4'] },
+    { page: 'post', icon: 'send', title: 'tutorial.s4_title', body: 'tutorial.s4_body', points: ['tutorial.s4_p1', 'tutorial.s4_p2', 'tutorial.s4_p3'] },
+    { page: 'settings', icon: 'keyboard', title: 'tutorial.s5_title', body: 'tutorial.s5_body', points: ['tutorial.s5_p1', 'tutorial.s5_p2', 'tutorial.s5_p3'] },
+  ];
+
+  function renderTutorial() {
+    const idx = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, state.tutorialStep));
+    const s = TUTORIAL_STEPS[idx];
+    $('tutorial-icon').textContent = s.icon;
+    $('tutorial-title').textContent = t(s.title);
+    $('tutorial-step').textContent = t('tutorial.step', { current: idx + 1, total: TUTORIAL_STEPS.length });
+    $('tutorial-body').innerHTML = `<p>${esc(t(s.body))}</p><ul class="tutorial-list">${s.points.map((k) => `<li>${esc(t(k))}</li>`).join('')}</ul><div class="tutorial-dots">${TUTORIAL_STEPS.map((_, i) => `<span class="tutorial-dot ${i === idx ? 'active' : ''}"></span>`).join('')}</div>`;
+    $('tutorial-skip').textContent = t('tutorial.skip');
+    $('tutorial-prev').textContent = t('tutorial.back');
+    $('tutorial-prev').disabled = idx === 0;
+    $('tutorial-next').textContent = t(idx === TUTORIAL_STEPS.length - 1 ? 'tutorial.done' : 'tutorial.next');
+  }
+
+  function openTutorial(step = 0) {
+    state.tutorialStep = step;
+    goPage(TUTORIAL_STEPS[step].page);
+    renderTutorial();
+    const dlg = $('tutorial-dialog');
+    if (dlg && !dlg.open) dlg.showModal();
+  }
+
+  async function closeTutorial() {
+    const dlg = $('tutorial-dialog');
+    if (dlg?.open) dlg.close();
+    try { await apiCall('set_tutorial_seen'); } catch {}
+  }
+
   function bindGlobal() {
     $('theme-dark').addEventListener('click', async () => { setTheme('dark'); try { await apiCall('set_theme', 'dark'); } catch {} });
     $('theme-light').addEventListener('click', async () => { setTheme('light'); try { await apiCall('set_theme', 'light'); } catch {} });
+    $('tutorial-open')?.addEventListener('click', () => openTutorial(0));
+    $('tutorial-skip')?.addEventListener('click', closeTutorial);
+    $('tutorial-prev')?.addEventListener('click', () => {
+      if (state.tutorialStep > 0) { state.tutorialStep--; goPage(TUTORIAL_STEPS[state.tutorialStep].page); renderTutorial(); }
+    });
+    $('tutorial-next')?.addEventListener('click', () => {
+      if (state.tutorialStep < TUTORIAL_STEPS.length - 1) { state.tutorialStep++; goPage(TUTORIAL_STEPS[state.tutorialStep].page); renderTutorial(); }
+      else closeTutorial();
+    });
     $('job-stop').addEventListener('click', async () => {
       $('job-stop').disabled = true;
       $('job-stop').textContent = t('common.stopping');
@@ -2461,6 +2806,7 @@
       toast(t('toast.api_missing'), 'error');
     }
     await goPage('dashboard');
+    if (state.boot && !state.boot.tutorial_seen) openTutorial(0);
     state.pollTimer = setInterval(pollJob, 1500);
     checkUpdate();
   }

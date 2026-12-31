@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src=".github/roman-demo.gif" width="800" alt="Roman turning a raw video into a finished short with subtitles and a hook">
+  <img src=".github/roman-demo.gif" width="800" alt="Roman 3.0.0 walkthrough: Dashboard, Add video with auto-subtitles, unified Edit studio, Images and Audio, and Ready to post hub">
 </p>
 
 <p align="center"><sub>Sample footage (edited): <a href="https://mango.blender.org">Tears of Steel</a>, © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></sub></p>
@@ -32,19 +32,16 @@ It works with **your own videos**: vlogs, gameplay, podcasts, tutorials, phone r
 |---|---|
 | **Any format** | MP4, MOV, MKV, WebM, AVI, WMV, FLV, MTS, MPG, GIF and more. HDR videos get normal colours. |
 | **Auto-cut** | Removes silent parts, or keeps only the most active part of a long video. |
-| **Auto-subtitles** | Listens to the speech and writes short, timed subtitles. Subtitles are in English, or in the language spoken in the video if you choose that. |
-| **Live preview** | Fix or remove subtitle lines, move them, and see every change before you render. |
-| **Hook** | Opening text with emoji support. Choose its size, colour and font, drag it into place, then keep it on screen or fade it out after a few seconds. |
-| **Your style** | Choose the text size, colour and outline, light up each word as it is spoken, use your own font, and let subtitles fall in and out. |
-| **Face cam** | For streams: the streamer's face on top and the game below. Drag the line between them to choose which part is bigger. Draw a box around the face once; Roman remembers it for that streamer. |
-| **Clip finder** | Type the names of Twitch streamers and see their most watched clips. Tick the ones you want. |
-| **Montage** | Join clips from different streamers into one long video, and edit across all clips on one combined timeline before you render. |
-| **Zoom** | Zoom in on the streamer's face, or any other spot, when they talk. |
-| **Music and voice-over** | Add your own music, record your voice, or type a text and let a computer voice read it in English. |
-| **Many at once** | Set the look once, then make all your finished videos with one button. |
-| **Background** | Blurred bars, black bars, or crop to fill. |
-| **Format** | Vertical 9:16 (1080x1920) for Shorts, Reels and TikTok, or horizontal 16:9 (1920x1080). |
-| **Ready to post** | Suggests titles, descriptions and TikTok/IG captions to copy, tracks `YT`/`TT`/`IG` posting status, saves cover frames, opens upload pages, and keeps finished files sorted in dated folders. |
+| **Auto-subtitles** | Choose **Speech accuracy** (`small` / `medium` / `large-v3-turbo`), auto-process right after downloading from links, normalize quiet speech, edit inline, or click **Re-detect** on any clip. |
+| **Unified Edit studio** | Edit single clips and multi-clip montages on one combined NLE timeline with **Split** (`S`), **Cut**, **Restore**, **Zoom**, and full **Undo / Redo** across video, music, voice & images. |
+| **Format & Resolution** | Switch between **9:16** and **16:9**, and export in **720p**, **1080p**, **1440p**, or **4K** with scaled subtitles and hooks. |
+| **Text / Hooks** | Opening text with emoji support, custom fonts, size, colour, drag-to-position, **rotation** (`-180°` to `+180°`), and optional fade-out. |
+| **Images** | Overlay PNG, JPG, or WebP images with proportional **Size** presets, **Width / Height**, **Position X / Y**, **Center**, **Crop**, and **Rotation**. |
+| **Face cam** | For streams: face on top, game below. Drag the thin divider line strictly inside the 9:16 frame to adjust the split. |
+| **Music & Voice-over** | Add music, record mic, or generate **American & British** TTS voice-overs with live timeline editing and instant volume sliders. |
+| **Ready to post** | Copy titles/descriptions or TikTok/IG captions, track `YT`/`TT`/`IG` pills, save cover frames, open upload pages, and auto-sort finished files into dated folders. |
+| **Interactive Tutorial** | Built-in 5-step walkthrough on first launch (and replayable anytime from the header or **Settings**). |
+| **Logs & Custom Paths** | System health cards, log search/copy/clear, and custom `videos` / `final` output folders in **Settings / Paths**. |
 
 The app comes in English and Indonesian, with a dark and a light theme.
 

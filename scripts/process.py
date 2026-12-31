@@ -97,6 +97,7 @@ INTERESTING_METHODS = (INTERESTING_METHOD_ANALYSIS, INTERESTING_METHOD_AUDIO)
 DEFAULT_INTERESTING_DURATION = 30.0
 KEEP_WHOLE_SECONDS = 90.0
 SUBTITLE_LANGUAGES = ("english", "spoken")
+WHISPER_MODELS = ("small", "medium", "large-v3-turbo")
 SILENCE_NOISE_DB = -35.0
 SILENCE_MIN_DURATION = 0.4
 SILENCE_PAD = 0.15
@@ -966,14 +967,27 @@ def transcribe(model, audio, options, media_duration, args=None, edges=None):
       2. Retry with a larger model (small, then medium) if available.
     Every attempt logs whether it recovered bursts.
     """
+    if isinstance(audio, np.ndarray) and audio.size:
+        peak = float(np.max(np.abs(audio)))
+        if 0.001 < peak < 0.7:
+            audio = np.clip(audio * (0.85 / peak), -1.0, 1.0)
     spoken = options.get("subtitles_in") == "spoken"
     task = "transcribe" if spoken else "translate"
+    if not spoken and callable(getattr(model, "detect_language", None)):
+        try:
+            lang, prob, _ = model.detect_language(audio)
+            if lang == "en" and prob >= 0.7:
+                task = "transcribe"
+        except Exception:
+            pass
     segments, info = model.transcribe(
         audio,
         task=task,
-        vad_filter=True,      # skip silence so short clips do not get junk
+        vad_filter=True,
+        vad_parameters={"threshold": 0.35, "min_silence_duration_ms": 300, "speech_pad_ms": 300},
+        condition_on_previous_text=False,
         beam_size=5,
-        word_timestamps=True,  # needed for burst chunking
+        word_timestamps=True,
     )
     log(
         f"Detected language: {info.language} "
@@ -989,6 +1003,7 @@ def transcribe(model, audio, options, media_duration, args=None, edges=None):
             audio,
             task="transcribe",
             vad_filter=False,
+            condition_on_previous_text=False,
             beam_size=5,
             word_timestamps=True,
         )
@@ -1392,10 +1407,46 @@ def needs_cut(clip_id, options, args):
     return bool(explicit) and cut_changed(data, options)
 
 
+def redetect_clip(get_model, clip_id, options):
+    video_path, data_path = look.cut_paths(CUT_DIR, clip_id)
+    data = look.read_cut(CUT_DIR, clip_id)
+    if data is None or not video_path.is_file():
+        log(f"ERROR: no saved cut for {clip_id}.")
+        return False
+    audio = decode_audio(video_path)
+    if audio is None:
+        log(f"ERROR: could not decode audio for {clip_id}.")
+        return False
+    duration = float(data.get("duration") or 0)
+    no_speech = False
+    try:
+        bursts, _, _ = transcribe(get_model(), audio, options, duration)
+    except QualityGateError:
+        bursts = []
+        no_speech = True
+    data["bursts"] = bursts
+    data["subtitles_in"] = options["subtitles_in"]
+    data.pop("captions", None)
+    if no_speech:
+        data["no_speech"] = True
+    else:
+        data.pop("no_speech", None)
+    data["created_at"] = utc_stamp()
+    part_data = data_path.with_suffix(".json.part")
+    try:
+        part_data.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        os.replace(part_data, data_path)
+    finally:
+        part_data.unlink(missing_ok=True)
+    log(f"Re-detected subtitles for {clip_id}: {len(bursts)} burst(s).")
+    return True
+
+
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Process raw clips into videos/ready/ vertical videos.")
     parser.add_argument("--file", action="append", help="Process only this raw clip (path or filename). Can be repeated.")
     parser.add_argument("--again", action="store_true", help="Process the --file clips again with the settings they were cut with.")
+    parser.add_argument("--redetect", default=None, help="Re-transcribe existing cut clip by clip id without re-cutting the video.")
     parser.add_argument("--trim-start", type=float, default=None, help="Absolute trim start in seconds (overrides auto).")
     parser.add_argument("--trim-duration", type=float, default=None, help="Absolute trim duration in seconds (overrides auto).")
     parser.add_argument("--trim-start-offset", type=float, default=None, help="Seconds added to auto start (negative starts earlier).")
@@ -1443,6 +1494,16 @@ def main(argv=None):
         options["background"] = args.background
     if args.check_subs:
         return 0 if check_subtitle_position(options) else 1
+
+    if args.redetect:
+        get_model = model_loader(options)
+        try:
+            ok = redetect_clip(get_model, args.redetect, options)
+        except speech_model.SpeechModelError as exc:
+            log(f"ERROR: the speech model could not be downloaded (reason: {exc}).")
+            print("ROMAN_RESULT " + json.dumps({"name": "speech", "status": "speech_tool", "reason": str(exc), "detail": ""}), flush=True)
+            return 1
+        return 0 if ok else 1
 
     if args.file:
         clips = []

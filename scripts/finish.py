@@ -12,13 +12,14 @@ from pathlib import Path
 
 try:
     import final_files
+    import images
     import posting
     import render_look as look
     import sound
     import voices_only
     from fetch import BASE_DIR, find_state_key, load_state, log, save_state
 except ImportError:
-    from scripts import final_files, posting, sound, voices_only
+    from scripts import final_files, images, posting, sound, voices_only
     from scripts import render_look as look
     from scripts.fetch import BASE_DIR, find_state_key, load_state, log, save_state
 
@@ -44,6 +45,7 @@ def saved_look():
         "font_size": look.clean_size(config.get("subtitle_font_size"), "size"),
         "hook_font_size": look.clean_size(config.get("hook_font_size"), "hook_size"),
         "orientation": "horizontal" if str(config.get("video_orientation")).lower() == "horizontal" else "vertical",
+        "resolution": look.clean_resolution(config.get("video_resolution")),
         "encoder": encoder if encoder in look.ENCODER_FLAGS else "libx264",
     }
 
@@ -109,9 +111,10 @@ def finish_clip(clip_id, settings):
     FINAL_DIR.mkdir(parents=True, exist_ok=True)
     picture = FINAL_DIR / f"_roman_{clip_id}_{os.getpid()}.mp4" if mixed else output
     try:
+        clip_images = [{**item, "path": images.file_path(item["file"])} for item in images.clean(data.get("images"), part["duration"])]
         ok, error = look.render_look(
             look.cut_paths(CUT_DIR, clip_id)[0], part["captions"], picture, hook=hook, face=data.get("face"),
-            start=part["start"], end=part["end"] if (part["trimmed"] or part["cuts"]) else None, cuts=part["cuts"], zooms=part["zooms"], voices=voices_of(clip_id, data), **settings,
+            start=part["start"], end=part["end"] if (part["trimmed"] or part["cuts"]) else None, cuts=part["cuts"], zooms=part["zooms"], voices=voices_of(clip_id, data), images=clip_images, **settings,
         )
         if not ok:
             raise RuntimeError(error)
@@ -136,6 +139,7 @@ def finish_clip(clip_id, settings):
         "subtitle_margin_v": settings["margin_v"],
         "background": settings["background"],
         "orientation": settings["orientation"],
+        "resolution": settings["resolution"],
     })
     save_state(state)
     posting.update_record(clip_id, lambda record: record.update(hook=hook["text"]))

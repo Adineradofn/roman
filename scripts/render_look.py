@@ -10,6 +10,8 @@ import subprocess
 import threading
 from pathlib import Path
 
+from PIL import Image
+
 try:
     import fonts
     import runtime
@@ -20,6 +22,8 @@ except ImportError:
 
 TARGET_WIDTH = 1080
 TARGET_HEIGHT = 1920
+RESOLUTIONS = ("720p", "1080p", "1440p", "4k")
+RESOLUTION_SHORT = {"720p": 720, "1080p": 1080, "1440p": 1440, "4k": 2160}
 DEFAULT_FONT_SIZE = 42
 CAPTION_MARGIN_V = 680
 MARGIN_MIN = 40
@@ -82,10 +86,18 @@ def resolve_background(background, layout=None):
     return BACKGROUND_NONE if str(layout or "").strip().lower() == "center_crop" else BACKGROUND_BLUR
 
 
-def target_dimensions(orientation):
+def clean_resolution(resolution):
+    val = str(resolution or "1080p").strip().lower()
+    return val if val in RESOLUTION_SHORT else "1080p"
+
+
+def target_dimensions(orientation, resolution="1080p"):
+    short = RESOLUTION_SHORT[clean_resolution(resolution)]
+    long_side = round(short * 16 / 9)
+    long_side += long_side % 2
     if str(orientation or "vertical").lower() == "horizontal":
-        return TARGET_HEIGHT, TARGET_WIDTH
-    return TARGET_WIDTH, TARGET_HEIGHT
+        return long_side, short
+    return short, long_side
 
 
 def clamp_margin(margin_v):
@@ -109,11 +121,21 @@ def clean_hook(hook, top=HOOK_TOP, seconds=0):
         seconds = 0
     if not 0 < seconds < float("inf"):
         seconds = 0
-    return {
+    try:
+        rotate = float(hook.get("rotate", 0))
+    except (TypeError, ValueError):
+        rotate = 0.0
+    if not math.isfinite(rotate):
+        rotate = 0.0
+    rotate = round(max(-180.0, min(180.0, rotate)), 1)
+    result = {
         "text": "\n".join(row for row in rows if row)[:HOOK_MAX_CHARS].strip(),
         "top": max(HOOK_TOP_MIN, min(HOOK_TOP_MAX, top)),
         "seconds": round(max(HOOK_SECONDS_MIN, min(HOOK_SECONDS_MAX, seconds)), 2) if seconds else 0,
     }
+    if abs(rotate) >= 0.1:
+        result["rotate"] = rotate
+    return result
 
 
 def clean_face(face, box=None, game=50, split=None):
@@ -575,6 +597,10 @@ def build_ass(bursts, font_size, margin_v, width, height, style=None):
     margin = clamp_margin(margin_v)
     if height != TARGET_HEIGHT:
         margin = max(MARGIN_MIN, int(round(margin * height / TARGET_HEIGHT)))
+    res_scale = min(width, height) / TARGET_WIDTH
+    outline_w = round(OUTLINES[style["outline"]] * res_scale, 2) if abs(res_scale - 1.0) > 0.01 else OUTLINES[style["outline"]]
+    if abs(res_scale - 1.0) > 0.01:
+        size = round(size * res_scale, 2)
     lines = [
         "[Script Info]",
         "Title: clip subtitles",
@@ -592,7 +618,7 @@ def build_ass(bursts, font_size, margin_v, width, height, style=None):
         "MarginL, MarginR, MarginV, Encoding",
         f"Style: Default,{font_name},{size},"
         f"&H00{_ass_color(style['color'])[2:-1]},&H000000FF,&H00000000,&H00000000,"
-        f"{bold},0,0,0,100,100,0,0,1,{OUTLINES[style['outline']]},0,2,20,20,{margin},1",
+        f"{bold},0,0,0,100,100,0,0,1,{outline_w},0,2,20,20,{margin},1",
         "",
         *(fonts.ass_section(font) if font else []),
         "[Events]",
@@ -648,7 +674,7 @@ def build_filter(background, width, height, ass_name=None, hook=None, layout=Non
 
 
 def render_look(source, bursts, output, *, background, margin_v, font_size, orientation, encoder="libx264", hook=None, hook_font_size=HOOK_FONT_SIZE, style=None, face=None,
-                start=0.0, end=None, cuts=None, zooms=None, voices=None, gain=0.0, rate=None):
+                start=0.0, end=None, cuts=None, zooms=None, voices=None, gain=0.0, rate=None, images=None, resolution="1080p"):
     """Render source with subtitles, background or face cam, zooms, and hook. Returns (ok, error).
 
     start, end and cuts trim the source; bursts and zooms are timed from the new start.
@@ -661,7 +687,9 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
     source = Path(source).resolve()
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
-    width, height = target_dimensions(orientation)
+    width, height = target_dimensions(orientation, resolution)
+    res_scale = min(width, height) / TARGET_WIDTH
+    scaled_hook_size = max(12, round(hook_font_size * res_scale)) if abs(res_scale - 1.0) > 0.01 else hook_font_size
     ass_path = output.parent / f"_roman_{os.getpid()}.ass"
     part_path = output.parent / f"_roman_{os.getpid()}.part"
     hook_path = output.parent / f"_roman_{os.getpid()}.png"
@@ -674,9 +702,15 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
         if bursts:
             ass_path.write_text(build_ass(bursts, font_size, margin_v, width, height, style), encoding="utf-8")
         hook = clean_hook(hook)
-        hook_image = draw_hook(hook["text"], width, hook_font_size, fonts.find(style["hook_font"]), style["hook_color"]) if hook["text"] else None
+        hook_image = draw_hook(hook["text"], width, scaled_hook_size, fonts.find(style["hook_font"]), style["hook_color"]) if hook["text"] else None
+        hook_pad = image_pad(scaled_hook_size)
         hook_input = []
         if hook_image is not None:
+            rot = float(hook.get("rotate", 0) or 0)
+            if abs(rot) > 0.01:
+                old_h = hook_image.height
+                hook_image = hook_image.rotate(-rot, expand=True, resample=Image.BICUBIC)
+                hook_pad += (hook_image.height - old_h) // 2
             hook_image.save(hook_path)
             if hook["seconds"]:
                 hook_input = ["-loop", "1", "-framerate", "60", "-t", str(hook["seconds"] + HOOK_FADE)]
@@ -729,15 +763,45 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
                     if details["sound"] or rate:
                         sound = ";" + sound_filter(details, seconds, (number, voices[1]) if voices_input else None, gain)
         graph = prefix + build_filter(
-            background, width, height, ass_path.name if bursts else None, hook if hook_image is not None else None, layout, image_pad(hook_font_size),
+            background, width, height, ass_path.name if bursts else None, hook if hook_image is not None else None, layout, hook_pad,
             zoom_filter(zooms, details["rate"]) if zooms else "", ending, video_input,
-        ) + sound
+        )
+        image_inputs = []
+        valid_images = [item for item in (images or []) if isinstance(item, dict) and item.get("path") and Path(item["path"]).is_file()]
+        if valid_images:
+            base_idx = 1 + (hook_image is not None) + (1 if voices_input else 0)
+            graph = graph[:-3] + "[vbase]"
+            cur_label = "[vbase]"
+            ov_parts = []
+            for idx, item in enumerate(valid_images):
+                in_idx = base_idx + idx
+                image_inputs += ["-i", str(Path(item["path"]).resolve())]
+                cl, cr, ct, cb = (float(item.get(k, 0) or 0) for k in ("crop_l", "crop_r", "crop_t", "crop_b"))
+                w = max(2, round(float(item.get("scale", 0.35)) * width))
+                sy = float(item.get("scale_y", 0) or 0)
+                h_expr = str(max(2, round(sy * height))) if sy >= 0.05 else "-1"
+                cw, ch = max(0.1, 1.0 - cl - cr), max(0.1, 1.0 - ct - cb)
+                ov_lbl = f"[ov{idx}]"
+                out_lbl = "[v]" if idx == len(valid_images) - 1 else f"[vim{idx}]"
+                x_pos = f"{round(float(item.get('x', 0.5)) * width)}-w/2"
+                y_pos = f"{round(float(item.get('y', 0.4)) * height)}-h/2"
+                s_t, e_t = float(item.get("start", 0)), float(item.get("end", 4))
+                rot = float(item.get("rotate", 0) or 0)
+                rot_filter = ""
+                if abs(rot) > 0.01:
+                    rad = math.radians(rot)
+                    rot_filter = f",rotate={rad:.5f}:c=none:ow=rotw({rad:.5f}):oh=roth({rad:.5f})"
+                ov_parts.append(f"[{in_idx}:v]format=rgba,crop=iw*{cw:.4f}:ih*{ch:.4f}:iw*{cl:.4f}:ih*{ct:.4f},scale={w}:{h_expr}{rot_filter}{ov_lbl}")
+                ov_parts.append(f"{cur_label}{ov_lbl}overlay={x_pos}:{y_pos}:enable='between(t,{s_t:.2f},{e_t:.2f})'{out_lbl}")
+                cur_label = out_lbl
+            graph += ";" + ";".join(ov_parts)
+        graph += sound
         sound_out = ["-map", "0:a?", "-c:a", "copy"] if not sound else ["-map", "[a]", *(["-c:a", "pcm_s16le"] if rate else ["-c:a", "aac", "-b:a", "192k"])]
         container = ["-video_track_timescale", "60000", "-f", "mov"] if rate else ["-movflags", "+faststart", "-f", "mp4"]
         for name in dict.fromkeys((encoder, "libx264")):
             command = [
                 ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-                *cut, "-i", str(source), *hook_input, *voices_input, "-filter_complex", graph,
+                *cut, "-i", str(source), *hook_input, *voices_input, *image_inputs, "-filter_complex", graph,
                 "-map", "[v]", *sound_out,
                 "-c:v", name, *ENCODER_FLAGS.get(name, ENCODER_FLAGS["libx264"]),
                 *container, part_path.name,

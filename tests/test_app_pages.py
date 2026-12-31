@@ -62,7 +62,7 @@ class ActivityTests(unittest.TestCase):
 
 class LanguageTests(unittest.TestCase):
     def test_both_languages_have_the_same_texts_and_placeholders(self):
-        for name, least in {"app.js": 50, "preview.js": 50, "montage.js": 30, "montage-timeline.js": 20, "audio.js": 50, "clip-editor.js": 10}.items():
+        for name, least in {"app.js": 50, "edit.js": 50, "montage-timeline.js": 20, "clip-editor.js": 10}.items():
             source = (GUI / name).read_text(encoding="utf-8")
             block = source[source.index("const i18n = {"):]
             english, indonesian = block[:block.index("\n    id: {")], block[block.index("\n    id: {"):block.index("\n  };")]
@@ -73,7 +73,7 @@ class LanguageTests(unittest.TestCase):
                 self.assertEqual(set(re.findall(r"\{\w+\}", text)), set(re.findall(r"\{\w+\}", texts[1][key])), key)
 
     def test_every_fixed_text_key_exists(self):
-        for name in ("app.js", "montage.js", "montage-timeline.js", "audio.js", "clip-editor.js"):
+        for name in ("app.js", "edit.js", "montage-timeline.js", "clip-editor.js"):
             source = (GUI / name).read_text(encoding="utf-8")
             keys = set(re.findall(r"^      '([^']+)':", source, re.M))
             used = re.findall(r"\bt\('([\w.]+)'", source) + re.findall(r'data-text="([\w.]+)"', source)

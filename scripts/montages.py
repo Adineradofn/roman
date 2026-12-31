@@ -71,9 +71,12 @@ def clean(data):
     return {
         "title": _text(data.get("title"), 100),
         "orientation": "vertical" if data.get("orientation") == "vertical" else "horizontal",
-        "labels": data.get("labels") is not False, "subtitles": data.get("subtitles") is not False,
+        "labels": bool(data.get("labels")), "subtitles": data.get("subtitles") is not False,
         "margin_v": look.clamp_margin(margin) if margin is not None else None,
+        "hook": look.clean_hook(data.get("hook")),
+        "images": data.get("images") if isinstance(data.get("images"), list) else [],
         "items": items,
+        **({"resolution": look.clean_resolution(data.get("resolution"))} if data.get("resolution") else {}),
         **{key: data[key] for key in ("created_at", "changed_at", "finished_at", "final_file") if data.get(key)},
     }
 
@@ -108,7 +111,7 @@ def update(montage_id, changes):
 
 def save(montage_id, recipe):
     """Save what the user changed on the Montage page."""
-    chosen = {key: recipe[key] for key in ("title", "orientation", "labels", "subtitles", "margin_v", "items") if key in recipe}
+    chosen = {key: recipe[key] for key in ("title", "orientation", "resolution", "labels", "subtitles", "margin_v", "hook", "images", "items") if key in recipe}
     return update(montage_id, {**chosen, "changed_at": now()})
 
 
@@ -153,7 +156,7 @@ def settings(recipe):
     saved = finish.saved_look()
     wide = recipe["orientation"] == "horizontal"
     margin = recipe["margin_v"] if recipe["margin_v"] is not None else WIDE_MARGIN if wide else saved["margin_v"]
-    return {**saved, "orientation": recipe["orientation"], "margin_v": margin}
+    return {**saved, "orientation": recipe["orientation"], "resolution": look.clean_resolution(recipe.get("resolution") or saved.get("resolution")), "margin_v": margin}
 
 
 def merged(item, data):
