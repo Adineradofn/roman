@@ -11,13 +11,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 try:
+    import final_files
     import posting
     import render_look as look
     import sound
     import voices_only
     from fetch import BASE_DIR, find_state_key, load_state, log, save_state
 except ImportError:
-    from scripts import posting, sound, voices_only
+    from scripts import final_files, posting, sound, voices_only
     from scripts import render_look as look
     from scripts.fetch import BASE_DIR, find_state_key, load_state, log, save_state
 
@@ -55,15 +56,17 @@ def made_by_preview(entry):
 
 
 def _output_for(clip_id, entry):
-    """The video Preview made before, or a free name. Never a file Preview did not make."""
+    """The video Preview made before, or a clean dated name in clips/. Never a file Preview did not make."""
+    try:
+        record = posting.read_record(clip_id)
+    except (OSError, ValueError):
+        record = {}
+    is_posted = bool(record.get("posts")) or bool((entry or {}).get("youtube_video_id"))
+    dest_dir = final_files.target_dir(FINAL_DIR, "clip", posted=is_posted)
+    dest_dir.mkdir(parents=True, exist_ok=True)
     own = made_by_preview(entry)
-    if own:
-        return own
-    output, number = FINAL_DIR / f"{clip_id}.mp4", 2
-    while output.exists():
-        output = FINAL_DIR / f"{clip_id}_{number}.mp4"
-        number += 1
-    return output
+    stem = final_files.clip_stem(clip_id, record)
+    return final_files.unique_path(dest_dir, stem, current=own)
 
 
 def clip_state(clip_id, entry):
@@ -96,11 +99,14 @@ def finish_clip(clip_id, settings):
         raise ValueError(MISSING)
     processed = load_state().get("processed")
     processed = processed if isinstance(processed, dict) else {}
-    output = _output_for(clip_id, processed.get(find_state_key(processed, clip_id) or ""))
+    existing = processed.get(find_state_key(processed, clip_id) or "")
+    previous = made_by_preview(existing)
+    output = _output_for(clip_id, existing)
     hook = look.clean_hook(data.get("hook"))
     part = look.played_part(data)
     choices = sound.read(clip_id)
     mixed = sound.needed(choices)
+    FINAL_DIR.mkdir(parents=True, exist_ok=True)
     picture = FINAL_DIR / f"_roman_{clip_id}_{os.getpid()}.mp4" if mixed else output
     try:
         ok, error = look.render_look(
@@ -114,6 +120,11 @@ def finish_clip(clip_id, settings):
     finally:
         if mixed:
             picture.unlink(missing_ok=True)
+    if previous and previous.is_file() and previous.resolve() != output.resolve():
+        old_cover = final_files.cover_path_for(previous)
+        if old_cover.is_file():
+            old_cover.replace(final_files.cover_path_for(output))
+        previous.unlink(missing_ok=True)
     state = load_state()
     processed = state.setdefault("processed", {})
     entry = processed.setdefault(find_state_key(processed, clip_id) or clip_id, {})

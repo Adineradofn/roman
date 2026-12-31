@@ -59,19 +59,24 @@ class FinishTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual([line for line in printed if "STEP" in line], ["ROMAN_STEP 1 3", "ROMAN_STEP 2 3", "ROMAN_STEP 3 3"])
         self.assertEqual([json.loads(line[13:])["status"] for line in printed if "RESULT" in line], ["finished", "unfinished", "finished"])
+        date = finish.final_files.date_prefix()
         self.assertEqual([(name, texts, s["hook"]["text"], s["margin_v"], s["background"], s["style"]["fall_in"]) for name, texts, s in self.rendered], [
-            ("a.mp4", ["fixed"], "Look", 900, "keep", "slow"), ("b.mp4", ["words of b"], "", 900, "keep", "slow"),
+            (f"{date}_a.mp4", ["fixed"], "Look", 900, "keep", "slow"), (f"{date}_b.mp4", ["words of b"], "", 900, "keep", "slow"),
         ])
         self.assertEqual(sorted(self.state["processed"]), ["a", "b"])
         self.assertEqual(self.records["a"], {"hook": "Look"})
 
     def test_only_videos_made_by_preview_are_replaced(self):
         self.clip("a")
-        (self.final / "a.mp4").write_text("not from Preview", encoding="utf-8")
+        clips_dir = self.final / "clips"
+        clips_dir.mkdir(parents=True, exist_ok=True)
+        date = finish.final_files.date_prefix()
+        foreign = clips_dir / f"{date}_a.mp4"
+        foreign.write_text("not from Preview", encoding="utf-8")
         self.make("a")
         self.make("a")
-        self.assertEqual((self.final / "a.mp4").read_text(encoding="utf-8"), "not from Preview")
-        self.assertEqual(sorted(p.name for p in self.final.iterdir()), ["a.mp4", "a_2.mp4"])
+        self.assertEqual(foreign.read_text(encoding="utf-8"), "not from Preview")
+        self.assertEqual(sorted(p.name for p in clips_dir.iterdir()), [f"{date}_a.mp4", f"{date}_a_2.mp4"])
 
     def test_the_list_says_what_still_has_to_be_made(self):
         for name in ("new", "done", "edited"):

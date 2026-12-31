@@ -235,7 +235,6 @@
       }
       const next = this.items[this.index + 1];
       if (!next) return;
-      if (next.url === this.slot.url) return;
       this.fill(slot, this.index + 1);
       const firstStart = this.keptOf(next)[0][0];
       if (Math.abs(slot.video.currentTime - firstStart) > 0.01) slot.video.currentTime = firstStart;
@@ -288,7 +287,27 @@
           this.time = this.length;
           this.pause();
           this.onTime?.(this.time);
-        } else this.seek(this.offsets[this.index + 1], false);
+        } else {
+          const nextIdx = this.index + 1;
+          const nextItem = this.items[nextIdx];
+          const firstStart = this.keptOf(nextItem)[0][0];
+          const other = this.slots.find((candidate) => candidate !== this.slot);
+          if (other && other.index === nextIdx && other.url === nextItem.url && other.video.readyState >= 2 && !other.video.seeking && Math.abs(other.video.currentTime - firstStart) < 0.25) {
+            this.slot.video.pause();
+            this.slot.voices.pause();
+            this.slot = other;
+            this.index = nextIdx;
+            this.time = this.offsets[nextIdx];
+            this.onItem?.(nextItem);
+            this.syncSound(true);
+            this.draw();
+            this.onTime?.(this.time);
+            this.slot.video.play().catch(() => {});
+            this.prepareNext();
+            return;
+          }
+          this.seek(this.offsets[nextIdx], false);
+        }
         return;
       }
       const now = video.currentTime;

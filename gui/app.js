@@ -13,7 +13,7 @@
     picks: {},
     advancedOpen: false,
     process: null,
-    post: { clips: [], tab: 'to_post', selected: '', file: '', dirty: null, saveTimer: 0, saving: Promise.resolve(true), tried: new Set(), loading: new Set() },
+    post: { clips: [], tab: 'to_post', kind: 'all', missingPlatform: '', search: '', unorganized: 0, uploadPlatforms: ['YouTube', 'TikTok', 'Instagram'], selected: '', file: '', dirty: null, saveTimer: 0, saving: Promise.resolve(true), tried: new Set(), loading: new Set(), deleteArmed: false, renaming: false, savingCover: false },
     finder: { clips: null, problems: [], names: null, period: '7d', on: new Set() },
     storage: null,
     logs: null,
@@ -212,16 +212,47 @@
       'post.subtitle': 'Copy the title and description, post the video yourself, then mark it as posted.',
       'post.to_post': 'To post',
       'post.posted': 'Posted',
+      'post.all': 'All',
       'post.empty_to_post': 'Nothing waiting. Finish a clip in Preview and it shows up here.',
       'post.empty_posted': 'Nothing marked as posted yet.',
+      'post.empty_all': 'No finished videos yet.',
+      'post.empty_filtered': 'No video matches your filters.',
+      'post.search': 'Search title, streamer, or file',
+      'post.kind_all': 'Clips & montages',
+      'post.kind_clip': 'Clips only',
+      'post.kind_montage': 'Montages only',
+      'post.badge_clip': 'Clip',
+      'post.badge_montage': 'Montage',
+      'post.filter_platform_any': 'Any platform',
+      'post.filter_not_on': 'Not on {platform}',
       'post.version': 'Version',
       'post.video_title': 'Title',
       'post.title_placeholder': 'Write a title',
       'post.title_long': 'YouTube allows {limit} characters',
       'post.description': 'Description',
       'post.copy': 'Copy',
+      'post.copy_social': 'Copy for TikTok / IG',
       'post.copied': 'Copied.',
       'post.show': 'Show in folder',
+      'post.save_cover': 'Save cover frame',
+      'post.saving_cover': 'Saving cover...',
+      'post.cover_saved': 'Cover saved as {name}.',
+      'post.show_cover': 'Show cover',
+      'post.edit_clip': 'Edit in Preview',
+      'post.edit_montage': 'Edit in Montage',
+      'post.rename': 'Rename file',
+      'post.rename_save': 'Save name',
+      'post.rename_cancel': 'Cancel',
+      'post.renamed': 'File renamed.',
+      'post.delete': 'Delete file',
+      'post.delete_sure': 'Delete? Click again',
+      'post.deleted': 'Finished file deleted.',
+      'post.organize': 'Organize old files ({count})',
+      'post.organize_settings': 'Organize finished videos',
+      'post.organized': 'Organized: {moved} moved, {archived} archived.',
+      'post.organized_none': 'Finished files are already organized.',
+      'post.upload_open': 'Open upload page',
+      'post.folder_root': 'final/',
       'post.loading': 'Getting the title from Twitch...',
       'post.details_failed': 'Twitch did not give a title for this clip. It may have been deleted.',
       'post.platform': 'Posted on',
@@ -525,16 +556,47 @@
       'post.subtitle': 'Salin judul dan deskripsi, posting videonya sendiri, lalu tandai sudah diposting.',
       'post.to_post': 'Belum diposting',
       'post.posted': 'Sudah diposting',
+      'post.all': 'Semua',
       'post.empty_to_post': 'Tidak ada yang menunggu. Selesaikan clip di Pratinjau dan clip akan muncul di sini.',
       'post.empty_posted': 'Belum ada yang ditandai sudah diposting.',
+      'post.empty_all': 'Belum ada video jadi.',
+      'post.empty_filtered': 'Tidak ada video yang cocok dengan filter.',
+      'post.search': 'Cari judul, streamer, atau file',
+      'post.kind_all': 'Clip & montase',
+      'post.kind_clip': 'Clip saja',
+      'post.kind_montage': 'Montase saja',
+      'post.badge_clip': 'Clip',
+      'post.badge_montage': 'Montase',
+      'post.filter_platform_any': 'Semua platform',
+      'post.filter_not_on': 'Belum di {platform}',
       'post.version': 'Versi',
       'post.video_title': 'Judul',
       'post.title_placeholder': 'Tulis judul',
       'post.title_long': 'YouTube membatasi {limit} karakter',
       'post.description': 'Deskripsi',
       'post.copy': 'Salin',
+      'post.copy_social': 'Salin untuk TikTok / IG',
       'post.copied': 'Tersalin.',
       'post.show': 'Tampilkan di folder',
+      'post.save_cover': 'Simpan frame cover',
+      'post.saving_cover': 'Menyimpan cover...',
+      'post.cover_saved': 'Cover tersimpan sebagai {name}.',
+      'post.show_cover': 'Tampilkan cover',
+      'post.edit_clip': 'Edit di Pratinjau',
+      'post.edit_montage': 'Edit di Montase',
+      'post.rename': 'Ganti nama file',
+      'post.rename_save': 'Simpan nama',
+      'post.rename_cancel': 'Batal',
+      'post.renamed': 'Nama file diganti.',
+      'post.delete': 'Hapus file',
+      'post.delete_sure': 'Hapus? Klik lagi',
+      'post.deleted': 'File jadi sudah dihapus.',
+      'post.organize': 'Rapikan file lama ({count})',
+      'post.organize_settings': 'Rapikan video jadi',
+      'post.organized': 'Dirapikan: {moved} dipindah, {archived} diarsipkan.',
+      'post.organized_none': 'File jadi sudah rapi.',
+      'post.upload_open': 'Buka halaman unggah',
+      'post.folder_root': 'final/',
       'post.loading': 'Mengambil judul dari Twitch...',
       'post.details_failed': 'Twitch tidak memberi judul untuk clip ini. Mungkin sudah dihapus.',
       'post.platform': 'Diposting di',
@@ -759,6 +821,9 @@
     "Choose where you posted it.": "Pilih di mana kamu mempostingnya.",
     "The link must start with https://": "Tautannya harus diawali https://",
     "The list of moments is damaged. Add the link again.": "Daftar momennya rusak. Tambahkan tautannya lagi.",
+    "Write a valid file name.": "Tulis nama file yang valid.",
+    "Roman can't open this upload page.": "Roman tidak bisa membuka halaman unggah ini.",
+    "The cover image could not be saved.": "Gambar cover tidak bisa disimpan.",
   };
 
   window.romanError = (text) => (state.language === 'id' && errorsId[text]) || text;
@@ -1321,8 +1386,9 @@
         const list = items.filter((item) => item.kind === kind);
         return list.length ? `<li class="group">${esc(t(`storage.group_${kind}`))}</li>${list.map((item) => `<li><label class="check-row"><input type="checkbox" data-file="${esc(item.id)}" ${on.has(item.id) ? 'checked' : ''}><span class="flex-1 min-w-0">${esc(item.name)}</span><span class="mono small-note">${esc(sizeText(item.size))}</span></label></li>`).join('')}` : '';
       }).join('')}</ul>
-      <div class="flex gap-2"><button type="button" class="btn-ghost" data-storage="all">${esc(t(on.size === items.length ? 'storage.clear' : 'storage.select'))}</button>
-      <button type="button" class="btn-ghost" data-storage="delete" ${on.size && !state.busy ? '' : 'disabled'}>${esc(state.storage.armed ? t('storage.sure') : t('storage.delete', { size: sizeText(size) }))}</button></div>` : `<p class="small-note mt-3">${esc(t('storage.nothing'))}</p>`}`;
+      <div class="flex gap-2 mt-3"><button type="button" class="btn-ghost" data-storage="all">${esc(t(on.size === items.length ? 'storage.clear' : 'storage.select'))}</button>
+      <button type="button" class="btn-ghost" data-storage="delete" ${on.size && !state.busy ? '' : 'disabled'}>${esc(state.storage.armed ? t('storage.sure') : t('storage.delete', { size: sizeText(size) }))}</button>
+      <button type="button" class="btn-ghost ml-auto" data-storage="organize" ${state.busy ? 'disabled' : ''}><span class="material-symbols-outlined text-[16px]">folder_managed</span>${esc(t('post.organize_settings'))}</button></div>` : `<p class="small-note mt-3">${esc(t('storage.nothing'))}</p><div class="mt-3"><button type="button" class="btn-ghost" data-storage="organize" ${state.busy ? 'disabled' : ''}><span class="material-symbols-outlined text-[16px]">folder_managed</span>${esc(t('post.organize_settings'))}</button></div>`}`;
     box.querySelectorAll('[data-file]').forEach((input) => input.addEventListener('change', () => {
       on[input.checked ? 'add' : 'delete'](input.dataset.file);
       state.storage.armed = false;
@@ -1342,6 +1408,12 @@
       const r = await apiCall('delete_files', [...on]);
       if (!r.ok) { toast(r.error, 'error'); return; }
       toast(t(r.stayed ? 'storage.stayed' : 'storage.freed', { size: sizeText(r.freed) }), r.stayed ? 'warn' : 'success');
+      await loadStorage();
+    });
+    box.querySelector('[data-storage="organize"]')?.addEventListener('click', async () => {
+      const r = await apiCall('organize_finals');
+      if (!r?.ok) { toast(r?.error || t('common.failed'), 'error'); return; }
+      toast(r.moved || r.archived ? t('post.organized', r) : t('post.organized_none'), 'success');
       await loadStorage();
     });
   }
@@ -1643,15 +1715,68 @@
 
   const isPosted = (clip) => clip.posts.length > 0;
   const postClip = () => state.post.clips.find((c) => c.clip_id === state.post.selected);
+  const PLATFORM_SHORT = { YouTube: 'YT', TikTok: 'TT', Instagram: 'IG', Other: '+' };
+
+  function releasePostVideo() {
+    const v = $('post-video');
+    if (!v) return;
+    v.pause();
+    v.removeAttribute('src');
+    v.load();
+  }
+
+  function postTabClips(tab) {
+    const clips = state.post.clips;
+    if (tab === 'posted') return clips.filter(isPosted);
+    if (tab === 'all') return clips;
+    return clips.filter((c) => !isPosted(c));
+  }
+
+  function filteredPostClips() {
+    const p = state.post;
+    const word = p.search.trim().toLowerCase();
+    return postTabClips(p.tab).filter((c) => {
+      if (p.kind !== 'all' && c.kind !== p.kind) return false;
+      if (p.missingPlatform && c.posts.some((x) => x.platform === p.missingPlatform)) return false;
+      if (word) {
+        const hay = `${c.title} ${c.streamer} ${c.clip_id} ${c.files.map((f) => f.name).join(' ')}`.toLowerCase();
+        if (!hay.includes(word)) return false;
+      }
+      return true;
+    });
+  }
+
+  function formatPostDuration(sec) {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    return s > 0 ? clockTime(s) : '';
+  }
+
+  function orientationBadge(o) {
+    if (o === 'vertical') return '9:16';
+    if (o === 'horizontal') return '16:9';
+    return '';
+  }
+
+  function platformPills(clip) {
+    const posted = new Set(clip.posts.map((x) => x.platform));
+    const core = ['YouTube', 'TikTok', 'Instagram'];
+    const html = core.map((name) => `<span class="post-pill${posted.has(name) ? ' done' : ''}" title="${esc(name)}">${PLATFORM_SHORT[name]}</span>`);
+    if (posted.has('Other')) html.push(`<span class="post-pill done" title="${esc(t('post.Other'))}">${PLATFORM_SHORT.Other}</span>`);
+    return `<span class="post-pills">${html.join('')}</span>`;
+  }
 
   async function loadPost() {
     const p = state.post;
     await savePostText();
     const d = await apiCall('get_post_data');
     state.job = d.job || state.job;
-    const before = postClip()?.files[0].url;
+    const before = postClip()?.files[0]?.url;
     p.clips = d.clips;
-    if (postClip()?.files[0].url !== before) p.file = '';
+    p.unorganized = d.unorganized_count || 0;
+    p.uploadPlatforms = d.upload_platforms || ['YouTube', 'TikTok', 'Instagram'];
+    p.deleteArmed = false;
+    p.renaming = false;
+    if (postClip()?.files[0]?.url !== before) p.file = '';
     p.platforms = d.platforms;
     p.limit = d.title_limit;
     p.dirty = null;
@@ -1661,41 +1786,80 @@
           <p class="font-display text-display-md">${esc(t('post.title'))}</p>
           <p class="mt-1 font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">${esc(t('post.subtitle'))}</p>
         </div>
-        <button class="btn-ghost" data-action="refresh-post"><span class="material-symbols-outlined text-[16px]">refresh</span>${esc(t('common.refresh'))}</button>
+        <div class="flex gap-2">
+          ${p.unorganized ? `<button class="btn-primary" data-busy-disable data-action="organize-finals"><span class="material-symbols-outlined text-[16px]">folder_managed</span>${esc(t('post.organize', { count: p.unorganized }))}</button>` : ''}
+          <button class="btn-ghost" data-action="refresh-post"><span class="material-symbols-outlined text-[16px]">refresh</span>${esc(t('common.refresh'))}</button>
+        </div>
       </div>
       <div class="grid grid-cols-12 gap-4 items-start">
         <section class="panel col-span-4">
           <div class="post-tabs" id="post-tabs"></div>
+          <div class="post-filters">
+            <input id="post-search" type="search" class="input" placeholder="${esc(t('post.search'))}" value="${esc(p.search)}">
+            <div class="post-filter-row">
+              <select id="post-kind" class="select">
+                <option value="all" ${p.kind === 'all' ? 'selected' : ''}>${esc(t('post.kind_all'))}</option>
+                <option value="clip" ${p.kind === 'clip' ? 'selected' : ''}>${esc(t('post.kind_clip'))}</option>
+                <option value="montage" ${p.kind === 'montage' ? 'selected' : ''}>${esc(t('post.kind_montage'))}</option>
+              </select>
+              <select id="post-missing" class="select">
+                <option value="" ${!p.missingPlatform ? 'selected' : ''}>${esc(t('post.filter_platform_any'))}</option>
+                ${['YouTube', 'TikTok', 'Instagram'].map((name) => `<option value="${name}" ${p.missingPlatform === name ? 'selected' : ''}>${esc(t('post.filter_not_on', { platform: name }))}</option>`).join('')}
+              </select>
+            </div>
+          </div>
           <div id="post-list" class="post-list"></div>
         </section>
         <section class="panel col-span-8" id="post-detail"></section>
       </div>`;
     $('page-post').querySelector('[data-action="refresh-post"]').addEventListener('click', () => { p.tried.clear(); loadPost(); });
+    $('page-post').querySelector('[data-action="organize-finals"]')?.addEventListener('click', async () => {
+      releasePostVideo();
+      const r = await apiCall('organize_finals');
+      if (!r?.ok) { toast(r?.error || t('common.failed'), 'error'); return; }
+      toast(r.moved || r.archived ? t('post.organized', r) : t('post.organized_none'), 'success');
+      await loadPost();
+    });
+    $('post-search').addEventListener('input', (e) => { p.search = e.target.value; renderPostList(); });
+    $('post-kind').addEventListener('change', (e) => { p.kind = e.target.value; selectPost(p.selected); });
+    $('post-missing').addEventListener('change', (e) => { p.missingPlatform = e.target.value; selectPost(p.selected); });
     selectPost(p.selected);
     fetchMissingDetails();
   }
 
   function renderPostList() {
     const p = state.post;
-    const groups = { to_post: p.clips.filter((c) => !isPosted(c)), posted: p.clips.filter(isPosted) };
-    $('post-tabs').innerHTML = Object.entries(groups).map(([key, items]) => `
+    const tabs = { to_post: postTabClips('to_post'), posted: postTabClips('posted'), all: postTabClips('all') };
+    $('post-tabs').innerHTML = Object.entries(tabs).map(([key, items]) => `
       <button type="button" class="post-tab ${p.tab === key ? 'active' : ''}" data-tab="${key}" aria-pressed="${p.tab === key}">${esc(t(`post.${key}`))} <span class="mono">${items.length}</span></button>`).join('');
     $('post-tabs').querySelectorAll('[data-tab]').forEach((btn) => btn.addEventListener('click', () => { p.tab = btn.dataset.tab; selectPost(''); }));
-    $('post-list').innerHTML = groups[p.tab].map((c) => `
+    const visible = filteredPostClips();
+    const hasFilter = !!(p.search.trim() || p.kind !== 'all' || p.missingPlatform);
+    const emptyMsg = hasFilter && tabs[p.tab].length ? t('post.empty_filtered') : t(`post.empty_${p.tab}`);
+    $('post-list').innerHTML = visible.map((c) => {
+      const meta = [c.streamer, orientationBadge(c.orientation), formatPostDuration(c.duration), c.files[0]?.mtime].filter(Boolean).join(' · ');
+      return `
       <button type="button" class="post-item ${c.clip_id === p.selected ? 'active' : ''}" data-clip="${esc(c.clip_id)}">
-        <span class="post-item-title">${esc(c.title || (p.loading.has(c.clip_id) ? t('post.loading') : t('post.untitled')))}</span>
-        <span class="post-item-note">${esc([c.streamer, isPosted(c) ? [...new Set(c.posts.map((x) => platformName(x.platform)))].join(', ') : c.files[0].mtime].filter(Boolean).join(' · '))}</span>
-        <span class="post-item-note mono">${esc(c.clip_id)}</span>
-      </button>`).join('') || `<p class="empty">${esc(t(`post.empty_${p.tab}`))}</p>`;
+        <span class="post-item-head">
+          <span class="post-item-title">${esc(c.title || (p.loading.has(c.clip_id) ? t('post.loading') : t('post.untitled')))}</span>
+          <span class="post-kind-tag ${c.kind === 'montage' ? 'is-montage' : ''}">${esc(t(c.kind === 'montage' ? 'post.badge_montage' : 'post.badge_clip'))}</span>
+        </span>
+        <span class="post-item-note">${esc(meta)}</span>
+        <span class="post-item-foot">
+          ${platformPills(c)}
+          <span class="post-item-note mono truncate">${esc(c.files[0]?.name || c.clip_id)}</span>
+        </span>
+      </button>`;
+    }).join('') || `<p class="empty">${esc(emptyMsg)}</p>`;
     $('post-list').querySelectorAll('[data-clip]').forEach((btn) => btn.addEventListener('click', () => selectPost(btn.dataset.clip)));
   }
 
   async function selectPost(clipId) {
     const p = state.post;
     await savePostText();
-    const visible = p.clips.filter((c) => isPosted(c) === (p.tab === 'posted'));
+    const visible = filteredPostClips();
     const clip = visible.find((c) => c.clip_id === clipId) || visible[0];
-    if (clip?.clip_id !== p.selected) p.file = '';
+    if (clip?.clip_id !== p.selected) { p.file = ''; p.deleteArmed = false; p.renaming = false; }
     p.selected = clip?.clip_id || '';
     renderPostList();
     renderPostDetail();
@@ -1708,15 +1872,39 @@
     root.classList.toggle('hidden', !c);
     root.innerHTML = '';
     if (!c) return;
-    const file = c.files.find((f) => f.name === p.file) || c.files[0];
-    p.file = file.name;
+    const file = c.files.find((f) => f.rel === p.file || f.name === p.file) || c.files[0];
+    p.file = file.rel;
+    const badges = [
+      t(c.kind === 'montage' ? 'post.badge_montage' : 'post.badge_clip'),
+      orientationBadge(c.orientation),
+      formatPostDuration(c.duration),
+      file.size,
+      file.folder ? `${file.folder}/` : t('post.folder_root'),
+    ].filter(Boolean);
+    const stemNow = file.name.replace(/\.mp4$/i, '');
     root.innerHTML = `
       <div class="panel-body post-detail">
         <div class="post-video">
           <video id="post-video" controls preload="metadata" src="${esc(file.url)}"></video>
+          <div class="post-meta-badges">${badges.map((b) => `<span class="post-badge">${esc(b)}</span>`).join('')}</div>
           ${c.files.length > 1 ? `<label class="field-label mt-3" for="post-file">${esc(t('post.version'))}</label>
-          <select id="post-file" class="select mono">${c.files.map((f) => `<option value="${esc(f.name)}" ${f === file ? 'selected' : ''}>${esc([f.mtime, f.name.slice(c.clip_id.length).replace(/^_|\.mp4$/g, '')].filter(Boolean).join(' · '))}</option>`).join('')}</select>` : ''}
-          <button type="button" class="btn-ghost justify-center w-full mt-3" data-action="show"><span class="material-symbols-outlined text-[16px]">folder_open</span>${esc(t('post.show'))}</button>
+          <select id="post-file" class="select mono">${c.files.map((f) => `<option value="${esc(f.rel)}" ${f === file ? 'selected' : ''}>${esc([f.mtime, f.name].join(' · '))}</option>`).join('')}</select>` : ''}
+          ${p.renaming ? `
+            <div class="post-rename-row mt-3">
+              <input id="post-rename-input" type="text" class="input mono" value="${esc(stemNow)}">
+              <div class="flex gap-2">
+                <button type="button" class="btn-primary flex-1 justify-center" data-action="rename-save">${esc(t('post.rename_save'))}</button>
+                <button type="button" class="btn-ghost" data-action="rename-cancel">${esc(t('post.rename_cancel'))}</button>
+              </div>
+            </div>` : ''}
+          <div class="post-actions-grid mt-3">
+            <button type="button" class="btn-ghost justify-center" data-action="show"><span class="material-symbols-outlined text-[16px]">folder_open</span>${esc(t('post.show'))}</button>
+            <button type="button" class="btn-ghost justify-center" data-action="cover" ${p.savingCover ? 'disabled' : ''}><span class="material-symbols-outlined text-[16px]">photo_camera</span>${esc(t(p.savingCover ? 'post.saving_cover' : 'post.save_cover'))}</button>
+            ${file.cover ? `<button type="button" class="btn-ghost justify-center" data-action="show-cover"><span class="material-symbols-outlined text-[16px]">image</span>${esc(t('post.show_cover'))}</button>` : ''}
+            ${c.can_edit ? `<button type="button" class="btn-ghost justify-center" data-action="edit"><span class="material-symbols-outlined text-[16px]">edit</span>${esc(t(c.kind === 'montage' ? 'post.edit_montage' : 'post.edit_clip'))}</button>` : ''}
+            <button type="button" class="btn-ghost justify-center" data-action="rename"><span class="material-symbols-outlined text-[16px]">drive_file_rename_outline</span>${esc(t('post.rename'))}</button>
+            <button type="button" class="btn-ghost justify-center post-delete-btn" data-action="delete-final"><span class="material-symbols-outlined text-[16px]">delete</span>${esc(t(p.deleteArmed ? 'post.delete_sure' : 'post.delete'))}</button>
+          </div>
         </div>
         <div class="post-form">
           <div>
@@ -1727,7 +1915,16 @@
           <div>
             <div class="post-label"><label class="field-label" for="post-description">${esc(t('post.description'))}</label><span id="post-note" class="small-note" role="status"></span></div>
             <div class="post-copy"><textarea id="post-description" class="textarea" rows="6">${esc(c.description)}</textarea>
-            <button type="button" class="btn-ghost" data-copy="post-description"><span class="material-symbols-outlined text-[16px]">content_copy</span>${esc(t('post.copy'))}</button></div>
+            <div class="flex flex-col gap-2 shrink-0">
+              <button type="button" class="btn-ghost" data-copy="post-description"><span class="material-symbols-outlined text-[16px]">content_copy</span>${esc(t('post.copy'))}</button>
+              <button type="button" class="btn-ghost" data-action="copy-social"><span class="material-symbols-outlined text-[16px]">share</span>${esc(t('post.copy_social'))}</button>
+            </div></div>
+          </div>
+          <div class="post-upload-links">
+            <span class="field-label mb-0">${esc(t('post.upload_open'))}</span>
+            <div class="flex flex-wrap gap-2">
+              ${p.uploadPlatforms.map((name) => `<button type="button" class="btn-ghost" data-upload="${esc(name)}"><span class="material-symbols-outlined text-[16px]">open_in_new</span>${esc(name === 'YouTube' ? 'YouTube Studio' : name)}</button>`).join('')}
+            </div>
           </div>
           <div class="post-mark">
             <div><label class="field-label" for="post-platform">${esc(t('post.platform'))}</label>
@@ -1755,6 +1952,13 @@
     $('post-count').classList.toggle('post-warn', long);
   }
 
+  function buildSocialCaption(title, description) {
+    const cleanTitle = title.replace(/\s+/g, ' ').trim();
+    const tags = [...new Set(description.split(/\s+/).filter((w) => w.startsWith('#') && w.length > 1).map((w) => w.replace(/[.,;:!?)]+$/, '')))];
+    if (cleanTitle && tags.length) return `${cleanTitle}\n\n${tags.join(' ')}`;
+    return cleanTitle || tags.join(' ');
+  }
+
   function bindPostDetail(c, file) {
     const root = $('post-detail');
     const p = state.post;
@@ -1779,24 +1983,89 @@
       const r = await apiCall('copy_text', $(btn.dataset.copy).value.trim());
       toast(r?.ok ? t('post.copied') : r?.error || '', r?.ok ? 'success' : 'error');
     }));
-    $('post-file')?.addEventListener('change', async (e) => { p.file = e.target.value; await savePostText(); renderPostDetail(); });
+    root.querySelector('[data-action="copy-social"]').addEventListener('click', async () => {
+      const text = buildSocialCaption($('post-title').value, $('post-description').value);
+      const r = await apiCall('copy_text', text);
+      toast(r?.ok ? t('post.copied') : r?.error || '', r?.ok ? 'success' : 'error');
+    });
+    root.querySelectorAll('[data-upload]').forEach((btn) => btn.addEventListener('click', async () => {
+      const r = await apiCall('open_upload_site', btn.dataset.upload);
+      if (!r?.ok) toast(r?.error || '', 'error');
+    }));
+    $('post-file')?.addEventListener('change', async (e) => { p.file = e.target.value; p.deleteArmed = false; p.renaming = false; await savePostText(); renderPostDetail(); });
     $('post-platform').addEventListener('change', (e) => { p.platform = e.target.value; });
     root.querySelector('[data-action="show"]').addEventListener('click', async () => {
-      const r = await apiCall('show_final', file.name);
+      const r = await apiCall('show_final', file.rel);
       if (!r?.ok) toast(r?.error || '', 'error');
+    });
+    root.querySelector('[data-action="show-cover"]')?.addEventListener('click', async () => {
+      const r = await apiCall('show_final', file.cover);
+      if (!r?.ok) toast(r?.error || '', 'error');
+    });
+    root.querySelector('[data-action="cover"]').addEventListener('click', async () => {
+      const at = $('post-video')?.currentTime || 0;
+      p.savingCover = true;
+      renderPostDetail();
+      const r = await apiCall('save_cover', file.rel, at);
+      p.savingCover = false;
+      if (!r?.ok) { toast(r?.error || t('common.failed'), 'error'); renderPostDetail(); return; }
+      file.cover = r.cover;
+      toast(t('post.cover_saved', { name: r.name }), 'success');
+      renderPostDetail();
+    });
+    root.querySelector('[data-action="edit"]')?.addEventListener('click', async () => {
+      await savePostText();
+      releasePostVideo();
+      if (c.kind === 'montage') { window.romanMontage.choose(c.clip_id); goPage('montage'); }
+      else { window.romanPreview.choose(`cut/${c.clip_id}.mp4`); goPage('preview'); }
+    });
+    root.querySelector('[data-action="rename"]').addEventListener('click', () => {
+      p.renaming = !p.renaming;
+      p.deleteArmed = false;
+      renderPostDetail();
+      $('post-rename-input')?.focus();
+    });
+    root.querySelector('[data-action="rename-cancel"]')?.addEventListener('click', () => { p.renaming = false; renderPostDetail(); });
+    root.querySelector('[data-action="rename-save"]')?.addEventListener('click', async () => {
+      const nextName = $('post-rename-input')?.value || '';
+      await savePostText();
+      releasePostVideo();
+      const clip = await postCall('rename_final', c.clip_id, file.rel, nextName);
+      if (!clip) { renderPostDetail(); return; }
+      p.renaming = false;
+      p.file = clip.files[0]?.rel || '';
+      toast(t('post.renamed'), 'success');
+      renderPostList();
+      renderPostDetail();
+    });
+    root.querySelector('[data-action="delete-final"]').addEventListener('click', async () => {
+      if (!p.deleteArmed) { p.deleteArmed = true; renderPostDetail(); return; }
+      p.deleteArmed = false;
+      await savePostText();
+      releasePostVideo();
+      const r = await apiCall('delete_final', c.clip_id, file.rel);
+      if (!r?.ok) { toast(r?.error || t('common.failed'), 'error'); renderPostDetail(); return; }
+      toast(t('post.deleted'), 'success');
+      await loadPost();
     });
     root.querySelector('[data-action="mark"]').addEventListener('click', async (e) => {
       e.currentTarget.disabled = true;
       await savePostText();
       const platform = $('post-platform').value;
-      const clip = await postCall('mark_posted', c.clip_id, platform, $('post-link').value, file.name);
-      if (!clip) { root.querySelector('[data-action="mark"]').disabled = false; return; }
+      const link = $('post-link').value;
+      releasePostVideo();
+      const clip = await postCall('mark_posted', c.clip_id, platform, link, file.name);
+      if (!clip) { renderPostDetail(); return; }
+      p.file = clip.files[0]?.rel || '';
       toast(t('post.marked', { platform: platformName(platform) }), 'success');
       selectPost(p.selected);
     });
     root.querySelectorAll('[data-remove]').forEach((btn) => btn.addEventListener('click', async () => {
       const post = c.posts[Number(btn.dataset.remove)];
-      if (await postCall('remove_post', c.clip_id, post.at, post.platform)) selectPost(p.selected);
+      releasePostVideo();
+      const clip = await postCall('remove_post', c.clip_id, post.at, post.platform);
+      if (clip) { p.file = clip.files[0]?.rel || ''; selectPost(p.selected); }
+      else renderPostDetail();
     }));
   }
 

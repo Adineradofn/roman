@@ -1,0 +1,913 @@
+(() => {
+  const D = window.romanDraw;
+  const CE = window.romanClipEditor;
+  const ZOOM_SECONDS = 3;
+  const SPOT_SIZE = 0.12;
+
+  const i18n = {
+    en: {
+      'split': 'Split',
+      'cut_part': 'Cut part',
+      'restore_part': 'Restore',
+      'show_cuts': 'Show cut parts',
+      'show_cuts_count': 'Show cut parts ({count})',
+      'undo': 'Undo',
+      'redo': 'Redo',
+      'reset_clip': 'Reset clip',
+      'track_clips': 'Clips',
+      'track_zoom': 'Zoom',
+      'fit': 'Fit',
+      'zoom_in_tl': 'Zoom in timeline',
+      'zoom_out_tl': 'Zoom out timeline',
+      'zoom_face': 'Zoom on face',
+      'zoom_spot': 'Zoom on spot',
+      'zoom_suggest': 'Suggest zooms',
+      'zoom_clear': 'Clear zooms',
+      'zoom_amount': 'Strength',
+      'zoom_smooth': 'Smooth',
+      'zoom_instant': 'Instant',
+      'zoom_move': 'Change spot',
+      'zoom_delete': 'Delete zoom',
+      'zoom_soft': 'This strong, the picture looks soft.',
+      'zoom_here': 'There is already a zoom here.',
+      'zoom_no_room': 'There is no room for a zoom here. Go to another time first.',
+      'zoom_no_speech': 'Roman found no speech in this clip, so there is nothing to suggest.',
+      'zoom_suggested': '{count} zooms added. Check them: Roman hears that someone talks, not who.',
+      'zoom_layout': 'Zoom is off for this clip because its face cam layout already shows the face big.',
+      'split_edge': 'Move the playhead away from the edge of a clip, then split.',
+      'cut_too_short': 'Keep at least 1 second of this clip.',
+      'hint_default': 'Drag on the ruler or clips to scrub. Press S or Split to cut at the playhead.',
+      'hint_seg': 'Selected {name} ({range}). Click Cut part or press Delete to remove it.',
+      'hint_cut': 'Removed part ({range}). Click Restore to bring it back.',
+      'hint_seam': 'Cut removed {length}. Click Restore to bring it back, or turn on Show cut parts.',
+      'hint_zoom': 'Drag the zoom to move it, or drag its ends to change its length.',
+      'empty': 'Add a clip on the right to start editing.',
+      'cut_seam_title': 'Cut here — click to restore',
+    },
+    id: {
+      'split': 'Pisah',
+      'cut_part': 'Potong bagian',
+      'restore_part': 'Kembalikan',
+      'show_cuts': 'Tampilkan potongan',
+      'show_cuts_count': 'Tampilkan potongan ({count})',
+      'undo': 'Urungkan',
+      'redo': 'Ulangi',
+      'reset_clip': 'Reset clip',
+      'track_clips': 'Clip',
+      'track_zoom': 'Zoom',
+      'fit': 'Pas',
+      'zoom_in_tl': 'Perbesar timeline',
+      'zoom_out_tl': 'Perkecil timeline',
+      'zoom_face': 'Zoom ke wajah',
+      'zoom_spot': 'Zoom ke titik lain',
+      'zoom_suggest': 'Sarankan zoom',
+      'zoom_clear': 'Hapus semua zoom',
+      'zoom_amount': 'Kekuatan',
+      'zoom_smooth': 'Halus',
+      'zoom_instant': 'Langsung',
+      'zoom_move': 'Ubah titik',
+      'zoom_delete': 'Hapus zoom',
+      'zoom_soft': 'Sekuat ini, gambarnya terlihat kurang tajam.',
+      'zoom_here': 'Sudah ada zoom di sini.',
+      'zoom_no_room': 'Tidak ada tempat untuk zoom di sini. Pindah ke waktu lain dulu.',
+      'zoom_no_speech': 'Roman tidak menemukan suara orang di clip ini, jadi tidak ada yang disarankan.',
+      'zoom_suggested': '{count} zoom ditambahkan. Periksa dulu: Roman mendengar ada yang bicara, bukan siapa.',
+      'zoom_layout': 'Zoom mati untuk clip ini karena tata letak face cam sudah menampilkan wajahnya besar.',
+      'split_edge': 'Geser garis waktu menjauh dari ujung clip, lalu pisah.',
+      'cut_too_short': 'Sisakan minimal 1 detik dari clip ini.',
+      'hint_default': 'Geser penggaris atau clip untuk memutar. Tekan S atau Pisah untuk memotong di posisi sekarang.',
+      'hint_seg': 'Dipilih {name} ({range}). Klik Potong bagian atau tekan Delete untuk menghapusnya.',
+      'hint_cut': 'Bagian yang dihapus ({range}). Klik Kembalikan untuk memulihkannya.',
+      'hint_seam': 'Bagian sepanjang {length} dihapus. Klik Kembalikan, atau nyalakan Tampilkan potongan.',
+      'hint_zoom': 'Geser zoom untuk memindahkannya, atau geser ujungnya untuk mengubah panjangnya.',
+      'empty': 'Tambahkan clip di sebelah kanan untuk mulai mengedit.',
+      'cut_seam_title': 'Ada potongan — klik untuk mengembalikan',
+    },
+  };
+
+  const t = (key, vars = {}) => {
+    let s = (i18n[window.romanApp?.language()] || i18n.en)[key] || i18n.en[key] || key;
+    for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
+    return s;
+  };
+  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const icon = (name, size = 16) => `<span class="material-symbols-outlined text-[${size}px]" aria-hidden="true">${name}</span>`;
+
+  function create(root, { getItems, getPlayer, getSelectedKey, onSelectClip, editClipByKey, getMeta, isVisible, toast }) {
+    let selectedSeg = null;
+    let selectedSeam = null;
+    let selectedZoom = null;
+    let showCuts = false;
+    let zoomScale = 1;
+    let splitsByKey = new Map();
+    let undoStack = [];
+    let redoStack = [];
+    let drag = null;
+    let lastLayout = { length: 0, segs: [], seams: [], zooms: [], clipRanges: [] };
+    let currentTime = 0;
+
+    root.classList.add('mt-editor');
+    root.innerHTML = `
+      <div class="mt-toolbar">
+        <div class="mt-tool-group">
+          <button type="button" class="btn-ghost" data-mt="split">${icon('content_cut')}<span data-text="split"></span><kbd class="kbd-hint">S</kbd></button>
+          <button type="button" class="btn-ghost" data-mt="cut" hidden>${icon('delete')}<span data-text="cut_part"></span></button>
+          <button type="button" class="btn-ghost" data-mt="restore" hidden>${icon('restore')}<span data-text="restore_part"></span></button>
+          <button type="button" class="btn-ghost" data-mt="toggle-cuts" aria-pressed="false">${icon('visibility')}<span id="mt-show-cuts"></span></button>
+          <button type="button" class="btn-ghost" data-mt="undo">${icon('undo')}<span data-text="undo"></span></button>
+          <button type="button" class="btn-ghost" data-mt="redo">${icon('redo')}<span data-text="redo"></span></button>
+          <button type="button" class="btn-ghost" data-mt="reset-clip" hidden>${icon('restart_alt')}<span data-text="reset_clip"></span></button>
+        </div>
+        <div class="mt-tool-group">
+          <button type="button" class="icon-btn" data-mt="tl-out" title="">${icon('remove')}</button>
+          <button type="button" class="btn-ghost mt-fit" data-mt="tl-fit" data-text="fit"></button>
+          <button type="button" class="icon-btn" data-mt="tl-in" title="">${icon('add')}</button>
+        </div>
+      </div>
+      <div class="mt-body">
+        <div class="mt-labels">
+          <div class="mt-ruler-label"></div>
+          <div class="mt-track-label" data-text="track_clips"></div>
+          <div class="mt-track-label" data-text="track_zoom"></div>
+        </div>
+        <div class="mt-viewport">
+          <div class="mt-canvas">
+            <div class="mt-ruler" data-mt-scrub></div>
+            <div class="mt-track mt-clips-track" data-mt-scrub></div>
+            <div class="mt-track mt-zoom-track" data-mt-scrub></div>
+            <div class="mt-playhead" aria-hidden="true"></div>
+          </div>
+        </div>
+      </div>
+      <div class="mt-zoom-bar">
+        <button type="button" class="btn-ghost" data-mt="z-face">${icon('center_focus_strong')}<span data-text="zoom_face"></span></button>
+        <button type="button" class="btn-ghost" data-mt="z-spot">${icon('zoom_in')}<span data-text="zoom_spot"></span></button>
+        <button type="button" class="btn-ghost" data-mt="z-suggest">${icon('auto_awesome')}<span data-text="zoom_suggest"></span></button>
+        <button type="button" class="btn-ghost" data-mt="z-clear" hidden><span data-text="zoom_clear"></span></button>
+      </div>
+      <div class="zoom-chosen mt-zoom-chosen" hidden>
+        <label class="zoom-amount"><span class="field-label mb-0" data-text="zoom_amount"></span><input type="range" class="slider" step="0.05"><span class="mono text-body-sm" data-value></span></label>
+        <div class="preset-row outline-row" role="group"><button type="button" class="preset-btn" data-smooth="1"></button><button type="button" class="preset-btn" data-smooth=""></button></div>
+        <button type="button" class="btn-ghost" data-mt="z-move"></button>
+        <button type="button" class="btn-ghost" data-mt="z-delete"></button>
+      </div>
+      <p class="small-note mt-hint" role="status"></p>`;
+
+    const find = (sel) => root.querySelector(sel);
+    const viewport = find('.mt-viewport');
+    const canvas = find('.mt-canvas');
+    const ruler = find('.mt-ruler');
+    const clipsTrack = find('.mt-clips-track');
+    const zoomTrack = find('.mt-zoom-track');
+    const playhead = find('.mt-playhead');
+
+    function activeItems() {
+      return (getItems() || []).filter((item) => !item.missing);
+    }
+
+    function countAllCuts(items) {
+      let total = 0;
+      for (const item of items) {
+        total += (item.cuts || []).length;
+        if (item.start > 0.05) total += 1;
+        if (item.end < item.duration - 0.05) total += 1;
+      }
+      return total;
+    }
+
+    function clipSplits(item) {
+      return splitsByKey.get(item.key) || [];
+    }
+
+    function clipSegments(item, includeTrimmed) {
+      const lo = includeTrimmed ? 0 : item.start;
+      const hi = includeTrimmed ? item.duration : item.end;
+      const cuts = CE.mergeCuts(item.cuts || []);
+      const pts = new Set([lo, hi]);
+      if (includeTrimmed) {
+        pts.add(D.clamp(item.start, 0, item.duration));
+        pts.add(D.clamp(item.end, 0, item.duration));
+      }
+      for (const c of cuts) {
+        if (c.end > lo && c.start < hi) {
+          pts.add(D.clamp(c.start, lo, hi));
+          pts.add(D.clamp(c.end, lo, hi));
+        }
+      }
+      for (const s of clipSplits(item)) {
+        if (s > lo + 0.05 && s < hi - 0.05) pts.add(s);
+      }
+      const marks = [...pts].sort((a, b) => a - b);
+      const list = [];
+      for (let i = 0; i < marks.length - 1; i++) {
+        const start = marks[i];
+        const end = marks[i + 1];
+        if (end - start < 0.04) continue;
+        const mid = (start + end) / 2;
+        const trimmed = includeTrimmed && (mid < item.start - 0.001 || mid > item.end + 0.001);
+        const cutMatch = cuts.find((c) => mid >= c.start && mid <= c.end) || null;
+        list.push({ start, end, removed: trimmed || !!cutMatch, trimmed, cutMatch });
+      }
+      return list;
+    }
+
+    function buildLayout(items) {
+      const segs = [];
+      const seams = [];
+      const zooms = [];
+      const clipRanges = [];
+      let cursor = 0;
+      const player = getPlayer();
+
+      items.forEach((item, clipIndex) => {
+        const colorIdx = clipIndex % 4;
+        const segList = clipSegments(item, showCuts);
+        const rawSegs = showCuts ? segList : segList.filter((s) => !s.removed);
+        const clipStartX = cursor;
+        const keptForItem = player.keptOf(item);
+        const cuts = CE.mergeCuts(item.cuts || []);
+
+        const pushed = [];
+        rawSegs.forEach((seg, localIdx) => {
+          const len = seg.end - seg.start;
+          const xStart = cursor;
+          const xEnd = cursor + len;
+          const entry = {
+            id: `${item.key}:${localIdx}:${seg.start.toFixed(2)}`,
+            clipKey: item.key,
+            clipIndex,
+            name: item.name,
+            colorIdx,
+            srcStart: seg.start,
+            srcEnd: seg.end,
+            xStart,
+            xEnd,
+            removed: seg.removed,
+            trimmed: seg.trimmed,
+            isFirstInClip: localIdx === 0,
+            isLastInClip: localIdx === rawSegs.length - 1,
+            canTrimStart: false,
+            canTrimEnd: false,
+          };
+          pushed.push(entry);
+          segs.push(entry);
+          cursor = xEnd;
+        });
+
+        const activeSegs = pushed.filter((s) => !s.removed);
+        if (activeSegs.length) {
+          activeSegs[0].canTrimStart = true;
+          activeSegs[activeSegs.length - 1].canTrimEnd = true;
+        }
+
+        if (!showCuts) {
+          for (const c of cuts) {
+            if (c.end <= item.start + 0.01 || c.start >= item.end - 0.01) continue;
+            const cStart = Math.max(c.start, item.start);
+            const cEnd = Math.min(c.end, item.end);
+            const localX = player.localAt(item, cStart);
+            seams.push({
+              id: `seam:${item.key}:${c.start.toFixed(2)}`,
+              clipKey: item.key,
+              xTime: clipStartX + localX,
+              cutStart: c.start,
+              cutEnd: c.end,
+              length: cEnd - cStart,
+            });
+          }
+        }
+
+        const itemZooms = item.zooms || [];
+        itemZooms.forEach((zoom, zIdx) => {
+          const mapSeg = (s, e) => {
+            for (const seg of pushed) {
+              if (seg.removed && !showCuts) continue;
+              const os = Math.max(s, seg.srcStart);
+              const oe = Math.min(e, seg.srcEnd);
+              if (oe - os < 0.05) continue;
+              zooms.push({
+                id: `z:${item.key}:${zIdx}:${seg.srcStart.toFixed(2)}`,
+                clipKey: item.key,
+                clipIndex,
+                index: zIdx,
+                amount: zoom.amount,
+                xStart: seg.xStart + (os - seg.srcStart),
+                xEnd: seg.xStart + (oe - seg.srcStart),
+                srcStart: zoom.start,
+                srcEnd: zoom.end,
+              });
+            }
+          };
+          if (showCuts) {
+            zooms.push({
+              id: `z:${item.key}:${zIdx}`,
+              clipKey: item.key,
+              clipIndex,
+              index: zIdx,
+              amount: zoom.amount,
+              xStart: clipStartX + zoom.start,
+              xEnd: clipStartX + zoom.end,
+              srcStart: zoom.start,
+              srcEnd: zoom.end,
+            });
+          } else {
+            mapSeg(zoom.start, zoom.end);
+          }
+        });
+
+        clipRanges.push({
+          clipKey: item.key,
+          clipIndex,
+          xStart: clipStartX,
+          xEnd: cursor,
+          keptCount: keptForItem.length,
+        });
+      });
+
+      return { length: Math.max(0.1, cursor), segs, seams, zooms, clipRanges };
+    }
+
+    function srcToTimeline(clipKey, srcTime) {
+      const range = lastLayout.clipRanges.find((r) => r.clipKey === clipKey);
+      if (!range) return 0;
+      if (showCuts) return D.clamp(range.xStart + srcTime, range.xStart, range.xEnd);
+      const item = activeItems().find((it) => it.key === clipKey);
+      if (!item) return range.xStart;
+      return range.xStart + getPlayer().localAt(item, srcTime);
+    }
+
+    function timelineToTarget(xTime) {
+      const clamped = D.clamp(xTime, 0, lastLayout.length);
+      for (const seg of lastLayout.segs) {
+        if (clamped >= seg.xStart - 0.001 && clamped <= seg.xEnd + 0.001) {
+          const srcTime = D.clamp(seg.srcStart + (clamped - seg.xStart), seg.srcStart, seg.srcEnd);
+          return { clipKey: seg.clipKey, clipIndex: seg.clipIndex, srcTime, removed: seg.removed, seg };
+        }
+      }
+      const last = lastLayout.segs[lastLayout.segs.length - 1];
+      if (!last) return null;
+      return { clipKey: last.clipKey, clipIndex: last.clipIndex, srcTime: last.srcEnd, removed: last.removed, seg: last };
+    }
+
+    function seekTimeline(xTime) {
+      const target = timelineToTarget(xTime);
+      if (!target) return;
+      const player = getPlayer();
+      const item = player.items[target.clipIndex];
+      if (!item) return;
+      if (!showCuts) {
+        player.seek(D.clamp(xTime, 0, player.length));
+      } else {
+        const clamped = D.clamp(target.srcTime, item.start, Math.max(item.start, item.end - 0.02));
+        player.seek(player.offsets[target.clipIndex] + player.localAt(item, clamped));
+      }
+      currentTime = target.srcTime;
+      updatePlayhead();
+    }
+
+    function xFromEvent(e) {
+      const rect = canvas.getBoundingClientRect();
+      return D.clamp((e.clientX - rect.left) / Math.max(1, rect.width), 0, 1) * lastLayout.length;
+    }
+
+    function snapshot() {
+      const clips = {};
+      for (const item of activeItems()) {
+        clips[item.key] = {
+          trim: { start: item.start, end: item.end },
+          cuts: (item.cuts || []).map((c) => ({ start: c.start, end: c.end })),
+          length: item.duration,
+        };
+      }
+      const splits = {};
+      for (const [key, list] of splitsByKey.entries()) {
+        if (list.length) splits[key] = [...list];
+      }
+      return { clips, splits };
+    }
+
+    function pushUndo(snap = snapshot()) {
+      undoStack.push(snap);
+      if (undoStack.length > 60) undoStack.shift();
+      redoStack = [];
+    }
+
+    function applySnap(snap) {
+      splitsByKey = new Map(Object.entries(snap.splits || {}).map(([k, v]) => [k, [...v]]));
+      selectedSeg = null;
+      selectedSeam = null;
+      const keys = Object.keys(snap.clips || {});
+      keys.forEach((key, idx) => {
+        const data = snap.clips[key];
+        editClipByKey(key, { trim: { ...data.trim }, cuts: data.cuts.map((c) => ({ ...c })) }, idx === keys.length - 1, true);
+      });
+      render();
+    }
+
+    function keptSeconds(item, start, end, cuts) {
+      return CE.keptRanges(start, end, cuts).reduce((sum, [s, e]) => sum + (e - s), 0);
+    }
+
+    function currentPlayheadTarget() {
+      const player = getPlayer();
+      const item = player.item;
+      if (!item) return null;
+      const src = D.clamp(player.sourceAt(item, player.time - player.offsets[player.index]), 0, item.duration);
+      return { clipKey: item.key, clipIndex: player.index, srcTime: src, item };
+    }
+
+    function splitAtPlayhead() {
+      const target = currentPlayheadTarget();
+      if (!target) return;
+      const { item, srcTime } = target;
+      const at = Number(srcTime.toFixed(2));
+      const segs = clipSegments(item, false);
+      const inside = segs.find((s) => at > s.start + 0.25 && at < s.end - 0.25);
+      if (!inside) { toast(t('split_edge'), 'info'); return; }
+      pushUndo();
+      const existing = splitsByKey.get(item.key) || [];
+      splitsByKey.set(item.key, [...new Set([...existing, at])].sort((a, b) => a - b));
+      selectedSeg = null;
+      selectedSeam = null;
+      selectedZoom = null;
+      render();
+    }
+
+    function cutSelected() {
+      if (!selectedSeg) return;
+      const item = activeItems().find((it) => it.key === selectedSeg.clipKey);
+      if (!item) return;
+      const next = CE.mergeCuts([...(item.cuts || []), { start: selectedSeg.srcStart, end: selectedSeg.srcEnd }]);
+      const least = Math.min(getMeta().trim_least || 1, item.duration);
+      if (keptSeconds(item, item.start, item.end, next) < least) {
+        toast(t('cut_too_short'), 'warn');
+        return;
+      }
+      pushUndo();
+      const oldClip = item.key;
+      selectedSeg = null;
+      selectedSeam = null;
+      editClipByKey(oldClip, { cuts: next }, true);
+      render();
+    }
+
+    function restoreSelected() {
+      const target = selectedSeam || (selectedSeg?.removed ? { clipKey: selectedSeg.clipKey, cutStart: selectedSeg.srcStart, cutEnd: selectedSeg.srcEnd, trimmed: selectedSeg.trimmed } : null);
+      if (!target) return;
+      const item = activeItems().find((it) => it.key === target.clipKey);
+      if (!item) return;
+      pushUndo();
+      if (target.trimmed) {
+        const nextTrim = { start: target.cutStart < item.start ? target.cutStart : item.start, end: target.cutEnd > item.end ? target.cutEnd : item.end };
+        selectedSeg = null;
+        selectedSeam = null;
+        editClipByKey(item.key, { trim: nextTrim }, true);
+      } else {
+        const nextCuts = CE.mergeCuts((item.cuts || []).filter((c) => !(c.start < target.cutEnd - 0.02 && c.end > target.cutStart + 0.02)));
+        selectedSeg = null;
+        selectedSeam = null;
+        editClipByKey(item.key, { cuts: nextCuts }, true);
+      }
+      render();
+    }
+
+    function resetSelectedClip() {
+      const key = selectedSeg?.clipKey || selectedSeam?.clipKey || getSelectedKey();
+      const item = activeItems().find((it) => it.key === key);
+      if (!item) return;
+      pushUndo();
+      splitsByKey.delete(item.key);
+      selectedSeg = null;
+      selectedSeam = null;
+      editClipByKey(item.key, { trim: { start: 0, end: item.duration }, cuts: [] }, true);
+      render();
+    }
+
+    function activeClipItem() {
+      const key = selectedZoom?.clipKey || selectedSeg?.clipKey || selectedSeam?.clipKey || getPlayer().item?.key || getSelectedKey();
+      return activeItems().find((it) => it.key === key) || null;
+    }
+
+    function faceOnFor(item) {
+      const meta = getMeta();
+      return !!(item?.face?.on && meta.height > meta.width);
+    }
+
+    async function spotFor(item, kind, box = null) {
+      const video = getPlayer().video;
+      if (!video?.videoWidth) return null;
+      const chosen = await CE.chooseSpot(video, kind, box);
+      if (!chosen) return null;
+      if (kind === 'face') {
+        const r = await window.pywebview.api.remember_face(item.clip, chosen);
+        if (r?.ok) {
+          activeItems().filter((other) => other.streamer && other.streamer === item.streamer).forEach((other) => {
+            if (!other.face.box) other.face = { ...r.face, on: false };
+          });
+          item.face = { ...item.face, box: r.face.box };
+        }
+      }
+      return { x: chosen[0] + chosen[2] / 2, y: chosen[1] + chosen[3] / 2 };
+    }
+
+    async function faceSpot(item) {
+      const box = item.face?.box;
+      return box ? { x: box[0] + box[2] / 2, y: box[1] + box[3] / 2 } : spotFor(item, 'face');
+    }
+
+    function addZoom(item, spot) {
+      const meta = getMeta();
+      const player = getPlayer();
+      const idx = player.items.findIndex((it) => it.key === item.key);
+      if (idx < 0) return;
+      const at = player.index === idx ? player.sourceAt(item, player.time - player.offsets[idx]) : item.start;
+      const here = item.zooms.findIndex((z) => at >= z.start && at < z.end);
+      if (here >= 0) { selectedZoom = { clipKey: item.key, index: here }; render(); toast(t('zoom_here'), 'info'); return; }
+      const end = Math.min(at + ZOOM_SECONDS, item.end, ...item.zooms.filter((z) => z.start > at).map((z) => z.start));
+      if (end - at < meta.zoom_limits.seconds || item.zooms.length >= meta.zoom_limits.count) { toast(t('zoom_no_room'), 'warn'); return; }
+      const zoom = { ...spot, start: Number(at.toFixed(2)), end: Number(end.toFixed(2)), amount: meta.zoom_limits.standard, smooth: true };
+      const zooms = [...item.zooms, zoom].sort((a, b) => a.start - b.start);
+      selectedZoom = { clipKey: item.key, index: zooms.indexOf(zoom) };
+      selectedSeg = null;
+      selectedSeam = null;
+      editClipByKey(item.key, { zooms }, true);
+      render();
+    }
+
+    function setZoom(clipKey, index, patch, done = true) {
+      const item = activeItems().find((it) => it.key === clipKey);
+      if (!item || !item.zooms[index]) return;
+      const zooms = item.zooms.map((z, i) => (i === index ? { ...z, ...patch } : z));
+      editClipByKey(clipKey, { zooms }, done);
+      if (!drag) render(); else renderZoomChosen();
+    }
+
+    function removeZoom(clipKey, index) {
+      const item = activeItems().find((it) => it.key === clipKey);
+      if (!item) return;
+      selectedZoom = null;
+      editClipByKey(clipKey, { zooms: item.zooms.filter((_, i) => i !== index) }, true);
+      render();
+    }
+
+    function renderRuler() {
+      const total = lastLayout.length;
+      const widthPx = Math.max(400, canvas.clientWidth || viewport.clientWidth || 700);
+      const roughStep = (total * 80) / widthPx;
+      const choices = [1, 2, 5, 10, 15, 30, 60, 120, 300];
+      const step = choices.find((c) => c >= roughStep) || 600;
+      let html = '';
+      for (let sec = 0; sec <= total; sec += step) {
+        const left = (sec / total) * 100;
+        html += `<span class="mt-tick" style="left:${left}%"><span>${D.clock(sec)}</span></span>`;
+      }
+      ruler.innerHTML = html;
+    }
+
+    function renderTracks() {
+      const total = lastLayout.length;
+      const pct = (val) => `${(100 * val) / total}%`;
+      const widthPct = (s, e) => `${(100 * Math.max(0, e - s)) / total}%`;
+
+      let clipsHtml = '';
+      lastLayout.segs.forEach((seg) => {
+        const isSel = selectedSeg && selectedSeg.id === seg.id;
+        const firstLabel = seg.isFirstInClip ? `${seg.clipIndex + 1} · ${seg.name}` : D.clock(seg.srcEnd - seg.srcStart, true);
+        const cls = `mt-seg mt-clip-${seg.colorIdx}${seg.removed ? ' removed' : ''}${isSel ? ' selected' : ''}`;
+        const startHandle = seg.canTrimStart ? '<i class="mt-edge" data-edge="start"></i>' : '';
+        const endHandle = seg.canTrimEnd ? '<i class="mt-edge" data-edge="end"></i>' : '';
+        clipsHtml += `<div class="${cls}" data-seg="${esc(seg.id)}" style="left:${pct(seg.xStart)};width:${widthPct(seg.xStart, seg.xEnd)}" title="${esc(seg.name)}">${startHandle}<span>${esc(seg.removed ? '✕' : firstLabel)}</span>${endHandle}</div>`;
+      });
+      lastLayout.seams.forEach((seam) => {
+        const isSel = selectedSeam && selectedSeam.id === seam.id;
+        clipsHtml += `<button type="button" class="mt-seam${isSel ? ' selected' : ''}" data-seam="${esc(seam.id)}" style="left:${pct(seam.xTime)}" title="${esc(t('cut_seam_title'))}" aria-label="${esc(t('cut_seam_title'))}"></button>`;
+      });
+      clipsTrack.innerHTML = clipsHtml;
+
+      let zoomHtml = '';
+      lastLayout.zooms.forEach((z) => {
+        const isSel = selectedZoom && selectedZoom.clipKey === z.clipKey && selectedZoom.index === z.index;
+        zoomHtml += `<div class="mt-zoom-block${isSel ? ' selected' : ''}" data-zkey="${esc(z.clipKey)}" data-zidx="${z.index}" style="left:${pct(z.xStart)};width:${widthPct(z.xStart, z.xEnd)}"><i class="mt-edge" data-edge="start"></i><span>${z.amount.toFixed(1)}x</span><i class="mt-edge" data-edge="end"></i></div>`;
+      });
+      zoomTrack.innerHTML = zoomHtml;
+    }
+
+    function renderZoomChosen() {
+      const box = find('.mt-zoom-chosen');
+      const item = activeClipItem();
+      const meta = getMeta();
+      const zoomItem = selectedZoom && activeItems().find((it) => it.key === selectedZoom.clipKey);
+      const zoom = zoomItem?.zooms?.[selectedZoom.index];
+      const off = item ? faceOnFor(item) : false;
+      box.hidden = !zoom || (zoomItem && faceOnFor(zoomItem));
+      const amount = find('.zoom-amount input');
+      let note = t('hint_default');
+      if (selectedSeg) {
+        const range = `${D.clock(selectedSeg.srcStart, true)} – ${D.clock(selectedSeg.srcEnd, true)}`;
+        note = selectedSeg.removed ? t('hint_cut', { range }) : t('hint_seg', { name: selectedSeg.name, range });
+      } else if (selectedSeam) {
+        note = t('hint_seam', { length: D.clock(selectedSeam.length, true) });
+      } else if (zoom && !box.hidden) {
+        amount.min = meta.zoom_limits.least;
+        amount.max = meta.zoom_limits.most;
+        amount.value = zoom.amount;
+        find('[data-value]').textContent = `${zoom.amount.toFixed(2)}x`;
+        note = zoom.amount > meta.zoom_limits.soft ? t('zoom_soft') : t('hint_zoom');
+        root.querySelectorAll('[data-smooth]').forEach((btn) => {
+          const active = !!btn.dataset.smooth === zoom.smooth;
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-pressed', String(active));
+        });
+      } else if (off) {
+        note = t('zoom_layout');
+      }
+      find('.mt-hint').textContent = note;
+    }
+
+    function updatePlayhead() {
+      const player = getPlayer();
+      const item = player.item;
+      if (!item || !lastLayout.length) { playhead.style.left = '0%'; return; }
+      const x = showCuts ? srcToTimeline(item.key, currentTime) : player.time;
+      const pct = D.clamp(x / lastLayout.length, 0, 1) * 100;
+      playhead.style.left = `${pct}%`;
+    }
+
+    function render() {
+      const items = activeItems();
+      root.hidden = !items.length;
+      if (!items.length) return;
+      root.querySelectorAll('[data-text]').forEach((el) => { el.textContent = t(el.dataset.text); });
+      find('[data-mt="tl-in"]').title = t('zoom_in_tl');
+      find('[data-mt="tl-out"]').title = t('zoom_out_tl');
+      find('[data-mt="z-move"]').textContent = t('zoom_move');
+      find('[data-mt="z-delete"]').textContent = t('zoom_delete');
+      find('[data-smooth="1"]').textContent = t('zoom_smooth');
+      find('[data-smooth=""]').textContent = t('zoom_instant');
+
+      lastLayout = buildLayout(items);
+      if (selectedSeg && !lastLayout.segs.some((s) => s.id === selectedSeg.id)) selectedSeg = null;
+      if (selectedSeam && !lastLayout.seams.some((s) => s.id === selectedSeam.id)) selectedSeam = null;
+      if (selectedZoom) {
+        const zItem = items.find((it) => it.key === selectedZoom.clipKey);
+        if (!zItem || !zItem.zooms[selectedZoom.index]) selectedZoom = null;
+      }
+
+      canvas.style.width = `${zoomScale * 100}%`;
+      renderRuler();
+      renderTracks();
+
+      const cutCount = countAllCuts(items);
+      const toggleBtn = find('[data-mt="toggle-cuts"]');
+      toggleBtn.setAttribute('aria-pressed', String(showCuts));
+      toggleBtn.classList.toggle('active', showCuts);
+      find('#mt-show-cuts').textContent = cutCount ? t('show_cuts_count', { count: cutCount }) : t('show_cuts');
+
+      const segCanCut = selectedSeg && !selectedSeg.removed;
+      const canRestore = !!selectedSeam || !!selectedSeg?.removed;
+      find('[data-mt="cut"]').hidden = !segCanCut;
+      find('[data-mt="restore"]').hidden = !canRestore;
+      find('[data-mt="undo"]').disabled = !undoStack.length;
+      find('[data-mt="redo"]').disabled = !redoStack.length;
+
+      const curItem = activeClipItem();
+      const curDirty = curItem && (curItem.start > 0.05 || curItem.end < curItem.duration - 0.05 || (curItem.cuts && curItem.cuts.length) || clipSplits(curItem).length);
+      find('[data-mt="reset-clip"]').hidden = !curDirty;
+
+      const zOff = curItem ? faceOnFor(curItem) : false;
+      ['z-face', 'z-spot', 'z-suggest'].forEach((name) => { find(`[data-mt="${name}"]`).hidden = zOff; });
+      find('[data-mt="z-clear"]').hidden = zOff || !curItem?.zooms?.length;
+
+      renderZoomChosen();
+      updatePlayhead();
+    }
+
+    const actions = {
+      split: splitAtPlayhead,
+      cut: cutSelected,
+      restore: restoreSelected,
+      'toggle-cuts': () => { showCuts = !showCuts; selectedSeam = null; selectedSeg = null; render(); },
+      undo: () => { if (!undoStack.length) return; redoStack.push(snapshot()); applySnap(undoStack.pop()); },
+      redo: () => { if (!redoStack.length) return; undoStack.push(snapshot()); applySnap(redoStack.pop()); },
+      'reset-clip': resetSelectedClip,
+      'tl-in': () => { zoomScale = Math.min(6, Number((zoomScale * 1.5).toFixed(2))); render(); },
+      'tl-out': () => { zoomScale = Math.max(1, Number((zoomScale / 1.5).toFixed(2))); render(); },
+      'tl-fit': () => { zoomScale = 1; viewport.scrollLeft = 0; render(); },
+      'z-face': async () => { const item = activeClipItem(); if (!item) return; const spot = await faceSpot(item); if (spot) addZoom(item, spot); },
+      'z-spot': async () => { const item = activeClipItem(); if (!item) return; const spot = await spotFor(item, 'other'); if (spot) addZoom(item, spot); },
+      'z-suggest': async () => {
+        const item = activeClipItem();
+        if (!item) return;
+        const spot = await faceSpot(item);
+        if (!spot) return;
+        const r = await window.pywebview.api.suggest_zooms(item.clip, spot.x, spot.y);
+        if (!r?.ok) { toast(window.romanError(r?.error || ''), 'error'); return; }
+        const fresh = r.zooms.filter((z) => z.start < item.end - 1 && z.end > item.start + 1 && !item.zooms.some((other) => other.start < z.end && other.end > z.start));
+        if (!fresh.length) { toast(t('zoom_no_speech'), 'info'); return; }
+        selectedZoom = null;
+        editClipByKey(item.key, { zooms: [...item.zooms, ...fresh].sort((a, b) => a.start - b.start) }, true);
+        render();
+        toast(t('zoom_suggested', { count: fresh.length }), 'success');
+      },
+      'z-clear': () => { const item = activeClipItem(); if (!item) return; selectedZoom = null; editClipByKey(item.key, { zooms: [] }, true); render(); },
+      'z-move': async () => {
+        if (!selectedZoom) return;
+        const item = activeItems().find((it) => it.key === selectedZoom.clipKey);
+        const z = item?.zooms?.[selectedZoom.index];
+        if (!item || !z) return;
+        const spot = await spotFor(item, 'other', [D.clamp(z.x - SPOT_SIZE / 2, 0, 1 - SPOT_SIZE), D.clamp(z.y - SPOT_SIZE / 2, 0, 1 - SPOT_SIZE), SPOT_SIZE, SPOT_SIZE]);
+        if (spot) setZoom(item.key, selectedZoom.index, spot, true);
+      },
+      'z-delete': () => { if (selectedZoom) removeZoom(selectedZoom.clipKey, selectedZoom.index); },
+    };
+
+    root.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-mt]');
+      if (btn) actions[btn.dataset.mt]?.();
+      const smooth = e.target.closest('[data-smooth]');
+      if (smooth && selectedZoom) setZoom(selectedZoom.clipKey, selectedZoom.index, { smooth: !!smooth.dataset.smooth }, true);
+    });
+
+    const amountInput = find('.zoom-amount input');
+    amountInput.addEventListener('input', () => {
+      if (selectedZoom) setZoom(selectedZoom.clipKey, selectedZoom.index, { amount: Number(amountInput.value) }, false);
+    });
+    amountInput.addEventListener('change', () => {
+      if (selectedZoom) setZoom(selectedZoom.clipKey, selectedZoom.index, { amount: Number(amountInput.value) }, true);
+    });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      const seamBtn = e.target.closest('[data-seam]');
+      if (seamBtn) {
+        const seam = lastLayout.seams.find((s) => s.id === seamBtn.dataset.seam);
+        if (seam) {
+          selectedSeam = seam;
+          selectedSeg = null;
+          selectedZoom = null;
+          onSelectClip(seam.clipKey, false);
+          render();
+        }
+        return;
+      }
+
+      const zNode = e.target.closest('.mt-zoom-block');
+      if (zNode) {
+        const clipKey = zNode.dataset.zkey;
+        const zIdx = Number(zNode.dataset.zidx);
+        const item = activeItems().find((it) => it.key === clipKey);
+        const zoom = item?.zooms?.[zIdx];
+        if (!item || !zoom) return;
+        selectedZoom = { clipKey, index: zIdx };
+        selectedSeg = null;
+        selectedSeam = null;
+        onSelectClip(clipKey, false);
+        drag = { kind: 'zoom', clipKey, zIdx, edge: e.target.dataset.edge || 'all', fromX: xFromEvent(e), start: zoom.start, end: zoom.end, moved: false };
+        canvas.setPointerCapture(e.pointerId);
+        renderTracks();
+        renderZoomChosen();
+        return;
+      }
+
+      const segNode = e.target.closest('.mt-seg');
+      if (segNode && e.target.dataset.edge) {
+        const seg = lastLayout.segs.find((s) => s.id === segNode.dataset.seg);
+        const item = seg && activeItems().find((it) => it.key === seg.clipKey);
+        if (!seg || !item) return;
+        drag = { kind: 'trim', clipKey: seg.clipKey, edge: e.target.dataset.edge, fromX: xFromEvent(e), origStart: item.start, origEnd: item.end, snap: snapshot(), moved: false };
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      const x = xFromEvent(e);
+      if (segNode) {
+        const seg = lastLayout.segs.find((s) => s.id === segNode.dataset.seg);
+        if (seg) {
+          selectedSeg = seg;
+          selectedSeam = null;
+          selectedZoom = null;
+          onSelectClip(seg.clipKey, false);
+        }
+      } else {
+        selectedSeg = null;
+        selectedSeam = null;
+        selectedZoom = null;
+      }
+      getPlayer().pause();
+      seekTimeline(x);
+      drag = { kind: 'scrub' };
+      canvas.setPointerCapture(e.pointerId);
+      renderTracks();
+      renderZoomChosen();
+      const segCanCut = selectedSeg && !selectedSeg.removed;
+      const canRestore = !!selectedSeam || !!selectedSeg?.removed;
+      find('[data-mt="cut"]').hidden = !segCanCut;
+      find('[data-mt="restore"]').hidden = !canRestore;
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const x = xFromEvent(e);
+      if (drag.kind === 'scrub') {
+        seekTimeline(x);
+        return;
+      }
+      const delta = x - drag.fromX;
+      if (!drag.moved && Math.abs(delta) < 0.03) return;
+      drag.moved = true;
+
+      if (drag.kind === 'trim') {
+        const item = activeItems().find((it) => it.key === drag.clipKey);
+        if (!item) return;
+        const least = Math.min(getMeta().trim_least || 1, item.duration);
+        let nextStart = drag.origStart;
+        let nextEnd = drag.origEnd;
+        if (drag.edge === 'start') nextStart = D.clamp(drag.origStart + delta, 0, drag.origEnd - 0.1);
+        else nextEnd = D.clamp(drag.origEnd + delta, drag.origStart + 0.1, item.duration);
+        const cuts = CE.mergeCuts((item.cuts || []).filter((c) => c.end > nextStart && c.start < nextEnd).map((c) => ({ start: Math.max(nextStart, c.start), end: Math.min(nextEnd, c.end) })));
+        if (keptSeconds(item, nextStart, nextEnd, cuts) < least) return;
+        editClipByKey(item.key, { trim: { start: Number(nextStart.toFixed(2)), end: Number(nextEnd.toFixed(2)) }, cuts }, false);
+        lastLayout = buildLayout(activeItems());
+        renderTracks();
+        updatePlayhead();
+        return;
+      }
+
+      if (drag.kind === 'zoom') {
+        const item = activeItems().find((it) => it.key === drag.clipKey);
+        const meta = getMeta();
+        if (!item) return;
+        const least = meta.zoom_limits.seconds;
+        const others = item.zooms.filter((_, i) => i !== drag.zIdx);
+        const floor = Math.max(0, ...others.filter((o) => o.end <= drag.start + 0.001).map((o) => o.end));
+        const roof = Math.min(item.duration, ...others.filter((o) => o.start >= drag.end - 0.001).map((o) => o.start));
+        let start = drag.start;
+        let end = drag.end;
+        if (drag.edge === 'start') start = D.clamp(drag.start + delta, floor, drag.end - least);
+        else if (drag.edge === 'end') end = D.clamp(drag.end + delta, drag.start + least, roof);
+        else {
+          const size = drag.end - drag.start;
+          start = D.clamp(drag.start + delta, floor, Math.max(floor, roof - size));
+          end = start + size;
+        }
+        setZoom(drag.clipKey, drag.zIdx, { start: Number(start.toFixed(2)), end: Number(end.toFixed(2)) }, false);
+        lastLayout = buildLayout(activeItems());
+        renderTracks();
+      }
+    });
+
+    const release = () => {
+      if (!drag) return;
+      const done = drag;
+      drag = null;
+      if (done.kind === 'trim' && done.moved) {
+        const item = activeItems().find((it) => it.key === done.clipKey);
+        pushUndo(done.snap);
+        if (item) editClipByKey(done.clipKey, { trim: { start: item.start, end: item.end }, cuts: item.cuts || [] }, true);
+        render();
+      } else if (done.kind === 'zoom' && done.moved) {
+        const item = activeItems().find((it) => it.key === done.clipKey);
+        const z = item?.zooms?.[done.zIdx];
+        if (z) setZoom(done.clipKey, done.zIdx, { start: z.start, end: z.end }, true);
+        render();
+      }
+    };
+    canvas.addEventListener('pointerup', release);
+    canvas.addEventListener('pointercancel', release);
+
+    document.addEventListener('keydown', (e) => {
+      if (!isVisible()) return;
+      if (['BUTTON', 'SELECT', 'INPUT', 'TEXTAREA'].includes(e.target.tagName) || e.target.closest('dialog')) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        actions.undo();
+      } else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
+        e.preventDefault();
+        actions.redo();
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        actions.split();
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (selectedZoom) { e.preventDefault(); actions['z-delete'](); }
+        else if (selectedSeg && !selectedSeg.removed) { e.preventDefault(); actions.cut(); }
+        else if (selectedSeam || selectedSeg?.removed) { e.preventDefault(); actions.restore(); }
+      }
+    });
+
+    return {
+      render,
+      setTime: (srcTime) => { currentTime = srcTime; updatePlayhead(); },
+      resetHistory: () => {
+        selectedSeg = null;
+        selectedSeam = null;
+        selectedZoom = null;
+        splitsByKey = new Map();
+        undoStack = [];
+        redoStack = [];
+        drag = null;
+      },
+    };
+  }
+
+  window.romanMontageTimeline = { create };
+})();

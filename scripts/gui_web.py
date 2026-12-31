@@ -27,9 +27,9 @@ if os.name == "nt":
         pass
 
 try:
-    from fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, find_state_key, load_state, stop_process
+    from fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, find_state_key, load_state, save_state, stop_process
 except Exception:
-    from scripts.fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, find_state_key, load_state, stop_process
+    from scripts.fetch import BASE_DIR, READY_DIR, RAW_DIR, VIDEOS_DIR, STATE_FILE, find_state_key, load_state, save_state, stop_process
 
 try:
     import render_look as look
@@ -49,6 +49,7 @@ except Exception:
 try:
     import add_video
     import faces
+    import final_files
     import find_clips
     import finish
     import fonts
@@ -61,7 +62,7 @@ try:
     import updates
     import voices_only
 except ImportError:
-    from scripts import add_video, faces, find_clips, finish, fonts, montages, sound, speak, speech_model, stitch, storage, updates, voices_only
+    from scripts import add_video, faces, final_files, find_clips, finish, fonts, montages, sound, speak, speech_model, stitch, storage, updates, voices_only
 
 SCRIPTS_DIR = BASE_DIR / "scripts"
 CONFIG_FILE = BASE_DIR / "config" / "config.json"
@@ -120,7 +121,7 @@ def _counts():
         "cut": len(cuts),
         "to_finish": len(cuts - done),
         "ready": len(ready),
-        "final": len(_list_mp4(FINAL_DIR)),
+        "final": len(final_files.list_final_mp4(FINAL_DIR)),
         "posted": posted,
         "pending": len([p for p in raw if p.stem.casefold() not in ready | cuts | done]),
         "state_error": state_err,
@@ -276,41 +277,89 @@ def _found_moments():
 
 
 def _post_clips(processed=None):
-    """One item per clip in videos/final/, newest first, with its posting details."""
+    """One item per clip or montage in videos/final/, newest first, with its posting details."""
     processed = _processed_entries() if processed is None else processed
-    known = {str(key) for key in processed} | {p.stem for p in _list_mp4(RAW_DIR)} | {p.stem for p in _list_mp4(CUT_DIR)} | set(montages.ids())
+    montage_ids = set(montages.ids())
+    known = {str(key) for key in processed} | {p.stem for p in _list_mp4(RAW_DIR)} | {p.stem for p in _list_mp4(CUT_DIR)} | montage_ids
+    by_file = {}
+    for key, entry in processed.items():
+        if isinstance(entry, dict) and isinstance(entry.get("final_file"), str) and entry["final_file"]:
+            by_file[(BASE_DIR / entry["final_file"]).resolve()] = str(key)
+    montage_recipes = {}
+    for mid in montage_ids:
+        try:
+            recipe = montages.read(mid)
+            montage_recipes[mid] = recipe
+            if recipe.get("final_file"):
+                by_file[(BASE_DIR / recipe["final_file"]).resolve()] = mid
+        except ValueError:
+            continue
     clips = {}
-    for path in _list_mp4(FINAL_DIR):
-        clip_id = posting.clip_for_file(path.stem, known)
+    for path in final_files.list_final_mp4(FINAL_DIR):
+        clip_id = by_file.get(path.resolve()) or posting.clip_for_file(path.stem, known)
         if clip_id not in clips:
+            is_mont = montages.is_montage(clip_id)
             entry = processed.get(find_state_key(processed, clip_id) or "") or {}
+            recipe = montage_recipes.get(clip_id)
             try:
                 record = posting.read_record(clip_id)
                 error = ""
             except (OSError, ValueError) as exc:
                 record, error = {}, str(exc)
             title, description = posting.suggested_text(record)
+            current_title = record.get("title") or title
+            current_desc = record.get("description") or description
             url = str(entry.get("url") or "")
             posts = [dict(post) for post in record.get("posts") or []]
             if entry.get("youtube_video_id"):
                 posts.append({"platform": "YouTube", "url": f"https://youtu.be/{entry['youtube_video_id']}", "at": entry.get("uploaded_at"), "automatic": True})
+            duration = 0.0
+            orientation = ""
+            can_edit = False
+            if is_mont:
+                if recipe:
+                    orientation = recipe["orientation"]
+                    can_edit = True
+                    try:
+                        duration = round(sum(look.played_part(part["data"])["duration"] for part in montages.parts(clip_id, recipe) if part["data"]), 2)
+                    except (OSError, ValueError):
+                        duration = 0.0
+            else:
+                orientation = str(entry.get("orientation") or "")
+                data = look.read_cut(CUT_DIR, clip_id)
+                if data is not None:
+                    can_edit = True
+                    duration = round(float(look.played_part(data)["duration"]), 2)
             clips[clip_id] = {
                 "clip_id": clip_id,
+                "kind": "montage" if is_mont else "clip",
+                "can_edit": can_edit,
+                "orientation": orientation,
+                "duration": duration,
                 "files": [],
                 "suggested_title": title,
                 "suggested_description": description,
-                "title": record.get("title") or title,
-                "description": record.get("description") or description,
+                "title": current_title,
+                "description": current_desc,
+                "social_caption": posting.social_caption(current_title, current_desc),
                 "streamer": (record.get("source") or {}).get("streamer") or "",
                 "missing_details": not record.get("source") and url.startswith("https://") and "twitch.tv" in url,
                 "posts": posts,
                 "error": error,
             }
+        rel = path.relative_to(FINAL_DIR).as_posix()
+        rel_parts = Path(rel).parts
+        folder = "" if len(rel_parts) == 1 else "/".join(rel_parts[:-1])
+        cover = final_files.cover_path_for(path)
         clips[clip_id]["files"].append({
+            "rel": rel,
             "name": path.name,
+            "folder": folder,
+            "in_posted": bool(rel_parts and rel_parts[0] == final_files.POSTED_DIR),
             "size": _file_size(path),
             "mtime": _fmt_mtime(path),
             "url": f"{path.resolve().as_uri()}?v={path.stat().st_mtime_ns}",
+            "cover": cover.relative_to(FINAL_DIR).as_posix() if cover.is_file() else "",
         })
     return list(clips.values())
 
@@ -444,8 +493,10 @@ PREVIEW_FOLDERS = {"cut": CUT_DIR, "ready": READY_DIR, "final": FINAL_DIR}
 
 def _preview_clips():
     clips = [{"id": f"cut/{p.name}", "name": p.name, "label": _clip_label(p.stem), "folder": "cut", "editable": True} for p in _list_cuts()]
-    for folder in ("ready", "final"):
-        clips += [{"id": f"{folder}/{p.name}", "name": p.name, "folder": folder, "editable": False} for p in _list_mp4(PREVIEW_FOLDERS[folder])]
+    clips += [{"id": f"ready/{p.name}", "name": p.name, "folder": "ready", "editable": False} for p in _list_mp4(READY_DIR)]
+    for p in final_files.list_final_mp4(FINAL_DIR):
+        rel = p.relative_to(FINAL_DIR).as_posix()
+        clips.append({"id": f"final/{rel}", "name": rel, "label": p.name, "folder": "final", "editable": False})
     return clips
 
 
@@ -738,7 +789,10 @@ class Api:
             return {"ok": True, "clips": [], "target": None, "job": self._snapshot_job()}
         wanted = str(target_name or "").strip()
         clip = next((c for c in clips if c["id"] == wanted), clips[0])
-        path = PREVIEW_FOLDERS[clip["folder"]] / clip["name"]
+        if clip["folder"] == "final":
+            path = final_files.resolve_under_final(FINAL_DIR, clip["name"]) or (FINAL_DIR / clip["name"])
+        else:
+            path = PREVIEW_FOLDERS[clip["folder"]] / clip["name"]
         data = look.read_cut(CUT_DIR, path.stem) if clip["editable"] else None
         orientation = _load_config_value("video_orientation", "vertical", ("vertical", "horizontal"))
         width, height = look.target_dimensions(orientation)
@@ -1000,7 +1054,7 @@ class Api:
                 _save_config_value("hook_seconds", hook["seconds"])
             self._save_look(settings)
             code = 0
-            return {"ok": True, "output": f"final/{output.name}", "margin_v": settings["margin_v"], "background": settings["background"]}
+            return {"ok": True, "output": f"final/{output.relative_to(FINAL_DIR).as_posix()}", "margin_v": settings["margin_v"], "background": settings["background"]}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
         finally:
@@ -1155,7 +1209,14 @@ class Api:
         return {"ok": True, "freed": freed, "stayed": stayed}
 
     def get_post_data(self):
-        return {"clips": _post_clips(), "platforms": list(posting.PLATFORMS), "title_limit": posting.TITLE_LIMIT, "job": self._snapshot_job()}
+        return {
+            "clips": _post_clips(),
+            "platforms": list(posting.PLATFORMS),
+            "upload_platforms": list(posting.UPLOAD_URLS),
+            "unorganized_count": len(final_files.unorganized_mp4(FINAL_DIR)),
+            "title_limit": posting.TITLE_LIMIT,
+            "job": self._snapshot_job(),
+        }
 
     def _post_change(self, clip_id, change):
         try:
@@ -1175,13 +1236,73 @@ class Api:
         return self._post_change(clip_id, lambda: posting.save_text(clip_id, title, description))
 
     def mark_posted(self, clip_id, platform, url="", file=""):
-        return self._post_change(clip_id, lambda: posting.add_post(clip_id, platform, url, Path(str(file or "")).name))
+        def change():
+            posting.add_post(clip_id, platform, url, Path(str(file or "")).name)
+            final_files.sync_posted_location(clip_id, True, base_dir=BASE_DIR, final_dir=FINAL_DIR, load_state_fn=load_state, save_state_fn=save_state)
+
+        return self._post_change(clip_id, change)
 
     def remove_post(self, clip_id, at, platform):
-        return self._post_change(clip_id, lambda: posting.remove_post(clip_id, at, platform))
+        def change():
+            record = posting.remove_post(clip_id, at, platform)
+            processed = _processed_entries()
+            entry = processed.get(find_state_key(processed, str(clip_id)) or "") or {}
+            still_posted = bool(record.get("posts")) or bool(entry.get("youtube_video_id"))
+            if not still_posted:
+                final_files.sync_posted_location(clip_id, False, base_dir=BASE_DIR, final_dir=FINAL_DIR, load_state_fn=load_state, save_state_fn=save_state)
+
+        return self._post_change(clip_id, change)
+
+    def open_upload_site(self, platform):
+        url = posting.UPLOAD_URLS.get(str(platform or ""))
+        if not url:
+            return {"ok": False, "error": "Roman can't open this upload page."}
+        webbrowser.open(url)
+        return {"ok": True}
+
+    def save_cover(self, rel_name, seconds=0):
+        path = final_files.resolve_under_final(FINAL_DIR, rel_name)
+        if path is None:
+            return {"ok": False, "error": "This video was moved or deleted."}
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            return {"ok": False, "error": runtime.ffmpeg_missing_message()}
+        try:
+            at = max(0.0, float(seconds or 0))
+        except (TypeError, ValueError):
+            at = 0.0
+        cover = final_files.cover_path_for(path)
+        result = subprocess.run(
+            [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{at:.3f}", "-i", str(path), "-frames:v", "1", "-q:v", "2", str(cover)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW,
+        )
+        if result.returncode or not cover.is_file() or not cover.stat().st_size:
+            return {"ok": False, "error": "The cover image could not be saved."}
+        return {"ok": True, "cover": cover.relative_to(FINAL_DIR).as_posix(), "name": cover.name, "url": _file_url(cover)}
+
+    def rename_final(self, clip_id, rel_name, new_name):
+        return self._post_change(clip_id, lambda: final_files.rename_final_file(clip_id, rel_name, new_name, base_dir=BASE_DIR, final_dir=FINAL_DIR, load_state_fn=load_state, save_state_fn=save_state))
+
+    def delete_final(self, clip_id, rel_name):
+        if self._snapshot_job()["busy"]:
+            return {"ok": False, "error": BUSY}
+        try:
+            final_files.delete_final_file(clip_id, rel_name, base_dir=BASE_DIR, final_dir=FINAL_DIR, load_state_fn=load_state, save_state_fn=save_state)
+            return {"ok": True}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def organize_finals(self):
+        if self._snapshot_job()["busy"]:
+            return {"ok": False, "error": BUSY}
+        try:
+            summary = final_files.organize_existing_finals(base_dir=BASE_DIR, final_dir=FINAL_DIR, load_state_fn=load_state, save_state_fn=save_state)
+            return {"ok": True, **summary}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
 
     def show_final(self, name):
-        path = next((p for p in _list_mp4(FINAL_DIR) if p.name == name), None)
+        path = final_files.resolve_under_final(FINAL_DIR, name, allowed_suffixes=(".mp4", ".jpg", ".png"))
         if path is None:
             return {"ok": False, "error": "This video was moved or deleted."}
         try:

@@ -167,6 +167,29 @@ html:not(.dark) .post-item-title { color:#17181A; }
 html:not(.dark) .post-item-note { color:#5E6268; }
 html:not(.dark) .post-warn { color:#B45309; }
 html:not(.dark) #page-post .input, html:not(.dark) #page-post .textarea { background:#FFFFFF; color:#17181A; border-color:#BFBFB7; }
+.post-filters { display:flex; flex-direction:column; gap:8px; padding:10px 12px; border-bottom:1px solid #2C3038; }
+.post-filter-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+#page-post .post-filters .input, #page-post .post-filters .select { padding:6px 10px; font-size:12px; background:#101114; color:#F2F2F2; border-color:#3F4550; }
+.post-item-head { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
+.post-item-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:4px; }
+.post-kind-tag { flex-shrink:0; font-size:10px; font-weight:600; line-height:14px; padding:1px 6px; border-radius:2px; border:1px solid #3F4550; color:#A0A4AB; text-transform:uppercase; }
+.post-kind-tag.is-montage { border-color:#00D9E8; color:#00D9E8; }
+.post-pills { display:inline-flex; gap:4px; flex-shrink:0; }
+.post-pill { font:600 10px/14px "Space Mono", monospace; padding:1px 5px; border-radius:2px; border:1px solid #3F4550; color:#A0A4AB; opacity:0.65; }
+.post-pill.done { border-color:#22C55E; color:#22C55E; background:rgb(34 197 94 / 0.1); opacity:1; }
+.post-meta-badges { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+.post-badge { font:600 11px/16px "Space Mono", monospace; padding:2px 6px; border-radius:2px; border:1px solid #3F4550; color:#A0A4AB; background:#101114; }
+.post-actions-grid { display:flex; flex-direction:column; gap:6px; }
+.post-actions-grid .btn-ghost { width:100%; }
+.post-delete-btn { color:#FF5449 !important; border-color:rgb(255 84 73 / 0.45) !important; }
+.post-rename-row { display:flex; flex-direction:column; gap:6px; }
+.post-upload-links { display:flex; flex-direction:column; gap:8px; padding-top:12px; border-top:1px solid #2C3038; }
+html:not(.dark) .post-filters, html:not(.dark) .post-upload-links { border-color:#DCDCD6; }
+html:not(.dark) #page-post .post-filters .input, html:not(.dark) #page-post .post-filters .select { background:#FFFFFF; color:#17181A; border-color:#BFBFB7; }
+html:not(.dark) .post-kind-tag, html:not(.dark) .post-pill, html:not(.dark) .post-badge { border-color:#BFBFB7; color:#5E6268; background:#F5F5F2; }
+html:not(.dark) .post-kind-tag.is-montage { border-color:#008F9A; color:#008F9A; }
+html:not(.dark) .post-pill.done { border-color:#15803D; color:#15803D; background:rgb(21 128 61 / 0.08); }
+html:not(.dark) .post-delete-btn { color:#BA1A1A !important; border-color:rgb(186 26 26 / 0.4) !important; }
 .add-choose { width:100%; min-height:112px; flex-direction:column; justify-content:center; gap:6px; font-size:15px; }
 .add-links { min-height:72px; }
 .add-result { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:16px; padding:12px 16px; border-left:3px solid #22C55E; font-size:13px; line-height:20px; }

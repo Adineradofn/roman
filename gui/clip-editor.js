@@ -521,5 +521,5 @@
     return { render, setTime, setLocked: (value) => { locked = value; render(); }, clear: () => { selected = null; selectedSeg = null; splits = []; undoStack = []; redoStack = []; dragSnap = null; } };
   }
 
-  window.romanClipEditor = { create, keptRanges, mergeCuts };
+  window.romanClipEditor = { create, keptRanges, mergeCuts, chooseSpot };
 })();

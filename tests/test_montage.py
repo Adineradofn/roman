@@ -313,14 +313,17 @@ class StitchTests(ProjectCase):
             self.assertAlmostEqual(details["duration"], 5.5, delta=0.05)
             self.assertEqual(look.picture_size(output), (1920, 1080))
             self.assertEqual(steps, [(1, 4), (2, 4), (3, 4), (4, 4)])
-            self.assertEqual([path.name for path in self.final.iterdir()], [output.name])
+            self.assertEqual(output.parent, self.final / "montages")
+            self.assertEqual([path.name for path in (self.final / "montages").iterdir()], [output.name])
             self.assertLess(level(output, 2.3, 3.7, 500), 0.01)
             self.assertGreater(level(output, 4.3, 5.2, 500), 0.05)
             self.assertEqual(stitch.make(montage_id), output)
-            other = self.final / f"{montages.create('Other', ['b'])}.mp4"
+            other_id = montages.create("Other", ["b"])
+            other_stem = stitch.final_files.montage_stem(other_id, montages.read(other_id))
+            other = self.final / "montages" / f"{other_stem}.mp4"
             other.write_bytes(b"not from Roman")
-            made = stitch.make(other.stem)
-            self.assertEqual((made.name, other.read_bytes()), (f"{other.stem}_2.mp4", b"not from Roman"))
+            made = stitch.make(other_id)
+            self.assertEqual((made.name, other.read_bytes()), (f"{other_stem}_2.mp4", b"not from Roman"))
         self.assertEqual([item["streamer"] for item in posting.read_record(montage_id)["montage"]["credits"]], ["a", "b"])
 
     def test_a_failed_montage_leaves_nothing_behind(self):
@@ -329,7 +332,7 @@ class StitchTests(ProjectCase):
              mock.patch.object(stitch.sound, "mix", side_effect=RuntimeError("full")):
             with self.assertRaises(RuntimeError):
                 stitch.make(montages.create("", ["a"]))
-        self.assertEqual(list(self.final.iterdir()), [])
+        self.assertEqual([p for p in self.final.rglob("*") if p.is_file()], [])
 
 
 if __name__ == "__main__":

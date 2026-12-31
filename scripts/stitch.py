@@ -15,6 +15,7 @@ from functools import lru_cache
 from pathlib import Path
 
 try:
+    import final_files
     import finish
     import montages
     import posting
@@ -23,7 +24,7 @@ try:
     import sound
     from fetch import BASE_DIR, log
 except ImportError:
-    from scripts import finish, montages, posting, runtime, sound
+    from scripts import final_files, finish, montages, posting, runtime, sound
     from scripts import render_look as look
     from scripts.fetch import BASE_DIR, log
 
@@ -69,13 +70,16 @@ def chapters(parts):
 
 
 def _output_for(montage_id, recipe):
+    try:
+        record = posting.read_record(montage_id)
+    except (OSError, ValueError):
+        record = {}
+    is_posted = bool(record.get("posts"))
+    dest_dir = final_files.target_dir(finish.FINAL_DIR, "montage", posted=is_posted)
+    dest_dir.mkdir(parents=True, exist_ok=True)
     own = montages.final_video(recipe)
-    if own:
-        return own
-    output, number = finish.FINAL_DIR / f"{montage_id}.mp4", 2
-    while output.exists():
-        output, number = finish.FINAL_DIR / f"{montage_id}_{number}.mp4", number + 1
-    return output
+    stem = final_files.montage_stem(montage_id, recipe)
+    return final_files.unique_path(dest_dir, stem, current=own)
 
 
 def _join(files, listing, output):
@@ -135,8 +139,14 @@ def make(montage_id, step=lambda number, total: None):
         _join(files, listing, joined)
         for path in files:
             path.unlink(missing_ok=True)
+        previous = montages.final_video(recipe)
         output = _output_for(montage_id, recipe)
         sound.mix(joined, output, choices, speech)
+        if previous and previous.is_file() and previous.resolve() != output.resolve():
+            old_cover = final_files.cover_path_for(previous)
+            if old_cover.is_file():
+                old_cover.replace(final_files.cover_path_for(output))
+            previous.unlink(missing_ok=True)
     finally:
         for path in (*files, listing, joined):
             path.unlink(missing_ok=True)

@@ -18,6 +18,11 @@ except ImportError:
 
 POSTS_DIR = BASE_DIR / "data" / "posts"
 PLATFORMS = ("YouTube", "TikTok", "Instagram", "Other")
+UPLOAD_URLS = {
+    "YouTube": "https://studio.youtube.com/",
+    "TikTok": "https://www.tiktok.com/tiktokstudio/upload",
+    "Instagram": "https://www.instagram.com/",
+}
 TITLE_LIMIT = 100
 DETAILS_TIMEOUT = 60
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -142,6 +147,19 @@ def suggested_text(record):
         lines.append("")
     lines.append(" ".join(dict.fromkeys(tag for tag in tags if tag)))
     return title, "\n".join(lines)
+
+
+def social_caption(title, description):
+    title_text = " ".join(str(title or "").split())
+    tags = []
+    for token in str(description or "").split():
+        if token.startswith("#") and len(token) > 1:
+            clean = token.rstrip(".,;:!?)")
+            if clean and clean not in tags:
+                tags.append(clean)
+    if title_text and tags:
+        return f"{title_text}\n\n{' '.join(tags)}"
+    return title_text or " ".join(tags)
 
 
 def save_text(clip_id, title, description):

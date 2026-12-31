@@ -38,13 +38,13 @@ It works with **your own videos**: vlogs, gameplay, podcasts, tutorials, phone r
 | **Your style** | Choose the text size, colour and outline, light up each word as it is spoken, use your own font, and let subtitles fall in and out. |
 | **Face cam** | For streams: the streamer's face on top and the game below. Drag the line between them to choose which part is bigger. Draw a box around the face once; Roman remembers it for that streamer. |
 | **Clip finder** | Type the names of Twitch streamers and see their most watched clips. Tick the ones you want. |
-| **Montage** | Join clips from different streamers into one long video, and watch all of it before you render. |
+| **Montage** | Join clips from different streamers into one long video, and edit across all clips on one combined timeline before you render. |
 | **Zoom** | Zoom in on the streamer's face, or any other spot, when they talk. |
 | **Music and voice-over** | Add your own music, record your voice, or type a text and let a computer voice read it in English. |
 | **Many at once** | Set the look once, then make all your finished videos with one button. |
 | **Background** | Blurred bars, black bars, or crop to fill. |
 | **Format** | Vertical 9:16 (1080x1920) for Shorts, Reels and TikTok, or horizontal 16:9 (1920x1080). |
-| **Ready to post** | Suggests a title and description to copy, and remembers where you posted. |
+| **Ready to post** | Suggests titles, descriptions and TikTok/IG captions to copy, tracks `YT`/`TT`/`IG` posting status, saves cover frames, opens upload pages, and keeps finished files sorted in dated folders. |
 
 The app comes in English and Indonesian, with a dark and a light theme.
 
@@ -128,13 +128,14 @@ Play the video, fix or remove individual subtitles (or use **Delete all** to cle
 
 Click **New montage** and tick processed clips. Then:
 
-- Drag the clips into the right order, or use the arrows. Click a clip to jump to it.
-- Press **Play** to watch the whole video with subtitles, names, zooms, music and voice, before anything is rendered.
-- Shorten, split and cut out parts anywhere, or zoom each clip (with **Uncut** and **Redo**). This counts only for the montage; the clips themselves never change.
+- Drag the clips into the right order, or use the arrows. Click a clip to jump the playhead to it.
+- Press **Play** to watch the whole video with subtitles, names, zooms, music and voice on **one combined timeline** before anything is rendered.
+- Scrub anywhere along the ruler, zoom the timeline (`-` / `Fit` / `+`), and edit across all clips with one playhead: press `S` or **Split** to split at the playhead, select a part and click **Cut part** (or `Delete`) to collapse it out of playback, click a cut seam or turn on **Show cut parts** to restore removed sections, and use montage-wide **Undo** / **Redo**.
+- Drag clip edges to trim or add zooms directly on the aligned **Zoom** track. This counts only for the montage; the clips themselves never change.
 - Each clip starts with the streamer's name. Type another text, or turn the names off.
 - Choose **Horizontal 16:9** (standard) or **Vertical 9:16**. This doesn't change the setting for your short videos.
 
-**Make montage** creates the video. All clips get about the same loudness. A 10-minute montage took 3 minutes on our test PC.
+**Make montage** creates the video in `videos/final/montages/` with a clean date-first filename. All clips get about the same loudness. A 10-minute montage took 3 minutes on our test PC.
 
 ### 5. Audio — tune the radio
 
@@ -149,9 +150,15 @@ Then go back to Montage or Preview to make the video.
 
 ### 6. Ready to post — meet the fixer
 
+Finished videos are saved with clean date-first names in `videos/final/clips/` and `videos/final/montages/`. When you mark a video as posted, Roman moves it (and its cover image) into `videos/final/posted/`. If you have older files sitting directly in `videos/final/`, click **Organize old files** (or **Settings / Paths → Storage → Organize finished videos**) to sort them safely and move legacy/duplicate files into `videos/final/archive/`.
+
 For a montage, the description already has a credit and link for every streamer, and YouTube chapters when there are enough clips.
 
-Copy the title and description, post the video yourself, then choose **Mark as posted**. Roman never posts from the app on its own.
+- **Filter and track:** switch between **To post**, **Posted**, and **All**, search by title, streamer, or filename, filter by **Clips** / **Montages** or missing platform, and check `YT` / `TT` / `IG` status pills on every card.
+- **Copy and upload:** copy the **Title** and **Description** for YouTube, or click **Copy for TikTok / IG** for one combined caption + hashtags. Open **YouTube Studio**, **TikTok**, or **Instagram** straight from the page.
+- **Cover frame and file actions:** pause on any frame and click **Save cover frame** (`<video>_cover.jpg`), jump back with **Edit in Preview** / **Edit in Montage**, **Rename file**, or **Delete file**.
+
+Then click **Mark as posted**. Roman never posts from the app on its own.
 
 ### Before you post other people's clips
 
@@ -212,6 +219,10 @@ roman/
    ├─ cut/                  Cut videos and their subtitle text
    ├─ ready/                Videos from the automatic pipeline
    └─ final/                Finished videos and montages
+      ├─ clips/             Unposted finished clips
+      ├─ montages/          Unposted finished montages
+      ├─ posted/            Videos moved here after marking as posted
+      └─ archive/           Legacy or duplicate files moved by Organize old files
 ```
 
 Created on use and ignored by git: `.venv/`, `data/`, `logs/`, `videos/*`, `config/config.json`, `Roman.lnk`.

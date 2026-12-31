@@ -1,6 +1,6 @@
 (() => {
   const D = window.romanDraw;
-  const state = { data: null, target: null, bound: false, visible: false, selected: null, saving: Promise.resolve(true), saveTimer: 0, dirty: false, turn: 0, language: '', gains: {}, chosen: [], adding: false, dragged: null, deleteArmed: false, seeking: false };
+  const state = { data: null, target: null, bound: false, visible: false, selected: null, saving: Promise.resolve(true), saveTimer: 0, dirty: false, turn: 0, language: '', gains: {}, chosen: [], adding: false, dragged: null, deleteArmed: false };
 
   const i18n = {
     en: {
@@ -57,6 +57,7 @@
       'load_error': 'The montage could not be opened: {error}',
       'untitled': 'Montage without a title',
       'first_title': 'My montage',
+      'now_playing': 'Clip {index} of {total} · {name}',
     },
     id: {
       'title': 'Montase',
@@ -112,6 +113,7 @@
       'load_error': 'Montasenya tidak bisa dibuka: {error}',
       'untitled': 'Montase tanpa judul',
       'first_title': 'Montaseku',
+      'now_playing': 'Clip {index} dari {total} · {name}',
     },
   };
 
@@ -151,10 +153,10 @@
         <section class="panel studio-player" aria-label="">
           <div class="preview-stage" id="montage-stage"><canvas class="preview-canvas hidden"></canvas></div>
           <div class="preview-transport">
-            <input id="montage-seek" type="range" min="0" max="0" step="0.01" value="0" class="slider">
             <div class="flex items-center gap-gutter-md">
               <button id="montage-play" type="button" class="btn-primary preview-play"></button>
-              <span id="montage-time" class="small-note mono flex-1"></span>
+              <span id="montage-time" class="small-note mono shrink-0"></span>
+              <span id="montage-now" class="small-note flex-1 truncate"></span>
               <button id="montage-mute" type="button" class="btn-ghost"></button>
             </div>
           </div>
@@ -186,7 +188,6 @@
     $('montage-note').textContent = '';
     $('page-montage').querySelectorAll('[data-text]').forEach((el) => { el.textContent = t(el.dataset.text); });
     $('page-montage').querySelectorAll('[data-shape]').forEach((el) => { el.textContent = t(`shape_${el.dataset.shape}`); });
-    $('montage-seek').setAttribute('aria-label', t('position'));
     $('page-montage').querySelector('.studio-player').setAttribute('aria-label', t('preview'));
     playState();
     muteState();
@@ -203,29 +204,18 @@
   }
 
   function showTime(time) {
-    if (!state.seeking) $('montage-seek').value = String(time);
     $('montage-time').textContent = `${D.clock(time)} / ${D.clock(player.length)}`;
     const item = player.item;
-    if (item && item.key === state.selected) editor.setTime(player.video.currentTime);
-  }
-
-  function sourceTime() {
-    const item = player.item;
-    return item ? D.clamp(player.sourceAt(item, player.time - player.offsets[player.index]), 0, item.duration) : 0;
-  }
-
-  function seekInClip(at) {
-    const index = player.items.findIndex((item) => item.key === state.selected);
-    if (index < 0) return;
-    const item = player.items[index];
-    player.pause();
-    player.seek(player.offsets[index] + player.localAt(item, D.clamp(at, item.start, item.end - 0.02)));
-    editor.setTime(at);
+    if (item) {
+      $('montage-now').textContent = t('now_playing', { index: player.index + 1, total: player.items.length, name: item.name });
+      editor.setTime(player.video.currentTime);
+    } else {
+      $('montage-now').textContent = '';
+    }
   }
 
   function select(key, go = true) {
     state.selected = key;
-    editor.clear();
     renderList();
     editor.render();
     const index = player.items.findIndex((item) => item.key === key);
@@ -282,7 +272,6 @@
 
   function count() {
     $('montage-count').textContent = `${t('count', { count: items().length, time: D.clock(player.length) })} · ${t('clips_note')}`;
-    $('montage-seek').max = String(player.length);
   }
 
   function applyGains() {
@@ -361,13 +350,13 @@
     renderList();
   }
 
-  function editClip(patch, done) {
-    const item = shown(state.selected);
-    const kept = recipe().items.find((entry) => entry.key === state.selected);
+  function editClipByKey(key, patch, done, skipSave = false) {
+    const item = shown(key);
+    const kept = recipe().items.find((entry) => entry.key === key);
     if (!item || !kept) return;
     kept.length = item.duration;
     if (patch.trim) { kept.trim = patch.trim; Object.assign(item, patch.trim); delete item.kept; }
-    if (patch.cuts) {
+    if (patch.cuts !== undefined) {
       if (patch.cuts.length) kept.cuts = patch.cuts; else delete kept.cuts;
       item.cuts = patch.cuts;
       delete item.kept;
@@ -378,7 +367,7 @@
     player.measure();
     player.draw();
     count();
-    if (done) save(150);
+    if (done && !skipSave) save(150);
   }
 
   function openAdd(asNew) {
@@ -439,6 +428,7 @@
         await flush();
         await apiCall('delete_montage', state.data.target);
         toast(t('deleted'), 'success');
+        editor.resetHistory();
         await load(null);
       } catch (e) { toast(String(e.message || e), 'error'); }
     },
@@ -449,20 +439,17 @@
     player = new window.romanPlayer.RomanPlayer($('montage-stage'), {
       onTime: showTime,
       onState: playState,
-      onItem: (item) => { if (item.key !== state.selected) { state.selected = item.key; editor.clear(); renderList(); editor.render(); } },
+      onItem: (item) => { if (item.key !== state.selected) { state.selected = item.key; renderList(); editor.render(); } },
       onError: (error) => toast(t('play_error', { error }), 'error'),
     });
-    editor = window.romanClipEditor.create($('montage-editor'), {
-      getClip: () => {
-        const item = shown(state.selected);
-        if (!item || item.missing) return null;
-        const { width, height, zoom_limits, trim_least } = state.data.timeline;
-        return { ...item, zoom_limits, trim_least, faceOn: item.face.on && height > width, setFace: (face) => { items().filter((other) => other.streamer && other.streamer === item.streamer).forEach((other) => { if (!other.face.box) other.face = { ...face, on: false }; }); item.face = { ...item.face, box: face.box }; } };
-      },
-      change: editClip,
-      seek: seekInClip,
-      time: sourceTime,
-      video: () => player.video,
+    editor = window.romanMontageTimeline.create($('montage-editor'), {
+      getItems: () => items(),
+      getPlayer: () => player,
+      getSelectedKey: () => state.selected,
+      onSelectClip: select,
+      editClipByKey: (key, patch, done) => editClipByKey(key, patch, done, false),
+      getMeta: () => state.data.timeline || { width: 1920, height: 1080, zoom_limits: { least: 1.2, most: 4, standard: 1.5, soft: 2.5, seconds: 0.5, count: 12 }, trim_least: 1 },
+      isVisible: () => state.visible,
       toast,
     });
     const page = $('page-montage');
@@ -510,7 +497,7 @@
       if (e.target.value.trim()) entry.label = e.target.value; else delete entry.label;
       save(600);
     });
-    $('montage-target').addEventListener('change', async (e) => { const next = e.target.value; await flush(); state.selected = null; load(next); });
+    $('montage-target').addEventListener('change', async (e) => { const next = e.target.value; await flush(); state.selected = null; editor.resetHistory(); load(next); });
     $('montage-title').addEventListener('input', (e) => { recipe().title = e.target.value; save(600); });
     $('montage-title').addEventListener('change', () => save());
     $('montage-labels').addEventListener('change', (e) => { recipe().labels = e.target.checked; save(); });
@@ -519,8 +506,6 @@
     $('montage-play').addEventListener('click', () => player.toggle());
     $('montage-stage').addEventListener('click', () => player.toggle());
     $('montage-mute').addEventListener('click', () => { player.setMuted(!player.muted); muteState(); });
-    $('montage-seek').addEventListener('input', (e) => { state.seeking = true; player.seek(Number(e.target.value)); });
-    $('montage-seek').addEventListener('change', () => { state.seeking = false; });
     $('clips-search').addEventListener('input', renderAdd);
     $('clips-list').addEventListener('change', (e) => {
       const { clip } = e.target.dataset;
