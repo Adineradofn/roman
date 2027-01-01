@@ -552,12 +552,20 @@ def _voices(clip_id, data):
     return {**look.clean_voices(data.get("voices")), "url": _file_url(voices_only.voices_file(clip_id, CUT_DIR)) if ready else None}
 
 
+def _preview_url(source):
+    if _load_config_value("preview_proxies", "off", ("on", "off")) == "on":
+        proxy = look.ensure_preview_proxy(source)
+        if proxy is not None:
+            return _file_url(proxy)
+    return _file_url(source)
+
+
 def _timeline_item(key, clip_id, data, hook, **details):
     duration = float(data.get("duration") or 0)
     part = look.played_part(data)
     return {
         "key": key, "clip": clip_id, "name": _clip_label(clip_id), "streamer": _streamer(clip_id), "duration": duration,
-        "url": _file_url(look.cut_paths(CUT_DIR, clip_id)[0]), "start": part["start"], "end": part["end"],
+        "url": _preview_url(look.cut_paths(CUT_DIR, clip_id)[0]), "start": part["start"], "end": part["end"],
         "cuts": part["cuts"], "kept": part["kept"], "kept_duration": part["duration"],
         "captions": look.shown_captions(data), "all_captions": look.all_captions(data),
         "version": data.get("created_at"), "edited": "captions" in data,
@@ -655,6 +663,7 @@ class Api:
         self.process_args = None
         self.release = None
         self._lock = threading.Lock()
+        threading.Thread(target=storage.cleanup_temp, daemon=True).start()
 
     def _snapshot_job(self):
         with self._lock:
@@ -764,6 +773,8 @@ class Api:
             "cut_mode": ("none", "silence", "interesting"),
             "interesting_method": ("analysis", "audio"),
             "subtitles_in": ("english", "spoken"),
+            "subtitle_preset": ("none", "fps", "valorant"),
+            "isolate_voice_subs": ("on", "off"),
             "whisper_model": ("small", "medium", "large-v3-turbo"),
             "clip_length": ("short", "medium", "long"),
         }
@@ -774,6 +785,11 @@ class Api:
             return {"ok": False, "error": UNKNOWN_CHOICE}
         saved = _save_config_value(key, val)
         return {"ok": True, key: saved}
+
+    def set_subtitle_custom_words(self, text):
+        cleaned = str(text or "").strip()[:300]
+        saved = _save_config_value("subtitle_custom_words", cleaned)
+        return {"ok": True, "subtitle_custom_words": saved}
 
     def get_dashboard(self):
         c = _counts()
@@ -820,6 +836,9 @@ class Api:
             "cut_mode": _load_config_value("cut_mode", "none", ("none", "silence", "interesting")),
             "interesting_method": _load_config_value("interesting_method", "analysis", ("analysis", "audio")),
             "subtitles_in": _load_config_value("subtitles_in", "english", ("english", "spoken")),
+            "subtitle_preset": _load_config_value("subtitle_preset", "none", ("none", "fps", "valorant")),
+            "subtitle_custom_words": str(_read_json_file(CONFIG_FILE)["data"].get("subtitle_custom_words") or "") if isinstance(_read_json_file(CONFIG_FILE).get("data"), dict) else "",
+            "isolate_voice_subs": _load_config_value("isolate_voice_subs", "off", ("on", "off")),
             "whisper_model": _load_config_value("whisper_model", "small", ("small", "medium", "large-v3-turbo")),
             "clip_length": _load_config_value("clip_length", "medium", ("short", "medium", "long")),
             "job": self._snapshot_job(),
@@ -845,6 +864,9 @@ class Api:
             "cut_mode": _load_config_value("cut_mode", "none", ("none", "silence", "interesting")),
             "interesting_method": _load_config_value("interesting_method", "analysis", ("analysis", "audio")),
             "subtitles_in": _load_config_value("subtitles_in", "english", ("english", "spoken")),
+            "subtitle_preset": _load_config_value("subtitle_preset", "none", ("none", "fps", "valorant")),
+            "subtitle_custom_words": str(_read_json_file(CONFIG_FILE)["data"].get("subtitle_custom_words") or "") if isinstance(_read_json_file(CONFIG_FILE).get("data"), dict) else "",
+            "isolate_voice_subs": _load_config_value("isolate_voice_subs", "off", ("on", "off")),
             "whisper_model": _load_config_value("whisper_model", "small", ("small", "medium", "large-v3-turbo")),
             "clip_length": _load_config_value("clip_length", "medium", ("short", "medium", "long")),
             "job": self._snapshot_job(),
@@ -1036,12 +1058,17 @@ class Api:
             return {"ok": False, "error": "This font was moved or deleted. Choose another one, or add it again."}
         return {"ok": True, "data": base64.b64encode(path.read_bytes()).decode("ascii")}
 
-    def draw_hook(self, text, font_id="", size=None, color="", orientation=""):
+    def draw_hook(self, text, font_id="", size=None, color="", orientation="", align="center", outline="medium", bold=True, box=False):
         """Return the hook exactly as the renderer draws it."""
         try:
             width, _ = look.target_dimensions(orientation or _load_config_value("video_orientation", "vertical", ("vertical", "horizontal")))
             size = look.clean_size(size, "hook_size")
-            image = look.draw_hook(look.clean_hook({"text": text})["text"], width, size, fonts.find(font_id), look.clean_style({"hook_color": color})["hook_color"])
+            cleaned = look.clean_hook({"text": text, "align": align, "outline": outline, "bold": bold, "box": box})
+            h_outline = cleaned.get("outline", "medium")
+            image = look.draw_hook(
+                cleaned["text"], width, size, fonts.find(font_id), look.clean_style({"hook_color": color})["hook_color"],
+                align=cleaned.get("align", "center"), outline=h_outline, bold=cleaned.get("bold", True), box=cleaned.get("box", False),
+            )
             if image is None:
                 return {"ok": True, "image": None}
             buffer = io.BytesIO()
@@ -1049,7 +1076,7 @@ class Api:
             return {
                 "ok": True,
                 "image": "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"),
-                "pad": look.image_pad(size),
+                "pad": look.image_pad(size, h_outline),
             }
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
@@ -1179,6 +1206,9 @@ class Api:
             "sizes": look.SIZES,
             "music_library": sound.music_library(),
             "look_presets": _load_look_presets(),
+            "subtitle_preset": _load_config_value("subtitle_preset", "none", ("none", "fps", "valorant")),
+            "subtitle_custom_words": str(_read_json_file(CONFIG_FILE)["data"].get("subtitle_custom_words") or "") if isinstance(_read_json_file(CONFIG_FILE).get("data"), dict) else "",
+            "isolate_voice_subs": _load_config_value("isolate_voice_subs", "off", ("on", "off")),
             "job": self._snapshot_job(),
         }
 
@@ -1307,6 +1337,25 @@ class Api:
         target = gpu if (enabled and gpu) else "libx264"
         saved = _save_config_value("ffmpeg_encoder", target)
         return {"ok": True, "ffmpeg_encoder": saved, "gpu_encoder": gpu}
+
+    def set_preview_proxies(self, enabled):
+        saved = _save_config_value("preview_proxies", "on" if enabled else "off")
+        return {"ok": True, "preview_proxies": saved == "on"}
+
+    def list_montage_backups(self, montage_id):
+        try:
+            return {"ok": True, "backups": montages.list_backups(montage_id)}
+        except ValueError:
+            return {"ok": False, "error": UNKNOWN_CHOICE}
+
+    def restore_montage_backup(self, montage_id, backup_id):
+        if self._snapshot_job()["busy"]:
+            return {"ok": False, "error": BUSY}
+        try:
+            recipe = montages.restore_backup(montage_id, backup_id)
+            return {"ok": True, "recipe": recipe}
+        except (ValueError, OSError):
+            return {"ok": False, "error": UNKNOWN_CHOICE}
 
     def add_sound(self, kind):
         """Let the user pick a music file or a recording."""
@@ -1619,6 +1668,7 @@ class Api:
             "whisper_models": speech_model.list_installed(),
             "gpu_encoder": look.detect_gpu_encoder(),
             "ffmpeg_encoder": _load_config_value("ffmpeg_encoder", "libx264", tuple(look.ENCODER_FLAGS.keys())),
+            "preview_proxies": _load_config_value("preview_proxies", "off", ("on", "off")) == "on",
             "paths": {
                 "BASE_DIR": str(BASE_DIR),
                 "videos/raw": str(RAW_DIR),
@@ -1855,6 +1905,8 @@ class Api:
         if not links:
             return {"ok": False, "error": "Paste a link first."}
         extra = {"then": self._process_pending_files} if auto_process else {}
+        if mode == "full":
+            return self._start_add("links_full", links, "Download links", **extra)
         if mode in ("silence", "whole"):
             _save_config_value("cut_mode", "silence" if mode == "silence" else "none")
             return self._start_add("links_full", links, "Download links", **extra)

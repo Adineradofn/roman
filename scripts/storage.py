@@ -1,5 +1,6 @@
 """What takes space, and which files can go. Nothing is deleted that a montage or a video still needs."""
 
+import shutil
 import time
 
 try:
@@ -8,13 +9,30 @@ try:
     import render_look as look
     import runtime
     import sound
-    from fetch import RAW_DIR, READY_DIR, find_state_key, load_state
+    import speak
+    from fetch import BASE_DIR, RAW_DIR, READY_DIR, find_state_key, load_state
 except ImportError:
-    from scripts import finish, montages, runtime, sound
+    from scripts import finish, montages, runtime, sound, speak
     from scripts import render_look as look
-    from scripts.fetch import RAW_DIR, READY_DIR, find_state_key, load_state
+    from scripts.fetch import BASE_DIR, RAW_DIR, READY_DIR, find_state_key, load_state
 
 SOUND_KEEP_SECONDS = 3600
+SEGMENT_KEEP_SECONDS = 7 * 24 * 3600
+SCAN_DIR = BASE_DIR / "data" / "scan"
+CACHE_SEGMENTS_DIR = BASE_DIR / "data" / "cache" / "segments"
+
+
+def cleanup_temp():
+    """Remove leftover scan temps and stale montage segment caches."""
+    shutil.rmtree(SCAN_DIR, ignore_errors=True)
+    if CACHE_SEGMENTS_DIR.is_dir():
+        cutoff = time.time() - SEGMENT_KEEP_SECONDS
+        for path in CACHE_SEGMENTS_DIR.glob("*.mov"):
+            try:
+                if path.stat().st_mtime < cutoff:
+                    path.unlink(missing_ok=True)
+            except OSError:
+                continue
 
 
 def _size(folder):
@@ -47,7 +65,19 @@ def removable():
     for path in sorted(sound.FILES_DIR.glob("*")) if sound.FILES_DIR.is_dir() else []:
         if path.is_file() and path.name not in used and time.time() - path.stat().st_mtime > SOUND_KEEP_SECONDS:
             found[f"sound/{path.name}"] = ("sound", path.name, [path])
+    proxies = [path for path in sorted(look.PROXY_DIR.glob("*.mp4")) if path.is_file()] if look.PROXY_DIR.is_dir() else []
+    if proxies:
+        found["cache/proxies"] = ("cache", "Preview proxies", proxies)
+    segments = [path for path in sorted(CACHE_SEGMENTS_DIR.glob("*.mov")) if path.is_file()] if CACHE_SEGMENTS_DIR.is_dir() else []
+    if segments:
+        found["cache/segments"] = ("cache", "Montage render cache", segments)
+    if speak.installed():
+        found["tools/voice_pack"] = ("tools", "Kokoro voice pack", [speak.folder()])
     return found
+
+
+def _path_size(path):
+    return _size(path) if path.is_dir() else path.stat().st_size
 
 
 def overview():
@@ -57,7 +87,7 @@ def overview():
             "sound": _size(sound.FILES_DIR), "tools": _size(runtime.whisper_home()),
         },
         "items": [
-            {"id": key, "kind": kind, "name": name, "size": sum(path.stat().st_size for path in files)}
+            {"id": key, "kind": kind, "name": name, "size": sum(_path_size(path) for path in files)}
             for key, (kind, name, files) in removable().items()
         ],
     }
@@ -72,8 +102,12 @@ def delete(chosen):
             continue
         for path in allowed[key][2]:
             try:
-                size = path.stat().st_size
-                path.unlink()
+                if path.is_dir():
+                    size = _size(path)
+                    shutil.rmtree(path)
+                else:
+                    size = path.stat().st_size
+                    path.unlink()
                 freed += size
             except OSError:
                 stayed += 1

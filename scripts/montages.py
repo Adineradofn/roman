@@ -22,6 +22,8 @@ except ImportError:
     from scripts.fetch import BASE_DIR
 
 MONTAGE_DIR = BASE_DIR / "data" / "montages"
+BACKUP_DIR = MONTAGE_DIR / "_backups"
+MAX_BACKUPS = 5
 PREFIX = "montage-"
 MOST_CLIPS = 100
 LABEL_SECONDS = 3
@@ -91,9 +93,57 @@ def read(montage_id):
     return clean(data)
 
 
+def _save_backup(montage_id, source_path):
+    if not source_path.is_file():
+        return
+    try:
+        previous = source_path.read_text(encoding="utf-8")
+        folder = BACKUP_DIR / montage_id
+        folder.mkdir(parents=True, exist_ok=True)
+        existing = sorted(folder.glob("*.json"), key=lambda p: p.name, reverse=True)
+        if existing and existing[0].read_text(encoding="utf-8") == previous:
+            return
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        target = folder / f"{stamp}.json"
+        if target.exists():
+            target = folder / f"{stamp}-{uuid.uuid4().hex[:4]}.json"
+        target.write_text(previous, encoding="utf-8")
+        for old in sorted(folder.glob("*.json"), key=lambda p: p.name, reverse=True)[MAX_BACKUPS:]:
+            old.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def list_backups(montage_id):
+    _path(montage_id)
+    folder = BACKUP_DIR / montage_id
+    if not folder.is_dir():
+        return []
+    found = []
+    for path in sorted(folder.glob("*.json"), key=lambda p: p.name, reverse=True)[:MAX_BACKUPS]:
+        stem = path.stem
+        label = f"{stem[0:4]}-{stem[4:6]}-{stem[6:8]} {stem[9:11]}:{stem[11:13]}:{stem[13:15]}" if len(stem) >= 15 and stem[8] == "-" else stem
+        found.append({"id": path.name, "label": label})
+    return found
+
+
+def restore_backup(montage_id, backup_id):
+    _path(montage_id)
+    if not isinstance(backup_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]+\.json", backup_id):
+        raise ValueError(GONE)
+    target = (BACKUP_DIR / montage_id / backup_id).resolve()
+    if target.parent != (BACKUP_DIR / montage_id).resolve() or not target.is_file():
+        raise ValueError(GONE)
+    data = clean(json.loads(target.read_text(encoding="utf-8")))
+    with _lock:
+        _write(montage_id, {**data, "changed_at": now()})
+    return data
+
+
 def _write(montage_id, data):
     path = _path(montage_id)
     path.parent.mkdir(parents=True, exist_ok=True)
+    _save_backup(montage_id, path)
     part = path.with_suffix(".json.part")
     try:
         part.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

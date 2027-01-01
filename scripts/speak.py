@@ -14,8 +14,6 @@ import wave
 from functools import lru_cache
 from pathlib import Path
 
-import numpy as np
-
 try:
     import runtime
     import sound
@@ -155,12 +153,16 @@ def _words(british):
 
 @lru_cache(maxsize=1)
 def _guesser():
+    import numpy as np
+
     with np.load(folder() / "checkpoint20.npz") as saved:
         return {name: saved[name] for name in saved.files}
 
 
 def _guess(word, british):
     """Guess how an unknown word sounds from its letters, with a small network made for that."""
+    import numpy as np
+
     net = _guesser()
 
     def cell(x, h, side):
@@ -289,6 +291,7 @@ def clean_speed(speed):
 
 def speak(text, voice, speed, output, progress=lambda percent: None):
     """Write the text as speech to a .wav file and return its length in seconds."""
+    import numpy as np
     import onnxruntime
 
     voice = voice if voice in VOICES else STANDARD_VOICE

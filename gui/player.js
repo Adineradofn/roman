@@ -43,12 +43,16 @@
       this.labels = new Map();
       this.imageCache = new Map();
       this.selectedImage = null;
+      this.selectedHook = false;
       this.items = [];
       this.index = -1;
       this.time = 0;
       this.playing = false;
       this.muted = false;
       this.turn = 0;
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && this.playing) this.pause();
+      });
     }
 
     get length() { return this.offsets?.[this.items.length] || 0; }
@@ -150,12 +154,16 @@
       if (!mh?.text) return;
       const { hook_font: font, hook_size: size, hook_color: color } = this.timeline.style;
       const orientation = this.timeline.width > this.timeline.height ? 'horizontal' : 'vertical';
-      const key = JSON.stringify([mh.text, font, size, color, orientation]);
+      const align = mh.align || 'center';
+      const outline = mh.outline || 'medium';
+      const bold = mh.bold !== false;
+      const box = !!mh.box;
+      const key = JSON.stringify([mh.text, font, size, color, orientation, align, outline, bold, box]);
       this.montageHookKey = key;
       if (this.labels.has(key)) return;
       this.labels.set(key, {});
       try {
-        const r = await window.pywebview.api.draw_hook(mh.text, font, size, color, orientation);
+        const r = await window.pywebview.api.draw_hook(mh.text, font, size, color, orientation, align, outline, bold, box);
         if (!r?.image) return;
         const img = new Image();
         img.src = r.image;
@@ -187,6 +195,19 @@
       this.draw();
     }
 
+    setSelectedHook(on) {
+      this.selectedHook = !!on;
+      this.draw();
+    }
+
+    hookImage() {
+      const item = this.item;
+      const mh = this.timeline?.montage_hook;
+      const mhActive = mh?.text && (!mh.seconds || this.time < (mh.start || 0) + mh.seconds + (this.timeline.hook_fade || 0.4));
+      const label = mhActive ? this.labels.get(this.montageHookKey) : this.labels.get(item?.labelKey);
+      return label?.img ? label : null;
+    }
+
     refreshLook() {
       this.items.forEach((item) => this.loadLabel(item));
       this.loadMontageHook();
@@ -199,12 +220,16 @@
       if (!text) return;
       const { hook_font: font, hook_size: size, hook_color: color } = this.timeline.style;
       const orientation = this.timeline.width > this.timeline.height ? 'horizontal' : 'vertical';
-      const key = JSON.stringify([text, font, size, color, orientation]);
+      const align = item.hook.align || 'center';
+      const outline = item.hook.outline || 'medium';
+      const bold = item.hook.bold !== false;
+      const box = !!item.hook.box;
+      const key = JSON.stringify([text, font, size, color, orientation, align, outline, bold, box]);
       item.labelKey = key;
       if (this.labels.has(key)) return;
       this.labels.set(key, {});
       try {
-        const r = await window.pywebview.api.draw_hook(text, font, size, color, orientation);
+        const r = await window.pywebview.api.draw_hook(text, font, size, color, orientation, align, outline, bold, box);
         if (!r?.image) return;
         const img = new Image();
         img.src = r.image;
@@ -304,7 +329,7 @@
       cancelAnimationFrame(this.handle);
       const step = () => {
         if (!this.playing) return;
-        this.tick();
+        if (!document.hidden) this.tick();
         this.handle = requestAnimationFrame(step);
       };
       step();
@@ -436,7 +461,11 @@
         const fadeOut = item.fade_out ? Math.min(1, (seconds - past) / Math.min(item.fade_out, seconds / 2)) : 1;
         add('music', item, i, seconds, Math.max(0, place), volumes.music * item.volume / 100 * Math.max(0, Math.min(fadeIn, fadeOut)));
       });
-      (this.sound?.voices || []).forEach((item, i) => add('voice', item, i, item.seconds, Math.max(0, this.time - item.at), volumes.over * item.volume / 100));
+      (this.sound?.voices || []).forEach((item, i) => {
+        const vStart = item.start || 0;
+        const vLen = item.duration > 0 ? Math.min(this.length - item.at, item.duration) : Math.max(0, item.seconds - vStart);
+        add('voice', item, i, vLen, Math.max(0, vStart + (this.time - item.at)), volumes.over * item.volume / 100);
+      });
       this.extra.forEach((audio, key) => { if (!used.has(key)) { audio.pause(); this.extra.delete(key); } });
     }
 
@@ -470,11 +499,11 @@
       let hookTime;
       if (mhActive) {
         const mhLabel = this.labels.get(this.montageHookKey);
-        hookScene = { ...mh, image: mhLabel?.img ? mhLabel : null };
+        hookScene = { ...mh, image: mhLabel?.img ? mhLabel : null, selected: this.selectedHook };
         hookTime = this.time;
       } else {
         const label = this.labels.get(item.labelKey);
-        hookScene = { ...item.hook, image: label?.img ? label : null };
+        hookScene = { ...item.hook, image: label?.img ? label : null, selected: this.selectedHook };
         hookTime = this.localAt(item, video.currentTime);
       }
       const activeImages = (this.timeline.images || []).map((it, i) => ({ ...it, img: this.imageCache.get(it.file), selected: i === this.selectedImage })).filter((it) => it.img?.complete && it.img.naturalWidth);

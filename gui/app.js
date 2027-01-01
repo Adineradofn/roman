@@ -288,6 +288,8 @@
       'logs.subtitle': 'Tail local pipeline log. Filter is display-only.',
       'fetch.link_mode': 'For long videos',
       'fetch.link_mode_top5': 'Find best moments (choose clips)',
+      'fetch.link_mode_full': 'Download full video',
+      'fetch.link_uses_top': 'Uses the Speech & cut settings above.',
       'fetch.moments_top': 'Top {count}',
       'fetch.moments_clear': 'Clear',
       'fetch.link_mode_silence': 'Full video — cut silent parts',
@@ -367,6 +369,11 @@
       'process.model_small': 'Accuracy: Fast (small)',
       'process.model_medium': 'Accuracy: Balanced (medium)',
       'process.model_large-v3-turbo': 'Accuracy: Best (large-v3-turbo)',
+      'process.subtitle_preset': 'Game preset',
+      'process.preset_none': 'General',
+      'process.preset_valorant': 'FPS / Game',
+      'process.custom_words': 'Custom names / callouts',
+      'process.isolate_voice': 'Isolate voice before subtitles (noisy FPS)',
       'settings.whisper_sub': 'Higher accuracy catches more words but downloads a larger model once.',
       'settings.whisper_installed': 'Downloaded models',
       'settings.whisper_active': 'Active',
@@ -377,6 +384,9 @@
       'settings.gpu_on': 'Use {encoder} for 3–5× faster renders (falls back to CPU automatically).',
       'settings.gpu_none': 'No supported GPU encoder detected — using CPU (libx264).',
       'settings.gpu_saved': 'Render encoder set to {encoder}.',
+      'settings.proxy_title': '540p preview proxies (for 4K sources)',
+      'settings.proxy_sub': 'Uses lighter 540p copies while editing 4K/2K clips. Final export always uses the full-resolution original.',
+      'settings.proxy_saved': 'Preview proxy setting updated.',
       'job.Redetect subtitles': 'Re-detecting subtitles',
       'logs.filter_all': 'All',
       'logs.filter_error': 'Error',
@@ -467,6 +477,8 @@
       'storage.group_source': 'Original videos that are already processed. Without them, a video can\'t be processed again.',
       'storage.group_cut': 'Processed videos that are already finished. Without them, you can\'t edit the video again.',
       'storage.group_sound': 'Music and recordings that no video uses.',
+      'storage.group_cache': 'Temporary preview proxies and montage render cache.',
+      'storage.group_tools': 'Optional offline speech and voice packs.',
       'storage.nothing': 'There is nothing you can safely delete.',
       'storage.select': 'Select all',
       'storage.clear': 'Clear all',
@@ -735,6 +747,8 @@
       'logs.subtitle': 'Tampilkan log pipeline lokal. Filter hanya untuk tampilan.',
       'fetch.link_mode': 'Untuk video panjang',
       'fetch.link_mode_top5': 'Cari momen terbaik (pilih clip)',
+      'fetch.link_mode_full': 'Unduh video penuh',
+      'fetch.link_uses_top': 'Menggunakan pengaturan suara & potong di atas.',
       'fetch.moments_top': 'Top {count}',
       'fetch.moments_clear': 'Hapus semua',
       'fetch.link_mode_silence': 'Video penuh — potong bagian sunyi',
@@ -814,6 +828,11 @@
       'process.model_small': 'Akurasi: Cepat (small)',
       'process.model_medium': 'Akurasi: Seimbang (medium)',
       'process.model_large-v3-turbo': 'Akurasi: Terbaik (large-v3-turbo)',
+      'process.subtitle_preset': 'Preset game',
+      'process.preset_none': 'Umum',
+      'process.preset_valorant': 'FPS / Game',
+      'process.custom_words': 'Nama / callout khusus',
+      'process.isolate_voice': 'Pisahkan suara dari SFX game sebelum subtitle',
       'settings.whisper_sub': 'Akurasi lebih tinggi menangkap kata lebih tepat, tapi mengunduh model yang lebih besar sekali saja.',
       'settings.whisper_installed': 'Model yang terunduh',
       'settings.whisper_active': 'Aktif',
@@ -824,6 +843,9 @@
       'settings.gpu_on': 'Gunakan {encoder} agar render 3–5× lebih cepat (otomatis kembali ke CPU jika gagal).',
       'settings.gpu_none': 'Encoder GPU tidak ditemukan — memakai CPU (libx264).',
       'settings.gpu_saved': 'Encoder render diatur ke {encoder}.',
+      'settings.proxy_title': 'Proxy pratinjau 540p (untuk sumber 4K)',
+      'settings.proxy_sub': 'Memakai salinan 540p yang ringan saat mengedit clip 4K/2K. Hasil ekspor tetap memakai file asli resolusi penuh.',
+      'settings.proxy_saved': 'Pengaturan proxy pratinjau diperbarui.',
       'job.Redetect subtitles': 'Mendeteksi ulang subtitle',
       'logs.filter_all': 'Semua',
       'logs.filter_error': 'Error',
@@ -914,6 +936,8 @@
       'storage.group_source': 'Video asli yang sudah diproses. Tanpa file ini, videonya tidak bisa diproses lagi.',
       'storage.group_cut': 'Video yang sudah diproses dan sudah jadi. Tanpa file ini, videonya tidak bisa diedit lagi.',
       'storage.group_sound': 'Musik dan rekaman yang tidak dipakai video mana pun.',
+      'storage.group_cache': 'Cache proxy pratinjau dan segmen render montase sementara.',
+      'storage.group_tools': 'Paket suara offline opsional.',
       'storage.nothing': 'Tidak ada yang bisa dihapus dengan aman.',
       'storage.select': 'Pilih semua',
       'storage.clear': 'Kosongkan pilihan',
@@ -1618,7 +1642,7 @@
     const size = items.filter((item) => on.has(item.id)).reduce((sum, item) => sum + item.size, 0);
     box.innerHTML = `
       <div class="storage-bars">${Object.entries(folders).map(([key, bytes]) => `<div><span>${esc(t(`storage.${key}`))}</span><span class="mono">${esc(sizeText(bytes))}</span></div>`).join('')}</div>
-      ${items.length ? `<ul class="storage-list">${['source', 'cut', 'sound'].map((kind) => {
+      ${items.length ? `<ul class="storage-list">${['source', 'cut', 'sound', 'cache', 'tools'].map((kind) => {
         const list = items.filter((item) => item.kind === kind);
         return list.length ? `<li class="group">${esc(t(`storage.group_${kind}`))}</li>${list.map((item) => `<li><label class="check-row"><input type="checkbox" data-file="${esc(item.id)}" ${on.has(item.id) ? 'checked' : ''}><span class="flex-1 min-w-0">${esc(item.name)}</span><span class="mono small-note">${esc(sizeText(item.size))}</span></label></li>`).join('')}` : '';
       }).join('')}</ul>
@@ -1727,7 +1751,21 @@
               </select>
             </div>
           </div>
-          <label class="check-row mt-3"><input type="checkbox" id="add-auto-process" ${state.linkAutoProcess ? 'checked' : ''}><span>${esc(t('fetch.auto_process'))}</span></label>
+          <div class="grid grid-cols-3 gap-3 mt-3">
+            <div>
+              <label class="field-label" for="queue-sub-preset">${esc(t('process.subtitle_preset'))}</label>
+              <select id="queue-sub-preset" class="select">
+                <option value="none" ${(d.subtitle_preset || 'none') === 'none' ? 'selected' : ''}>${esc(t('process.preset_none'))}</option>
+                <option value="fps" ${d.subtitle_preset === 'fps' || d.subtitle_preset === 'valorant' ? 'selected' : ''}>${esc(t('process.preset_valorant'))}</option>
+              </select>
+            </div>
+            <div class="col-span-2">
+              <label class="field-label" for="queue-sub-words">${esc(t('process.custom_words'))}</label>
+              <input id="queue-sub-words" type="text" class="input" maxlength="300" value="${esc(d.subtitle_custom_words || '')}" placeholder="Your name, teammates, game terms...">
+            </div>
+          </div>
+          <label class="check-row mt-2"><input type="checkbox" id="queue-sub-isolate" ${d.isolate_voice_subs === 'on' ? 'checked' : ''}><span>${esc(t('process.isolate_voice'))}</span></label>
+          <label class="check-row mt-2"><input type="checkbox" id="add-auto-process" ${state.linkAutoProcess ? 'checked' : ''}><span>${esc(t('fetch.auto_process'))}</span></label>
         `, 'col-span-12')}
         ${panel(t('fetch.file_title'), t('fetch.file_sub'), `
           <button class="btn-primary add-choose" data-busy-disable data-action="add-videos"><span class="material-symbols-outlined text-[28px]">video_file</span>${esc(t('fetch.choose'))}</button>
@@ -1741,8 +1779,7 @@
               <label class="field-label" for="link-mode">${esc(t('fetch.link_mode'))}</label>
               <select id="link-mode" class="select">
                 <option value="top5" ${state.linkMode === 'top5' ? 'selected' : ''}>${esc(t('fetch.link_mode_top5'))}</option>
-                <option value="silence" ${state.linkMode === 'silence' ? 'selected' : ''}>${esc(t('fetch.link_mode_silence'))}</option>
-                <option value="whole" ${state.linkMode === 'whole' ? 'selected' : ''}>${esc(t('fetch.link_mode_whole'))}</option>
+                <option value="full" ${state.linkMode === 'full' || state.linkMode === 'silence' || state.linkMode === 'whole' ? 'selected' : ''}>${esc(t('fetch.link_mode_full'))}</option>
               </select>
             </div>
             <div>
@@ -1752,6 +1789,7 @@
               </select>
             </div>
           </div>
+          <p class="small-note mt-2">${esc(t('fetch.link_uses_top'))}</p>
           <div class="flex items-center gap-4 mt-3">
             <button class="btn-primary shrink-0" data-busy-disable data-action="fetch-links"><span class="material-symbols-outlined text-[18px]">download</span>${esc(t('fetch.fetch_links'))}</button>
             <p class="small-note">${esc(t('fetch.link_note'))}</p>
@@ -1823,6 +1861,18 @@
     });
     p.querySelector('#queue-whisper-model')?.addEventListener('change', async (e) => {
       const r = await apiCall('set_cut_option', 'whisper_model', e.target.value);
+      if (r?.ok === false) toast(r.error || t('common.failed'), 'error');
+    });
+    p.querySelector('#queue-sub-preset')?.addEventListener('change', async (e) => {
+      const r = await apiCall('set_cut_option', 'subtitle_preset', e.target.value);
+      if (r?.ok === false) toast(r.error || t('common.failed'), 'error');
+    });
+    p.querySelector('#queue-sub-words')?.addEventListener('change', async (e) => {
+      const r = await apiCall('set_subtitle_custom_words', e.target.value);
+      if (r?.ok === false) toast(r.error || t('common.failed'), 'error');
+    });
+    p.querySelector('#queue-sub-isolate')?.addEventListener('change', async (e) => {
+      const r = await apiCall('set_cut_option', 'isolate_voice_subs', e.target.checked ? 'on' : 'off');
       if (r?.ok === false) toast(r.error || t('common.failed'), 'error');
     });
     p.querySelector('#add-auto-process')?.addEventListener('change', (e) => { state.linkAutoProcess = e.target.checked; });
@@ -2570,6 +2620,10 @@
               <label class="check-row"><input type="checkbox" id="settings-gpu" ${d.gpu_encoder ? '' : 'disabled'} ${d.gpu_encoder && d.ffmpeg_encoder !== 'libx264' ? 'checked' : ''}><span>${esc(t('settings.gpu_title'))}</span></label>
               <p class="small-note mt-1">${esc(d.gpu_encoder ? t('settings.gpu_on', { encoder: d.gpu_encoder }) : t('settings.gpu_none'))}</p>
             </div>
+            <div class="mt-3">
+              <label class="check-row"><input type="checkbox" id="settings-proxies" ${d.preview_proxies ? 'checked' : ''}><span>${esc(t('settings.proxy_title'))}</span></label>
+              <p class="small-note mt-1">${esc(t('settings.proxy_sub'))}</p>
+            </div>
             <div class="settings-action mt-4">
               <div class="min-w-0">
                 <p class="font-semibold">${esc(t('tutorial.btn'))}</p>
@@ -2649,6 +2703,10 @@
     p.querySelector('#settings-gpu')?.addEventListener('change', async (e) => {
       const r = await apiCall('set_gpu_acceleration', e.target.checked);
       if (r?.ok) toast(t('settings.gpu_saved', { encoder: r.ffmpeg_encoder }), 'success');
+    });
+    p.querySelector('#settings-proxies')?.addEventListener('change', async (e) => {
+      const r = await apiCall('set_preview_proxies', e.target.checked);
+      if (r?.ok) toast(t('settings.proxy_saved'), 'success');
     });
     p.querySelector('[data-action="open-tutorial"]').addEventListener('click', () => openTutorial(0));
     p.querySelector('[data-action="refresh-settings"]').addEventListener('click', loadSettings);

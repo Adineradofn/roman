@@ -19,6 +19,7 @@
       'track_music': 'Music',
       'track_voice': 'Voice',
       'track_images': 'Images',
+      'track_text': 'Text',
       'fit': 'Fit',
       'zoom_in_tl': 'Zoom in timeline',
       'zoom_out_tl': 'Zoom out timeline',
@@ -63,6 +64,7 @@
       'track_music': 'Musik',
       'track_voice': 'Suara',
       'track_images': 'Gambar',
+      'track_text': 'Teks',
       'fit': 'Pas',
       'zoom_in_tl': 'Perbesar timeline',
       'zoom_out_tl': 'Perkecil timeline',
@@ -103,14 +105,16 @@
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const icon = (name, size = 16) => `<span class="material-symbols-outlined text-[${size}px]" aria-hidden="true">${name}</span>`;
 
-  function create(root, { getItems, getPlayer, getSelectedKey, onSelectClip, editClipByKey, getMeta, isVisible, toast, getSound, onSoundChange, onSoundDelete, onSoundSplit, getImages, onImageChange, onImageDelete, onImageSplit, onSelectImage, onRestoreAll }) {
+  function create(root, { getItems, getPlayer, getSelectedKey, onSelectClip, onMoveClip, editClipByKey, getMeta, isVisible, toast, getSound, onSoundChange, onSoundDelete, onSoundSplit, onDropAudio, getImages, onImageChange, onImageDelete, onImageSplit, onSelectImage, getHook, onHookChange, onHookDelete, onSelectHook, onRestoreAll }) {
     let selectedSeg = null;
     let selectedSeam = null;
     let selectedZoom = null;
     let selectedAudio = null;
     let selectedImage = null;
+    let selectedHook = false;
     let audioTabOn = false;
     let imageTabOn = false;
+    let textTabOn = false;
     let showCuts = false;
     let zoomScale = 1;
     let splitsByKey = new Map();
@@ -146,6 +150,7 @@
           <div class="mt-track-label mt-audio-row" data-text="track_music" hidden></div>
           <div class="mt-track-label mt-audio-row" data-text="track_voice" hidden></div>
           <div class="mt-track-label mt-image-row" data-text="track_images" hidden></div>
+          <div class="mt-track-label mt-text-row" data-text="track_text" hidden></div>
         </div>
         <div class="mt-viewport">
           <div class="mt-canvas">
@@ -155,6 +160,7 @@
             <div class="mt-track mt-music-track mt-audio-row" data-mt-scrub hidden></div>
             <div class="mt-track mt-voice-track mt-audio-row" data-mt-scrub hidden></div>
             <div class="mt-track mt-images-track mt-image-row" data-mt-scrub hidden></div>
+            <div class="mt-track mt-text-track mt-text-row" data-mt-scrub hidden></div>
             <div class="mt-playhead" aria-hidden="true"></div>
           </div>
         </div>
@@ -183,6 +189,7 @@
     const musicTrack = find('.mt-music-track');
     const voiceTrack = find('.mt-voice-track');
     const imagesTrack = find('.mt-images-track');
+    const textTrack = find('.mt-text-track');
     const playhead = find('.mt-playhead');
 
     function activeItems() {
@@ -630,7 +637,8 @@
         }).join('');
         voiceTrack.innerHTML = (snd.voices || []).map((v, i) => {
           const isSel = selectedAudio && selectedAudio.skind === 'voices' && selectedAudio.sidx === i;
-          return `<div class="mt-audio-block mt-voice-block${isSel ? ' selected' : ''}" data-skind="voices" data-sidx="${i}" style="left:${pct(v.at)};width:${widthPct(v.at, v.at + v.seconds)}"><span>${esc(v.name)}</span></div>`;
+          const vEnd = v.duration > 0 ? Math.min(total, v.at + v.duration) : Math.min(total, v.at + Math.max(0.1, v.seconds - (v.start || 0)));
+          return `<div class="mt-audio-block mt-voice-block${isSel ? ' selected' : ''}" data-skind="voices" data-sidx="${i}" style="left:${pct(v.at)};width:${widthPct(v.at, Math.max(v.at + 0.1, vEnd))}"><i class="mt-edge" data-edge="start"></i><span>${esc(v.name)}</span><i class="mt-edge" data-edge="end"></i></div>`;
         }).join('');
       }
       const imgs = getImages?.() || [];
@@ -638,6 +646,18 @@
       root.querySelectorAll('.mt-image-row').forEach((el) => { el.hidden = !showImgs; });
       if (showImgs) {
         imagesTrack.innerHTML = imgs.map((im, i) => `<div class="mt-audio-block mt-image-block${selectedImage === i ? ' selected' : ''}" data-img-idx="${i}" style="left:${pct(im.start)};width:${widthPct(im.start, Math.max(im.start + 0.1, im.end))}"><i class="mt-edge" data-edge="start"></i><span>${esc(im.name)}</span><i class="mt-edge" data-edge="end"></i></div>`).join('');
+      }
+      const hook = getHook?.();
+      const showText = !!(textTabOn || hook?.text);
+      root.querySelectorAll('.mt-text-row').forEach((el) => { el.hidden = !showText; });
+      if (showText && textTrack) {
+        if (hook?.text) {
+          const hs = Number(hook.start || 0);
+          const he = hook.seconds > 0 ? Math.min(total, hs + Number(hook.seconds)) : total;
+          textTrack.innerHTML = `<div class="mt-audio-block mt-text-block${selectedHook ? ' selected' : ''}" data-hook-block="1" style="left:${pct(hs)};width:${widthPct(hs, Math.max(hs + 0.1, he))}"><i class="mt-edge" data-edge="start"></i><span>${esc(hook.text)}</span><i class="mt-edge" data-edge="end"></i></div>`;
+        } else {
+          textTrack.innerHTML = '';
+        }
       }
     }
 
@@ -719,7 +739,7 @@
       toggleBtn.classList.toggle('active', showCuts);
       find('#mt-show-cuts').textContent = cutCount ? t('show_cuts_count', { count: cutCount }) : t('show_cuts');
 
-      const segCanCut = (selectedSeg && !selectedSeg.removed) || selectedAudio !== null || selectedImage !== null;
+      const segCanCut = (selectedSeg && !selectedSeg.removed) || selectedAudio !== null || selectedImage !== null || selectedHook;
       const canRestore = !!selectedSeam || !!selectedSeg?.removed;
       find('[data-mt="cut"]').hidden = !segCanCut;
       find('[data-mt="restore"]').hidden = !canRestore;
@@ -740,8 +760,9 @@
 
     const actions = {
       split: () => {
-        if (selectedAudio?.skind === 'music') {
-          const item = getSound?.()?.music?.[selectedAudio.sidx];
+        if (selectedAudio?.skind === 'music' || selectedAudio?.skind === 'voices') {
+          const kind = selectedAudio.skind;
+          const item = getSound?.()?.[kind]?.[selectedAudio.sidx];
           const at = getPlayer().time;
           if (!item) return;
           const total = item.duration > 0 ? item.duration : item.loop ? lastLayout.length - item.at : Math.max(0, item.seconds - (item.start || 0));
@@ -749,9 +770,10 @@
           if (at <= item.at + 0.25 || at >= end - 0.25) { toast(t('split_edge'), 'info'); return; }
           const firstDur = Number((at - item.at).toFixed(2));
           const secondDur = Number((end - at).toFixed(2));
-          const second = { ...item, at: Number(at.toFixed(2)), start: Number(((item.start || 0) + firstDur).toFixed(2)), duration: secondDur, loop: false };
+          const firstPatch = kind === 'music' ? { duration: firstDur, loop: false } : { duration: firstDur };
+          const second = { ...item, at: Number(at.toFixed(2)), start: Number(((item.start || 0) + firstDur).toFixed(2)), duration: secondDur, ...(kind === 'music' ? { loop: false } : {}) };
           pushUndo();
-          onSoundSplit?.(selectedAudio.sidx, { duration: firstDur, loop: false }, second);
+          onSoundSplit?.(kind, selectedAudio.sidx, firstPatch, second);
           render();
           return;
         }
@@ -768,6 +790,7 @@
         splitAtPlayhead();
       },
       cut: () => {
+        if (selectedHook) { pushUndo(); onHookDelete?.(); selectedHook = false; onSelectHook?.(false); render(); return; }
         if (selectedAudio) { pushUndo(); onSoundDelete?.(selectedAudio.skind, selectedAudio.sidx); selectedAudio = null; render(); return; }
         if (selectedImage !== null) { pushUndo(); onImageDelete?.(selectedImage); selectedImage = null; onSelectImage?.(null); render(); return; }
         cutSelected();
@@ -840,6 +863,27 @@
         return;
       }
 
+      const hookNode = e.target.closest('[data-hook-block]');
+      if (hookNode) {
+        const hook = getHook?.();
+        if (hook?.text) {
+          selectedHook = true;
+          selectedImage = null;
+          selectedAudio = null;
+          selectedSeg = null;
+          selectedSeam = null;
+          selectedZoom = null;
+          onSelectHook?.(true);
+          onSelectImage?.(null);
+          const hs = Number(hook.start || 0);
+          const hd = hook.seconds > 0 ? Number(hook.seconds) : Math.max(0.5, lastLayout.length - hs);
+          drag = { kind: 'hook', edge: e.target.dataset.edge || 'all', fromX: xFromEvent(e), origStart: hs, origDur: hd, origSeconds: Number(hook.seconds || 0), moved: false };
+          canvas.setPointerCapture(e.pointerId);
+          render();
+        }
+        return;
+      }
+
       const imgNode = e.target.closest('[data-img-idx]');
       if (imgNode) {
         const idx = Number(imgNode.dataset.imgIdx);
@@ -872,7 +916,7 @@
           selectedZoom = null;
           onSelectImage?.(null);
           const origDur = item.duration > 0 ? item.duration : item.loop ? lastLayout.length - item.at : Math.max(0.2, item.seconds - (item.start || 0));
-          drag = { kind: 'audio', skind, sidx, edge: e.target.dataset.edge || 'all', fromX: xFromEvent(e), origAt: item.at || 0, origStart: item.start || 0, origDur, snap: snapshot(), moved: false };
+          drag = { kind: 'audio', skind, sidx, edge: e.target.dataset.edge || 'all', fromX: xFromEvent(e), origAt: item.at || 0, origStart: item.start || 0, origDur, origSeconds: item.seconds || 0, origLoop: !!item.loop, snap: snapshot(), moved: false };
           canvas.setPointerCapture(e.pointerId);
           render();
         }
@@ -914,7 +958,16 @@
           selectedSeg = seg;
           selectedSeam = null;
           selectedZoom = null;
+          selectedAudio = null;
+          selectedImage = null;
           onSelectClip(seg.clipKey, false);
+          if (onMoveClip && activeItems().length > 1) {
+            drag = { kind: 'reorder-clip', clipKey: seg.clipKey, clipIndex: seg.clipIndex, fromX: x, moved: false, targetIndex: seg.clipIndex };
+            canvas.setPointerCapture(e.pointerId);
+            renderTracks();
+            renderZoomChosen();
+            return;
+          }
         }
       } else {
         selectedSeg = null;
@@ -927,7 +980,7 @@
       canvas.setPointerCapture(e.pointerId);
       renderTracks();
       renderZoomChosen();
-      const segCanCut = (selectedSeg && !selectedSeg.removed) || selectedAudio !== null || selectedImage !== null;
+      const segCanCut = (selectedSeg && !selectedSeg.removed) || selectedAudio !== null || selectedImage !== null || selectedHook;
       const canRestore = !!selectedSeam || !!selectedSeg?.removed;
       find('[data-mt="cut"]').hidden = !segCanCut;
       find('[data-mt="restore"]').hidden = !canRestore;
@@ -961,6 +1014,23 @@
         return;
       }
 
+      if (drag.kind === 'hook') {
+        if (drag.edge === 'end') {
+          const nextDur = D.clamp(drag.origDur + delta, 0.5, Math.max(0.5, lastLayout.length - drag.origStart));
+          onHookChange?.({ seconds: Number(nextDur.toFixed(2)) }, false);
+        } else if (drag.edge === 'start') {
+          const clamped = D.clamp(delta, -drag.origStart, drag.origDur - 0.5);
+          const nextStart = Number(Math.max(0, drag.origStart + clamped).toFixed(2));
+          const nextDur = Number(Math.max(0.5, drag.origDur - clamped).toFixed(2));
+          onHookChange?.({ start: nextStart, seconds: drag.origSeconds > 0 ? nextDur : 0 }, false);
+        } else {
+          const nextStart = Number(D.clamp(drag.origStart + delta, 0, Math.max(0, lastLayout.length - 0.5)).toFixed(2));
+          onHookChange?.({ start: nextStart }, false);
+        }
+        renderTracks();
+        return;
+      }
+
       if (drag.kind === 'image') {
         const dur = drag.origEnd - drag.origStart;
         let nextS = drag.origStart;
@@ -974,17 +1044,36 @@
       }
 
       if (drag.kind === 'audio') {
-        if (drag.skind === 'music' && drag.edge === 'end') {
-          const nextDur = Math.max(0.2, drag.origDur + delta);
-          onSoundChange?.('music', drag.sidx, { duration: Number(nextDur.toFixed(2)), loop: false }, false);
-        } else if (drag.skind === 'music' && drag.edge === 'start') {
+        if (drag.edge === 'end') {
+          const maxDur = drag.skind === 'music' && drag.origLoop ? Math.max(0.2, lastLayout.length - drag.origAt) : Math.max(0.2, (drag.origSeconds || lastLayout.length) - drag.origStart);
+          const nextDur = D.clamp(drag.origDur + delta, 0.2, Math.max(0.2, maxDur));
+          onSoundChange?.(drag.skind, drag.sidx, { duration: Number(nextDur.toFixed(2)), ...(drag.skind === 'music' ? { loop: false } : {}) }, false);
+        } else if (drag.edge === 'start') {
           const clamped = D.clamp(delta, -drag.origAt, drag.origDur - 0.2);
-          onSoundChange?.('music', drag.sidx, { at: Number((drag.origAt + clamped).toFixed(2)), start: Number(Math.max(0, drag.origStart + clamped).toFixed(2)), duration: Number((drag.origDur - clamped).toFixed(2)), loop: false }, false);
+          onSoundChange?.(drag.skind, drag.sidx, { at: Number((drag.origAt + clamped).toFixed(2)), start: Number(Math.max(0, drag.origStart + clamped).toFixed(2)), duration: Number((drag.origDur - clamped).toFixed(2)), ...(drag.skind === 'music' ? { loop: false } : {}) }, false);
         } else {
           const nextAt = D.clamp(drag.origAt + delta, 0, Math.max(0, lastLayout.length - 0.1));
           onSoundChange?.(drag.skind, drag.sidx, { at: Number(nextAt.toFixed(2)) }, false);
         }
         renderTracks();
+        return;
+      }
+
+      if (drag.kind === 'reorder-clip') {
+        const ranges = lastLayout.clipRanges || [];
+        let bestIdx = drag.clipIndex;
+        let dropX = x;
+        if (ranges.length) {
+          let bestDist = Infinity;
+          ranges.forEach((cr, idx) => {
+            const distStart = Math.abs(x - cr.xStart);
+            const distEnd = Math.abs(x - cr.xEnd);
+            if (distStart < bestDist) { bestDist = distStart; bestIdx = idx; dropX = cr.xStart; }
+            if (distEnd < bestDist) { bestDist = distEnd; bestIdx = Math.min(ranges.length - 1, idx); dropX = cr.xEnd; }
+          });
+        }
+        drag.targetIndex = bestIdx;
+        showDropLine(dropX, `${bestIdx + 1}`);
         return;
       }
 
@@ -1011,14 +1100,73 @@
       }
     });
 
+    const showDropLine = (x, label) => {
+      if (!lastLayout.length) return;
+      let line = canvas.querySelector('.mt-drop-line');
+      if (!line) {
+        line = document.createElement('div');
+        line.className = 'mt-drop-line';
+        line.innerHTML = '<span class="mt-drop-badge mono"></span>';
+        canvas.appendChild(line);
+      }
+      line.style.left = `${D.clamp(x / lastLayout.length, 0, 1) * 100}%`;
+      line.querySelector('.mt-drop-badge').textContent = label || D.clock(x, true);
+    };
+    const clearDropLine = () => {
+      canvas.querySelector('.mt-drop-line')?.remove();
+      musicTrack.classList.remove('drag-over');
+      voiceTrack.classList.remove('drag-over');
+    };
+
+    canvas.addEventListener('dragover', (e) => {
+      if (!e.dataTransfer?.types?.includes('application/x-roman-audio')) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      root.querySelectorAll('.mt-audio-row').forEach((el) => { el.hidden = false; });
+      const x = xFromEvent(e);
+      showDropLine(x, D.clock(x, true));
+      musicTrack.classList.toggle('drag-over', !!e.target.closest('.mt-music-track'));
+      voiceTrack.classList.toggle('drag-over', !!e.target.closest('.mt-voice-track'));
+    });
+    canvas.addEventListener('dragleave', (e) => {
+      if (!canvas.contains(e.relatedTarget)) clearDropLine();
+    });
+    canvas.addEventListener('drop', (e) => {
+      const raw = e.dataTransfer?.getData('application/x-roman-audio');
+      clearDropLine();
+      if (!raw) return;
+      e.preventDefault();
+      try {
+        const payload = JSON.parse(raw);
+        const dropTime = Number(D.clamp(xFromEvent(e), 0, Math.max(0, lastLayout.length - 0.1)).toFixed(2));
+        onDropAudio?.(payload, dropTime);
+      } catch {}
+    });
+
     const release = () => {
       if (!drag) return;
       const done = drag;
       drag = null;
+      clearDropLine();
+      if (done.kind === 'reorder-clip') {
+        if (done.moved && done.targetIndex !== done.clipIndex) {
+          onMoveClip?.(done.clipKey, done.targetIndex);
+        } else {
+          getPlayer().pause();
+          seekTimeline(done.fromX);
+          renderTracks();
+          renderZoomChosen();
+        }
+        return;
+      }
       if (done.kind === 'trim' && done.moved) {
         const item = activeItems().find((it) => it.key === done.clipKey);
         pushUndo(done.snap);
         if (item) editClipByKey(done.clipKey, { trim: { start: item.start, end: item.end }, cuts: item.cuts || [] }, true);
+        render();
+      } else if (done.kind === 'hook' && done.moved) {
+        const hook = getHook?.();
+        if (hook) onHookChange?.({ start: Number(hook.start || 0), seconds: Number(hook.seconds || 0) }, true);
         render();
       } else if (done.kind === 'image' && done.moved) {
         const im = (getImages?.() || [])[done.idx];
@@ -1054,7 +1202,7 @@
         e.preventDefault();
         actions.split();
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (selectedAudio || selectedImage !== null) { e.preventDefault(); actions.cut(); }
+        if (selectedHook || selectedAudio || selectedImage !== null) { e.preventDefault(); actions.cut(); }
         else if (selectedZoom) { e.preventDefault(); actions['z-delete'](); }
         else if (selectedSeg && !selectedSeg.removed) { e.preventDefault(); actions.cut(); }
         else if (selectedSeam || selectedSeg?.removed) { e.preventDefault(); actions.restore(); }
@@ -1066,7 +1214,10 @@
       setTime: (srcTime) => { currentTime = srcTime; updatePlayhead(); },
       setAudioVisible: (on) => { audioTabOn = !!on; render(); },
       setImageVisible: (on) => { imageTabOn = !!on; render(); },
-      selectImage: (idx) => { selectedImage = idx; if (idx !== null) { selectedAudio = null; selectedSeg = null; selectedZoom = null; } render(); },
+      setTextVisible: (on) => { textTabOn = !!on; render(); },
+      selectImage: (idx) => { selectedImage = idx; if (idx !== null) { selectedAudio = null; selectedHook = false; selectedSeg = null; selectedZoom = null; } render(); },
+      selectHook: (on) => { selectedHook = !!on; if (on) { selectedAudio = null; selectedImage = null; selectedSeg = null; selectedZoom = null; } render(); },
+      selectAudio: (skind, sidx) => { selectedAudio = { skind, sidx }; selectedImage = null; selectedHook = false; selectedSeg = null; selectedSeam = null; selectedZoom = null; render(); },
       pushUndo: () => { pushUndo(); render(); },
       resetHistory: () => {
         selectedSeg = null;

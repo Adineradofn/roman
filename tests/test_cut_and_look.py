@@ -256,13 +256,15 @@ class StyleTests(unittest.TestCase):
             (self.tmp / name).write_bytes(content)
             with self.assertRaises(look.fonts.FontError):
                 look.fonts.add(self.tmp / name)
-        self.assertEqual(look.fonts.list_fonts(), [])
+        with mock.patch.object(look.fonts, "BUILTIN_FONTS_DIR", self.tmp / "no_builtin"):
+            self.assertEqual(look.fonts.list_fonts(), [])
 
     @unittest.skipUnless(IMPACT.is_file(), "needs Impact")
     def test_a_font_is_copied_once_and_missing_letters_use_the_standard_one(self):
         font = look.fonts.add(IMPACT)
         self.assertEqual(look.fonts.add(IMPACT), font)
-        self.assertEqual([item["name"] for item in look.fonts.list_fonts()], ["Impact"])
+        with mock.patch.object(look.fonts, "BUILTIN_FONTS_DIR", self.tmp / "no_builtin"):
+            self.assertEqual([item["name"] for item in look.fonts.list_fonts()], ["Impact"])
         path = look.fonts.find(font)
         self.assertNotEqual(look.draw_hook("Hello", 1080).tobytes(), look.draw_hook("Hello", 1080, font=path).tobytes())
         self.assertGreater(look.draw_hook("Hi \u05d0\u05d1", 1080, font=path).width, look.draw_hook("Hi", 1080, font=path).width)

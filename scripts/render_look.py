@@ -11,8 +11,6 @@ import subprocess
 import threading
 from pathlib import Path
 
-from PIL import Image
-
 try:
     import fonts
     import runtime
@@ -49,8 +47,10 @@ FALL_DISTANCE = 60
 STYLE_KEYS = {
     "font": "subtitle_font", "hook_font": "hook_font", "fall_in": "subtitle_fall_in", "fall_out": "subtitle_fall_out",
     "color": "subtitle_color", "outline": "subtitle_outline", "highlight": "subtitle_highlight",
-    "hook_color": "hook_color",
+    "hook_color": "hook_color", "caption_style": "subtitle_caption_style",
 }
+CAPTION_STYLES = ("classic", "pop", "box")
+PROXY_DIR = Path(__file__).resolve().parent.parent / "data" / "proxies"
 SIZES = {
     "size": {"key": "subtitle_font_size", "least": 24, "most": 120, "standard": DEFAULT_FONT_SIZE},
     "hook_size": {"key": "hook_font_size", "least": 32, "most": 160, "standard": HOOK_FONT_SIZE},
@@ -163,6 +163,32 @@ def clean_hook(hook, top=HOOK_TOP, seconds=0):
     }
     if abs(rotate) >= 0.1:
         result["rotate"] = rotate
+    if hook.get("x") is not None:
+        try:
+            xv = float(hook["x"])
+            if math.isfinite(xv):
+                xv = round(max(0.05, min(0.95, xv)), 3)
+                if abs(xv - 0.5) >= 0.005:
+                    result["x"] = xv
+        except (TypeError, ValueError):
+            pass
+    align = str(hook.get("align") or "center").lower()
+    if align in ("left", "right"):
+        result["align"] = align
+    outline = str(hook.get("outline") or "medium").lower()
+    if outline in ("none", "thin", "thick"):
+        result["outline"] = outline
+    if hook.get("bold") is False:
+        result["bold"] = False
+    if hook.get("start") is not None:
+        try:
+            sv = float(hook["start"])
+            if math.isfinite(sv) and sv > 0.05:
+                result["start"] = round(min(HOOK_SECONDS_MAX, sv), 2)
+        except (TypeError, ValueError):
+            pass
+    if hook.get("box") is True:
+        result["box"] = True
     return result
 
 
@@ -224,21 +250,37 @@ def face_layout(face, source_width, source_height, width, height, frame_zoom=Non
     }
 
 
-def picture_size(source):
+@functools.lru_cache(maxsize=512)
+def _picture_size_cached(path_str, _mtime_ns, _size):
     ffprobe = shutil.which("ffprobe") or "ffprobe"
     result = subprocess.run(
-        [ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", str(source)],
+        [ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", path_str],
         capture_output=True, text=True, timeout=60, creationflags=CREATE_NO_WINDOW,
     )
     width, height = result.stdout.split()[0].split(",")[:2]
     return int(width), int(height)
 
 
-def video_details(source):
-    """Return the frame rate (as text), the length in seconds and whether there is sound."""
+def picture_size(source):
+    path = Path(source)
+    try:
+        st = path.stat()
+        return _picture_size_cached(str(path.resolve()), st.st_mtime_ns, st.st_size)
+    except OSError:
+        ffprobe = shutil.which("ffprobe") or "ffprobe"
+        result = subprocess.run(
+            [ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", str(source)],
+            capture_output=True, text=True, timeout=60, creationflags=CREATE_NO_WINDOW,
+        )
+        width, height = result.stdout.split()[0].split(",")[:2]
+        return int(width), int(height)
+
+
+@functools.lru_cache(maxsize=512)
+def _video_details_cached(path_str, _mtime_ns, _size):
     ffprobe = shutil.which("ffprobe") or "ffprobe"
     result = subprocess.run(
-        [ffprobe, "-v", "error", "-show_entries", "stream=codec_type,r_frame_rate:format=duration", "-of", "json", str(source)],
+        [ffprobe, "-v", "error", "-show_entries", "stream=codec_type,r_frame_rate:format=duration", "-of", "json", path_str],
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, creationflags=CREATE_NO_WINDOW,
     )
     found = json.loads(result.stdout or "{}")
@@ -248,6 +290,65 @@ def video_details(source):
         "rate": rate, "duration": float((found.get("format") or {}).get("duration") or 0),
         "sound": any(stream.get("codec_type") == "audio" for stream in streams),
     }
+
+
+def video_details(source):
+    """Return the frame rate (as text), the length in seconds and whether there is sound."""
+    path = Path(source)
+    try:
+        st = path.stat()
+        return dict(_video_details_cached(str(path.resolve()), st.st_mtime_ns, st.st_size))
+    except OSError:
+        ffprobe = shutil.which("ffprobe") or "ffprobe"
+        result = subprocess.run(
+            [ffprobe, "-v", "error", "-show_entries", "stream=codec_type,r_frame_rate:format=duration", "-of", "json", str(source)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, creationflags=CREATE_NO_WINDOW,
+        )
+        found = json.loads(result.stdout or "{}")
+        streams = found.get("streams") or []
+        rate = next((stream["r_frame_rate"] for stream in streams if stream.get("codec_type") == "video"), "30/1")
+        return {
+            "rate": rate, "duration": float((found.get("format") or {}).get("duration") or 0),
+            "sound": any(stream.get("codec_type") == "audio" for stream in streams),
+        }
+
+
+def ensure_preview_proxy(source):
+    """Build a lightweight 540p H.264 preview proxy for sources taller/wider than 1080p."""
+    source = Path(source)
+    if not source.is_file():
+        return None
+    try:
+        width, height = picture_size(source)
+        if min(width, height) <= 1080:
+            return None
+        st = source.stat()
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+        return None
+    PROXY_DIR.mkdir(parents=True, exist_ok=True)
+    target = PROXY_DIR / f"{source.stem}_{st.st_mtime_ns}.mp4"
+    if target.is_file() and target.stat().st_size > 0:
+        return target
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return None
+    part = target.with_name(f"_{target.name}.part")
+    cmd = [
+        ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+        "-i", str(source), "-vf", "scale=-2:540",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28",
+        "-c:a", "copy", "-movflags", "+faststart", "-f", "mp4", str(part),
+    ]
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=RENDER_TIMEOUT, creationflags=CREATE_NO_WINDOW)
+        if result.returncode == 0 and part.is_file() and part.stat().st_size > 0:
+            os.replace(part, target)
+            return target
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    finally:
+        part.unlink(missing_ok=True)
+    return None
 
 
 def _number(value, least, most):
@@ -443,7 +544,7 @@ def clean_style(style=None):
     style = style if isinstance(style, dict) else {}
     path = {key: fonts.find(style.get(key)) for key in ("font", "hook_font")}
     fall = {key: str(style.get(key) or "none").lower() for key in ("fall_in", "fall_out")}
-    return {
+    result = {
         **{key: value.name if value else "" for key, value in path.items()},
         **{key: value if value in FALL_SECONDS else "none" for key, value in fall.items()},
         "color": _color(style.get("color")) or WHITE,
@@ -451,6 +552,9 @@ def clean_style(style=None):
         "highlight": _color(style.get("highlight")),
         "hook_color": _color(style.get("hook_color")) or WHITE,
     }
+    if style.get("caption_style") in CAPTION_STYLES and style.get("caption_style") != "classic":
+        result["caption_style"] = style["caption_style"]
+    return result
 
 
 def clean_size(value, kind):
@@ -633,15 +737,19 @@ def highlighted_text(text, words, start, end, style):
     if not style["highlight"] or len(words or []) != len(parts):
         return text
     normal, spoken = _ass_color(style["color"]), _ass_color(style["highlight"])
+    pop = style.get("caption_style") == "pop"
     stops = [*words[1:], end + 1]
     colored = []
     for index, (part, begin, stop) in enumerate(zip(parts, words, stops)):
         active = (index == 0 or begin <= start) and stop > start
         commands = f"\\1c{spoken if active else normal}"
+        if pop:
+            commands += "\\fscx112\\fscy112" if active else "\\fscx100\\fscy100"
         for at, color in ((begin, spoken), (stop, normal)):
             if start < at < end and not (active and color == spoken):
                 moment = max(1, round(1000 * (at - start)))
-                commands += f"\\t({moment},{moment},\\1c{color})"
+                extra = ("\\fscx112\\fscy112" if color == spoken else "\\fscx100\\fscy100") if pop else ""
+                commands += f"\\t({moment},{moment},\\1c{color}{extra})"
         colored.append(f"{{{commands}}}{part}")
     return " ".join(colored)
 
@@ -677,8 +785,9 @@ def build_ass(bursts, font_size, margin_v, width, height, style=None):
         "ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
         "MarginL, MarginR, MarginV, Encoding",
         f"Style: Default,{font_name},{size},"
-        f"&H00{_ass_color(style['color'])[2:-1]},&H000000FF,&H00000000,&H00000000,"
-        f"{bold},0,0,0,100,100,0,0,1,{outline_w},0,2,20,20,{margin},1",
+        f"&H00{_ass_color(style['color'])[2:-1]},&H000000FF,&H00000000,"
+        f"{'&H66000000' if style.get('caption_style') == 'box' else '&H00000000'},"
+        f"{bold},0,0,0,100,100,0,0,{'3' if style.get('caption_style') == 'box' else '1'},{outline_w},0,2,20,20,{margin},1",
         "",
         *(fonts.ass_section(font) if font else []),
         "[Events]",
@@ -726,11 +835,19 @@ def build_filter(background, width, height, ass_name=None, hook=None, layout=Non
     if not hook:
         return graph + f",setsar=1,format=yuv420p{ending}[v]"
     top = round(hook["top"] * height / TARGET_HEIGHT) - hook_pad
-    fade = f",fade=t=out:st={hook['seconds']}:d={HOOK_FADE}:alpha=1" if hook["seconds"] else ""
-    after = "pass" if hook["seconds"] else "repeat"
+    x_pos = f"{round(float(hook['x']) * width)}-w/2" if hook.get("x") is not None else "(W-w)/2"
+    h_start = float(hook.get("start") or 0)
+    h_dur = float(hook.get("seconds") or 0)
+    fade = f",fade=t=out:st={h_start + h_dur:.2f}:d={HOOK_FADE}:alpha=1" if h_dur else ""
+    after = "pass" if h_dur else "repeat"
+    enable = ""
+    if h_start > 0.05 and h_dur:
+        enable = f":enable='between(t,{h_start:.2f},{h_start + h_dur + HOOK_FADE:.2f})'"
+    elif h_start > 0.05:
+        enable = f":enable='gte(t,{h_start:.2f})'"
     return (
         f"{graph},setsar=1[look];[1:v]format=rgba{fade}[hook];"
-        f"[look][hook]overlay=(W-w)/2:{top}:eof_action={after},setsar=1,format=yuv420p{ending}[v]"
+        f"[look][hook]overlay={x_pos}:{top}:eof_action={after}{enable},setsar=1,format=yuv420p{ending}[v]"
     )
 
 
@@ -763,12 +880,21 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
         if bursts:
             ass_path.write_text(build_ass(bursts, font_size, margin_v, width, height, style), encoding="utf-8")
         hook = clean_hook(hook)
-        hook_image = draw_hook(hook["text"], width, scaled_hook_size, fonts.find(style["hook_font"]), style["hook_color"]) if hook["text"] else None
-        hook_pad = image_pad(scaled_hook_size)
+        h_outline = hook.get("outline", "medium")
+        hook_image = (
+            draw_hook(
+                hook["text"], width, scaled_hook_size, fonts.find(style["hook_font"]), style["hook_color"],
+                align=hook.get("align", "center"), outline=h_outline, bold=hook.get("bold", True), box=hook.get("box", False),
+            )
+            if hook["text"] else None
+        )
+        hook_pad = image_pad(scaled_hook_size, h_outline)
         hook_input = []
         if hook_image is not None:
             rot = float(hook.get("rotate", 0) or 0)
             if abs(rot) > 0.01:
+                from PIL import Image
+
                 old_h = hook_image.height
                 hook_image = hook_image.rotate(-rot, expand=True, resample=Image.BICUBIC)
                 hook_pad += (hook_image.height - old_h) // 2
@@ -866,9 +992,10 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
         sound_out = ["-map", "0:a?", "-c:a", "copy"] if not sound else ["-map", "[a]", *(["-c:a", "pcm_s16le"] if rate else ["-c:a", "aac", "-b:a", "192k"])]
         container = ["-video_track_timescale", "60000", "-f", "mov"] if rate else ["-movflags", "+faststart", "-f", "mp4"]
         for name in dict.fromkeys((encoder, "libx264")):
+            hwaccel = ["-hwaccel", "auto"] if name != "libx264" else []
             command = [
                 ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-                *cut, "-i", str(source), *hook_input, *voices_input, *image_inputs, "-filter_complex", graph,
+                *hwaccel, *cut, "-i", str(source), *hook_input, *voices_input, *image_inputs, "-filter_complex", graph,
                 "-map", "[v]", *sound_out,
                 "-c:v", name, *ENCODER_FLAGS.get(name, ENCODER_FLAGS["libx264"]),
                 *container, part_path.name,

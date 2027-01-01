@@ -135,23 +135,55 @@
     ctx.strokeStyle = '#000';
     const words = String(burst.text).split(' ');
     const lines = wrapLines(ctx, burst.text, width - 40 * scale);
+    const cstyle = style.caption_style || 'classic';
     const spoken = !style.highlight || burst.words?.length !== words.length ? -1 : Math.max(0, burst.words.findLastIndex((at) => at <= time));
     let first = 0;
     lines.forEach((line, i) => {
       const y = height - margin * scale + shift - descent - (lines.length - 1 - i) * size;
-      ctx.strokeText(line, width / 2, y);
-      ctx.fillStyle = style.color;
+      const lineW = ctx.measureText(line).width;
+      if (cstyle === 'box') {
+        const padX = 14 * scale;
+        const padY = 8 * scale;
+        const bx = width / 2 - lineW / 2 - padX;
+        const by = y - size + descent - padY * 0.25;
+        const bw = lineW + padX * 2;
+        const bh = size + padY * 0.75;
+        const rad = 10 * scale;
+        ctx.save();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bw, bh, rad);
+        ctx.fill();
+        ctx.restore();
+      }
       if (spoken < 0) {
+        if (cstyle !== 'box') ctx.strokeText(line, width / 2, y);
+        ctx.fillStyle = style.color;
         ctx.fillText(line, width / 2, y);
         return;
       }
       const parts = line.split(' ');
-      const left = width / 2 - ctx.measureText(line).width / 2;
+      const left = width / 2 - lineW / 2;
       ctx.textAlign = 'left';
       parts.forEach((part, index) => {
         const before = parts.slice(0, index).map((word) => `${word} `).join('');
-        ctx.fillStyle = first + index === spoken ? style.highlight : style.color;
-        ctx.fillText(part, left + ctx.measureText(before).width, y);
+        const isSpoken = first + index === spoken;
+        const px = left + ctx.measureText(before).width;
+        if (cstyle === 'pop' && isSpoken) {
+          const pw = ctx.measureText(part).width;
+          ctx.save();
+          ctx.translate(px + pw / 2, y - size * 0.3);
+          ctx.scale(1.12, 1.12);
+          ctx.textAlign = 'center';
+          ctx.strokeText(part, 0, size * 0.3);
+          ctx.fillStyle = style.highlight;
+          ctx.fillText(part, 0, size * 0.3);
+          ctx.restore();
+        } else {
+          if (cstyle !== 'box') ctx.strokeText(part, px, y);
+          ctx.fillStyle = isSpoken ? style.highlight : style.color;
+          ctx.fillText(part, px, y);
+        }
       });
       ctx.textAlign = 'center';
       first += parts.length;
@@ -160,14 +192,17 @@
   }
 
   function hookAlpha(hook, time, fade) {
-    if (!hook.seconds || time < hook.seconds) return 1;
-    return Math.max(0, 1 - (time - hook.seconds) / fade);
+    const start = Number(hook.start || 0);
+    if (time < start) return 0;
+    if (!hook.seconds || time < start + hook.seconds) return 1;
+    return Math.max(0, 1 - (time - start - hook.seconds) / fade);
   }
 
   function hookBox(scene, hook) {
     if (!hook?.image) return null;
     const { img, pad } = hook.image;
-    return { x: (scene.width - img.width) / 2, y: Math.round(hook.top * scene.height / FRAME_HEIGHT) - pad, w: img.width, h: img.height };
+    const x = hook.x !== undefined && hook.x !== null ? Math.round(hook.x * scene.width - img.width / 2) : (scene.width - img.width) / 2;
+    return { x, y: Math.round(hook.top * scene.height / FRAME_HEIGHT) - pad, w: img.width, h: img.height };
   }
 
   function drawImages(ctx, scene, width, height) {
@@ -222,6 +257,16 @@
     ctx.translate(cx, cy);
     if (rad) ctx.rotate(rad);
     ctx.drawImage(scene.hook.image.img, -w / 2, -h / 2, w, h);
+    if (scene.hook?.selected) {
+      ctx.strokeStyle = '#FCEE0A';
+      ctx.lineWidth = Math.max(2, Math.round(scene.width * scale / 360));
+      ctx.strokeRect(-w / 2, -h / 2, w, h);
+      const hs = Math.max(6, Math.round(scene.width * scale / 90));
+      ctx.fillStyle = '#FCEE0A';
+      for (const [hx, hy] of [[-w / 2, -h / 2], [w / 2, -h / 2], [-w / 2, h / 2], [w / 2, h / 2]]) {
+        ctx.fillRect(hx - hs / 2, hy - hs / 2, hs, hs);
+      }
+    }
     ctx.restore();
   }
 

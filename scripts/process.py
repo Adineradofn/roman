@@ -97,6 +97,25 @@ INTERESTING_METHODS = (INTERESTING_METHOD_ANALYSIS, INTERESTING_METHOD_AUDIO)
 DEFAULT_INTERESTING_DURATION = 30.0
 KEEP_WHOLE_SECONDS = 90.0
 SUBTITLE_LANGUAGES = ("english", "spoken")
+SUBTITLE_PRESETS = ("none", "fps", "valorant")
+VALORANT_PROMPT = (
+    "FPS and gaming comms and callouts: clutch, ace, eco, thrifty, mid, main, flank, push, rotate, defuse, plant, spike, bomb, "
+    "headshot, one-tap, diff, whiff, lit, crack, knock, revive, shield, ult, GG, NT, heaven, hell, catwalk, hookah, "
+    "Jett, Reyna, Clove, Omen, Sova, Cypher, Killjoy, Viper, Raze, Neon, Iso, Vyse, Tejo, Vandal, Phantom, Operator, Sheriff, "
+    "Ascent, Bind, Haven, Split, Lotus, Sunset, Abyss, Mirage, Inferno, Dust2, Nuke, Wraith, Octane, Lifeline, Warzone."
+)
+VALORANT_FIXES = (
+    (r"\bvan\s+doll\b", "Vandal"),
+    (r"\bvan\s+dell\b", "Vandal"),
+    (r"\bwon\s+tap\b", "one-tap"),
+    (r"\bone\s+tab\b", "one-tap"),
+    (r"\brain\s+a\b", "Reyna"),
+    (r"\bsofa\b", "Sova"),
+    (r"\bcipher\b", "Cypher"),
+    (r"\bcloves\b", "Clove"),
+    (r"\bthrifts\b", "thrifty"),
+    (r"\bhooker\b", "Hookah"),
+)
 WHISPER_MODELS = ("small", "medium", "large-v3-turbo")
 SILENCE_NOISE_DB = -35.0
 SILENCE_MIN_DURATION = 0.4
@@ -353,8 +372,18 @@ def load_options():
     if subtitles_in not in SUBTITLE_LANGUAGES:
         subtitles_in = SUBTITLE_LANGUAGES[0]
 
+    subtitle_preset = pick_str("subtitle_preset", SUBTITLE_PRESETS[0]).lower()
+    if subtitle_preset not in SUBTITLE_PRESETS:
+        subtitle_preset = SUBTITLE_PRESETS[0]
+
+    subtitle_custom_words = pick_str("subtitle_custom_words", "").strip()[:300]
+    isolate_voice_subs = pick_str("isolate_voice_subs", "off").lower() in ("on", "true", "1", "yes")
+
     return {
         "subtitles_in": subtitles_in,
+        "subtitle_preset": subtitle_preset,
+        "subtitle_custom_words": subtitle_custom_words,
+        "isolate_voice_subs": isolate_voice_subs,
         "model_size": pick_str("whisper_model", DEFAULT_MODEL_SIZE),
         "device": pick_str("whisper_device", DEFAULT_DEVICE),
         "compute_type": pick_str("whisper_compute_type", DEFAULT_COMPUTE_TYPE),
@@ -949,6 +978,62 @@ def select_segments(ffmpeg, video_path, clip_id, state, options, audio, media_du
     return whole, info
 
 
+def _is_fps_preset(options):
+    return str(options.get("subtitle_preset") or "none").lower() in ("fps", "valorant")
+
+
+def _subtitle_prompt(options):
+    parts = []
+    if _is_fps_preset(options):
+        parts.append(VALORANT_PROMPT)
+    custom = str(options.get("subtitle_custom_words") or "").strip()
+    if custom:
+        parts.append(custom)
+    return " ".join(parts).strip()
+
+
+def _apply_valorant_fixes(bursts):
+    for burst in bursts:
+        text = str(burst.get("text") or "")
+        for pattern, replacement in VALORANT_FIXES:
+            text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
+        burst["text"] = text
+    return bursts
+
+
+def _decode_clean_speech(video_path, use_filter=False, isolate=False):
+    ffmpeg = find_ffmpeg()[0] if use_filter or isolate else None
+    source = Path(video_path)
+    if isolate:
+        try:
+            try:
+                import voices_only
+            except ImportError:
+                from scripts import voices_only
+            vfile = voices_only.voices_file(source.stem, source.parent)
+            if not (vfile.is_file() and vfile.stat().st_size > 0) and voices_only.installed():
+                log(f"Isolating voices for {source.stem} before subtitles...")
+                voices_only.make(source.stem, cut_dir=source.parent) if "cut_dir" in voices_only.make.__code__.co_varnames else None
+            if vfile.is_file() and vfile.stat().st_size > 0:
+                source = vfile
+        except Exception:
+            pass
+    if not use_filter:
+        return decode_audio(source)
+    cmd = [
+        ffmpeg, "-hide_banner", "-loglevel", "error",
+        "-i", str(source), "-vn", "-af", "highpass=f=100,lowpass=f=7500,afftdn=nf=-25",
+        "-ac", "1", "-ar", "16000", "-f", "s16le", "-",
+    ]
+    try:
+        result = subprocess.run(cmd, capture_output=True, timeout=TRANSCRIBE_TIMEOUT)
+        if result.returncode == 0 and result.stdout:
+            return np.frombuffer(result.stdout, dtype=np.int16).astype(np.float32) / 32768.0
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return decode_audio(source)
+
+
 def transcribe(model, audio, options, media_duration, args=None, edges=None):
     """Transcribe audio into burst captions. Returns (bursts, trim_start, trim_duration).
 
@@ -980,20 +1065,36 @@ def transcribe(model, audio, options, media_duration, args=None, edges=None):
                 task = "transcribe"
         except Exception:
             pass
+    is_fps = _is_fps_preset(options)
+    prompt = _subtitle_prompt(options)
+    vad_params = (
+        {"threshold": 0.25, "min_speech_duration_ms": 150, "min_silence_duration_ms": 250, "speech_pad_ms": 400}
+        if is_fps
+        else {"threshold": 0.35, "min_silence_duration_ms": 300, "speech_pad_ms": 300}
+    )
+    extra_kw = {}
+    if prompt:
+        extra_kw["initial_prompt"] = prompt
+    if is_fps:
+        extra_kw["hallucination_silence_threshold"] = 0.5
+        extra_kw["no_speech_threshold"] = 0.45
     segments, info = model.transcribe(
         audio,
         task=task,
         vad_filter=True,
-        vad_parameters={"threshold": 0.35, "min_silence_duration_ms": 300, "speech_pad_ms": 300},
+        vad_parameters=vad_params,
         condition_on_previous_text=False,
         beam_size=5,
         word_timestamps=True,
+        **extra_kw,
     )
     log(
         f"Detected language: {info.language} "
         f"(p={info.language_probability:.2f}) -> {'subtitles in that language' if spoken else 'English subtitles'}"
     )
     bursts = _segments_to_bursts(segments)
+    if is_fps and bursts:
+        _apply_valorant_fixes(bursts)
     retry_note = ""
 
     if not bursts:
@@ -1259,7 +1360,8 @@ def cut_clip(get_model, clip_path, entry, state, options, args=None):
         return False
     rate = get_frame_rate(ffprobe, clip_path)
     with_audio = has_audio(ffprobe, clip_path)
-    audio = decode_audio(clip_path) if with_audio else None
+    use_filter = _is_fps_preset(options) or bool(options.get("isolate_voice_subs"))
+    audio = _decode_clean_speech(clip_path, use_filter=use_filter, isolate=bool(options.get("isolate_voice_subs"))) if with_audio else None
 
     previous = look.read_cut(CUT_DIR, clip_id) or {}
     silence = previous.get("silence") if isinstance(previous.get("silence"), dict) else None
@@ -1426,7 +1528,8 @@ def redetect_clip(get_model, clip_id, options):
     if data is None or not video_path.is_file():
         log(f"ERROR: no saved cut for {clip_id}.")
         return False
-    audio = decode_audio(video_path)
+    use_filter = _is_fps_preset(options) or bool(options.get("isolate_voice_subs"))
+    audio = _decode_clean_speech(video_path, use_filter=use_filter, isolate=bool(options.get("isolate_voice_subs")))
     if audio is None:
         log(f"ERROR: could not decode audio for {clip_id}.")
         return False

@@ -30,10 +30,10 @@ Drop raw footage in. **Roman** cuts dead air, writes timed subtitles, adds hooks
 | Implant | Upgrade |
 |---|---|
 | **Any format** | MP4, MOV, MKV, WebM, AVI, GIF & more — HDR auto-mapped cleanly. |
-| **Smart ingest** | Local files, Twitch/YouTube links (**Find best moments — Top 5 / 10 / 20**, **Cut silence**, or **Full video**), & Twitch Clip Finder with one shared **Speech & Cut Settings** bar and **auto-process**. |
-| **Auto-subtitles** | Pick **Speech accuracy** (`small` / `medium` / `large-v3-turbo`), auto-normalize quiet mics, edit inline, **Re-detect**, and **delete old Whisper models** in **Settings** to free disk space. |
-| **Unified Edit studio** | Single clips & multi-clip montages on one timeline — **Split** (`S`), **Cut**, **Restore**, **Video Zoom (`−`/`%`/`+`)** above the timeline (works in `9:16` Face cam & `16:9`), drag-and-drop reorder, and full **Undo / Redo** across video, music, voice & images. |
-| **Hooks, Images & Face cam** | Rotate text hooks & PNG/JPG/WebP stickers (`-180°` to `+180°`), resize/crop/center, add custom fonts, and drag the 9:16 face-cam split line. |
+| **Smart ingest** | Local files, Twitch/YouTube links (**Find best moments — Top 5 / 10 / 20** or **Full video**), & Twitch Clip Finder — all driven by one shared **Speech & Cut Settings** bar. |
+| **Auto-subtitles** | Pick **Speech accuracy** (`small` / `medium` / `large-v3-turbo`), **FPS / Game** preset + custom callouts, optional vocal isolation, edit inline, **Re-detect**, and **delete old Whisper models** in **Settings**. |
+| **Unified Edit studio** | Single clips & multi-clip montages on one timeline — **Clips**, **Zoom**, **Music**, **Voice/TTS**, **Images**, & **Text** tracks, **Split** (`S`), **Cut**, **Video Zoom (`−`/`%`/`+`)**, drag-and-drop, and full **Undo / Redo**. |
+| **Text, Stickers & Fonts** | **8 built-in creator fonts** (*Montserrat ExtraBold, Bebas Neue, Anton, Poppins Bold, Oswald, Bangers, Rubik, Inter*), custom `.ttf`/`.otf` fonts, **select/drag/resize text & images on the preview**, rotation, align/outline/bold/box, and draggable `9:16` face-cam split line. |
 | **Music & TTS** | Add local music, **download music straight from links (`yt-dlp`)**, reuse tracks from your **Recent library**, record mic, or generate **American & British** offline TTS. |
 | **Speed & Style** | **9:16 / 16:9**, **720p–4K**, **Look Presets**, and optional **GPU acceleration** (`NVENC` / `QSV` / `AMF`). |
 | **Ready to post** | Dated `clips/` / `montages/` / `posted/` folders, 1-click TikTok/IG captions, cover frame capture, `YT`/`TT`/`IG` tracking, EN/ID UI, Dark/Light mode, & built-in **Tutorial**. |
@@ -76,6 +76,20 @@ Requires **Python 3.12–3.14**. Extract `Roman-<version>.zip`, run `setup.bat`,
 ---
 
 <p align="center"><sub>Built for creators who own their workflow. First launch includes an interactive spotlight tour.</sub></p>
+
+---
+
+## System Requirements
+
+| Component | Minimum | Recommended |
+|---|---|---|
+| **OS** | Windows 10 (64-bit) or macOS 12+ | Windows 11 (64-bit) or macOS 14+ |
+| **CPU** | 4-core modern CPU | 6+ cores (Intel / AMD / Apple Silicon) |
+| **RAM** | 8 GB | 16 GB+ (best for `medium` / `large-v3-turbo` & 4K) |
+| **GPU** | Optional (CPU `libx264` works) | NVIDIA (`NVENC`), Intel (`QSV`), or AMD (`AMF`) for 3–5× faster renders |
+| **Disk** | ~2 GB free (app + `small` model) | 5–10 GB+ free for videos, render cache, and models |
+
+*Whisper model sizes (delete unused ones anytime in **Settings**):* `small` ~500 MB · `medium` ~1.5 GB · `large-v3-turbo` ~1.6 GB.
 
 ---
 

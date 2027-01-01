@@ -6,6 +6,7 @@ sound format, so the parts can be joined without encoding the picture again.
 Run directly with the id of a montage.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -32,6 +33,9 @@ except ImportError:
 BYTES_PER_SECOND = {30: 2.5e6, 60: 4e6}
 SPARE_BYTES = 500 * 1024 * 1024
 CHAPTER_SECONDS, CHAPTERS_LEAST = 10, 3
+CACHE_DIR = BASE_DIR / "data" / "cache" / "segments"
+CACHE_MAX_FILES = 24
+CACHE_MAX_BYTES = 2 * 1024 ** 3
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 EMPTY = "Add at least one clip to the montage first."
 CLIP_GONE = "A clip in this montage was moved or deleted. Remove it from the list, then try again."
@@ -83,8 +87,46 @@ def _output_for(montage_id, recipe):
     return final_files.unique_path(dest_dir, stem, current=own)
 
 
+def _segment_cache_key(source, play, face, frame_zoom, hook, part_images, settings, rate, gain, voices, subtitles):
+    try:
+        st = source.stat()
+        src_sig = [str(source.resolve()), st.st_mtime_ns, st.st_size]
+    except OSError:
+        src_sig = [str(source)]
+    payload = {
+        "src": src_sig, "play": play, "face": face, "frame_zoom": frame_zoom,
+        "hook": hook, "images": [
+            {k: (str(v) if k == "path" else v) for k, v in im.items()} for im in (part_images or [])
+        ],
+        "settings": settings, "rate": rate, "gain": gain,
+        "voices": [str(voices[0]), voices[1]] if voices else None,
+        "subtitles": bool(subtitles),
+    }
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:24]
+
+
+def _prune_segment_cache(max_files=CACHE_MAX_FILES, max_bytes=CACHE_MAX_BYTES):
+    if not CACHE_DIR.is_dir():
+        return
+    entries = []
+    for path in CACHE_DIR.glob("*.mov"):
+        try:
+            st = path.stat()
+            entries.append((st.st_mtime, st.st_size, path))
+        except OSError:
+            continue
+    entries.sort(key=lambda item: item[0], reverse=True)
+    total = 0
+    for idx, (_mtime, size, path) in enumerate(entries):
+        if idx >= max_files or total + size > max_bytes:
+            path.unlink(missing_ok=True)
+        else:
+            total += size
+
+
 def _join(files, listing, output):
-    listing.write_text("".join(f"file '{path.name}'\n" for path in files), encoding="utf-8")
+    listing.write_text("".join(f"file '{path.resolve().as_posix()}'\n" for path in files), encoding="utf-8")
     result = subprocess.run(
         [shutil.which("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", listing.name, "-map", "0:v:0", "-map", "0:a:0", "-c", "copy", "-f", "mov", output.name],
         cwd=str(output.parent), capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW,
@@ -118,14 +160,11 @@ def make(montage_id, step=lambda number, total: None):
     montage_images = images.clean(recipe.get("images"))
     stem = f"_roman_{montage_id}_{os.getpid()}"
     listing, joined = finish.FINAL_DIR / f"{stem}.txt", finish.FINAL_DIR / f"{stem}_all.mov"
-    files, speech, lengths, at = [], [], [], 0.0
+    files, temp_files, speech, lengths, at = [], [], [], [], 0.0
     try:
         for number, (part, play, source) in enumerate(zip(parts, played, sources), 1):
             step(number, len(parts) + 1)
             clip_id, data = part["item"]["clip"], part["data"]
-            log(f"Rendering {clip_id}...")
-            output = finish.FINAL_DIR / f"{stem}_{number:03d}.mov"
-            files.append(output)
             if montage_hook["text"]:
                 if not montage_hook["seconds"]:
                     part_hook = montage_hook
@@ -140,21 +179,39 @@ def make(montage_id, step=lambda number, total: None):
                 {**im, "start": round(max(0.0, im["start"] - at), 2), "end": round(min(play["duration"], im["end"] - at), 2), "path": images.file_path(im["file"])}
                 for im in montage_images if im["end"] > at and im["start"] < part_end
             ]
-            ok, error = look.render_look(
-                source, play["captions"] if recipe["subtitles"] else [], output, face=data.get("face"),
-                hook=part_hook,
-                start=play["start"], end=play["end"], cuts=play["cuts"], zooms=play["zooms"], voices=finish.voices_of(clip_id, data),
-                gain=clip_gain(clip_id), rate=rate, images=part_images, frame_zoom=data.get("frame_zoom"), **settings,
-            )
-            if not ok:
-                raise RuntimeError(error)
+            part_voices = finish.voices_of(clip_id, data)
+            part_gain = clip_gain(clip_id)
+            key = _segment_cache_key(source, play, data.get("face"), data.get("frame_zoom"), part_hook, part_images, settings, rate, part_gain, part_voices, recipe["subtitles"])
+            cached = CACHE_DIR / f"{key}.mov"
+            if cached.is_file() and cached.stat().st_size > 0:
+                log(f"Reusing cached segment for {clip_id}...")
+                files.append(cached)
+            else:
+                log(f"Rendering {clip_id}...")
+                output = finish.FINAL_DIR / f"{stem}_{number:03d}.mov"
+                temp_files.append(output)
+                ok, error = look.render_look(
+                    source, play["captions"] if recipe["subtitles"] else [], output, face=data.get("face"),
+                    hook=part_hook,
+                    start=play["start"], end=play["end"], cuts=play["cuts"], zooms=play["zooms"], voices=part_voices,
+                    gain=part_gain, rate=rate, images=part_images, frame_zoom=data.get("frame_zoom"), **settings,
+                )
+                if not ok:
+                    raise RuntimeError(error)
+                try:
+                    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+                    os.replace(output, cached)
+                    files.append(cached)
+                    _prune_segment_cache()
+                except OSError:
+                    files.append(output)
             speech += [(at + start, at + end) for start, end in sound.speech_parts(data)]
             lengths.append(max(1, round(play["duration"] * rate)) / rate)
             at += lengths[-1]
         step(len(parts) + 1, len(parts) + 1)
         log("Joining the clips...")
         _join(files, listing, joined)
-        for path in files:
+        for path in temp_files:
             path.unlink(missing_ok=True)
         previous = montages.final_video(recipe)
         output = _output_for(montage_id, recipe)
@@ -165,7 +222,7 @@ def make(montage_id, step=lambda number, total: None):
                 old_cover.replace(final_files.cover_path_for(output))
             previous.unlink(missing_ok=True)
     finally:
-        for path in (*files, listing, joined):
+        for path in (*temp_files, listing, joined):
             path.unlink(missing_ok=True)
 
     names = [part["source"].get("title") or part["label"] or part["item"]["clip"] for part in parts]

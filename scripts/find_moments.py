@@ -24,7 +24,7 @@ try:
 except ImportError:
     from scripts.fetch import BASE_DIR, RAW_DIR, READY_DIR, VIDEOS_DIR, log
 
-SAMPLE_RATE = 16000
+SAMPLE_RATE = 8000
 HOP_SECONDS = 0.5
 DEFAULT_WINDOW = 20.0
 DEFAULT_TOP = 5

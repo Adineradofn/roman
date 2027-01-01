@@ -10,6 +10,7 @@ from io import BytesIO
 from pathlib import Path
 
 FONTS_DIR = Path(__file__).resolve().parent.parent / "data" / "fonts"
+BUILTIN_FONTS_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
 FONT_EXTENSIONS = (".ttf", ".otf")
 ASS_FONT_NAME = "RomanCaption"
 _BASE64 = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
@@ -65,12 +66,15 @@ def _saved_font(path, modified):
 
 
 def find(font_id):
-    """Return the path of an added font, or None for the standard font."""
+    """Return the path of an added or built-in font, or None for the standard font."""
     name = str(font_id or "")
     if not re.fullmatch(r"[a-z0-9-]+\.(ttf|otf)", name):
         return None
-    path = FONTS_DIR / name
-    return path if path.is_file() else None
+    for folder in (FONTS_DIR, BUILTIN_FONTS_DIR):
+        path = folder / name
+        if path.is_file():
+            return path
+    return None
 
 
 def describe(path):
@@ -79,13 +83,19 @@ def describe(path):
 
 
 def list_fonts():
-    fonts = []
-    for path in sorted(FONTS_DIR.iterdir()) if FONTS_DIR.is_dir() else []:
-        try:
-            if find(path.name):
-                fonts.append({"id": path.name, **describe(path)})
-        except (OSError, FontError):
+    fonts, seen = [], set()
+    for folder in (FONTS_DIR, BUILTIN_FONTS_DIR):
+        if not folder.is_dir():
             continue
+        for path in sorted(folder.iterdir()):
+            if path.name in seen:
+                continue
+            try:
+                if find(path.name):
+                    fonts.append({"id": path.name, **describe(path)})
+                    seen.add(path.name)
+            except (OSError, FontError):
+                continue
     return sorted(fonts, key=lambda font: font["name"].casefold())
 
 

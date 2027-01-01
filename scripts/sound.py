@@ -93,8 +93,15 @@ def clean(sound):
                     loop=item.get("loop") is not False,
                     fade_in=_number(item.get("fade_in", 1), 0, 20, 1), fade_out=_number(item.get("fade_out", 2), 0, 20, 2),
                 )
-            elif item.get("text"):
-                common.update(text=str(item["text"])[:2000], voice=str(item.get("voice") or ""), speed=_number(item.get("speed", 1), 0.7, 1.4, 1))
+            else:
+                v_start = _number(item.get("start"), 0, max(0, common["seconds"] - 0.1), 0)
+                v_dur = _number(item.get("duration"), 0, 86400, 0)
+                if v_start > 0:
+                    common["start"] = v_start
+                if v_dur > 0:
+                    common["duration"] = v_dur
+                if item.get("text"):
+                    common.update(text=str(item["text"])[:2000], voice=str(item.get("voice") or ""), speed=_number(item.get("speed", 1), 0.7, 1.4, 1))
             result[kind].append(common)
     return result
 
@@ -312,7 +319,10 @@ def mix(video, output, sound, speech, container="mp4"):
     video, output, sound = Path(video), Path(output), clean(sound)
     details = look.video_details(video)
     seconds = details["duration"]
-    spoken = [(item["at"], item["at"] + item["seconds"]) for item in sound["voices"]]
+    spoken = [
+        (item["at"], item["at"] + (item["duration"] if item.get("duration", 0) > 0 else max(0, item["seconds"] - item.get("start", 0))))
+        for item in sound["voices"]
+    ]
     files, inputs, graph, mixed = [], ["-i", str(video)], [], []
     stem = f"_roman_{os.getpid()}_{uuid.uuid4().hex[:6]}"
     part = output.with_name(f"{stem}.part")
@@ -358,10 +368,13 @@ def mix(video, output, sound, speech, container="mp4"):
                 graph += [f"{envelope([*speech, *spoken])}[low1]", "[songs][low1]amultiply[quiet]"]
             mixed.append("[quiet]" if sound["quieter"] and (speech or spoken) else "[songs]")
         for index, item in enumerate(sound["voices"]):
-            if item["at"] >= seconds:
+            v_start = float(item.get("start", 0) or 0)
+            v_len = float(item["duration"]) if item.get("duration", 0) > 0 else max(0.0, float(item["seconds"]) - v_start)
+            if item["at"] >= seconds or v_len <= 0.05:
                 continue
             number = add_input("-i", str(file_path(item["file"])))
-            graph.append(f"[{number}:a:0]{look.SOUND_FORMAT},volume={item['volume'] / 100:.3f},adelay={round(item['at'] * 1000)}:all=1[voice{index}]")
+            trim_f = f"atrim=start={v_start:.3f}:end={v_start + v_len:.3f},asetpts=PTS-STARTPTS," if v_start > 0 or item.get("duration", 0) > 0 else ""
+            graph.append(f"[{number}:a:0]{look.SOUND_FORMAT},{trim_f}volume={item['volume'] / 100:.3f},adelay={round(item['at'] * 1000)}:all=1[voice{index}]")
             mixed.append(f"[voice{index}]")
         if mixed:
             graph.append(f"{''.join(mixed)}amix=inputs={len(mixed)}:normalize=0:duration=longest,alimiter=limit=0.95:level=0,apad,atrim=end={seconds:.3f}[a]")

@@ -211,7 +211,13 @@ class StorageTests(ProjectCase):
             os.utime(path, (old, old))
         (self.sounds / "files" / "fresh.wav").write_bytes(b"x")
         sound.save("a", {"voices": [{"file": "used.wav", "seconds": 1}]})
-        with mock.patch.object(storage, "load_state", return_value={"processed": {"a": {}, "b": {}}}), mock.patch.object(finish, "made_by_preview", return_value=True):
+        with (
+            mock.patch.object(storage, "load_state", return_value={"processed": {"a": {}, "b": {}}}),
+            mock.patch.object(finish, "made_by_preview", return_value=True),
+            mock.patch.object(storage, "CACHE_SEGMENTS_DIR", self.raw.parent / "no_segments"),
+            mock.patch.object(look, "PROXY_DIR", self.raw.parent / "no_proxies"),
+            mock.patch.object(storage.speak, "installed", return_value=False),
+        ):
             self.assertEqual(set(storage.removable()), {"source/a", "source/b", "cut/a", "sound/unused.wav"})
             freed, stayed = storage.delete(["cut/a", "cut/b", "source/new", "source/../x"])
         self.assertEqual((freed > 0, stayed), (True, 3))

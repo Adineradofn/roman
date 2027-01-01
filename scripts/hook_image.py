@@ -4,6 +4,7 @@ import math
 
 HOOK_FONT_SIZE = 64
 HOOK_OUTLINE = 3
+HOOK_OUTLINES = {"none": 0, "thin": 2, "medium": 3, "thick": 6}
 HOOK_SIDE_MARGIN = 40
 HOOK_LINE_HEIGHT = 1.2
 TEXT_FONT_CANDIDATES = [
@@ -11,6 +12,13 @@ TEXT_FONT_CANDIDATES = [
     r"C:\Windows\Fonts\arial.ttf",
     r"C:\Windows\Fonts\segoeui.ttf",
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+    "/System/Library/Fonts/Supplemental/Arial.ttf",
+    "/System/Library/Fonts/Helvetica.ttc",
+]
+TEXT_REGULAR_CANDIDATES = [
+    r"C:\Windows\Fonts\arial.ttf",
+    r"C:\Windows\Fonts\segoeui.ttf",
+    r"C:\Windows\Fonts\arialbd.ttf",
     "/System/Library/Fonts/Supplemental/Arial.ttf",
     "/System/Library/Fonts/Helvetica.ttc",
 ]
@@ -94,14 +102,17 @@ def split_hook_segments(text):
             merged.append((kind, s))
     return merged
 
-def outline_width(font_size):
+def outline_width(font_size, outline="medium"):
     """The outline grows with the text; HOOK_OUTLINE belongs to the standard size."""
-    return max(2, round(HOOK_OUTLINE * font_size / HOOK_FONT_SIZE))
+    base = HOOK_OUTLINES.get(outline, HOOK_OUTLINE) if isinstance(outline, str) else HOOK_OUTLINE
+    if base <= 0:
+        return 0
+    return max(1, round(base * font_size / HOOK_FONT_SIZE))
 
 
-def image_pad(font_size):
+def image_pad(font_size, outline="medium"):
     """Empty space around the text, so that outlines and tall emoji fit."""
-    return outline_width(font_size) + max(2, font_size // 16)
+    return outline_width(font_size, outline) + max(2, font_size // 16)
 
 
 def _emoji_outline(emoji, width):
@@ -183,16 +194,17 @@ def wrap_hook(text, limit, fonts):
     return lines
 
 
-def draw_hook(text, frame_width, font_size=HOOK_FONT_SIZE, font=None, color="#ffffff"):
+def draw_hook(text, frame_width, font_size=HOOK_FONT_SIZE, font=None, color="#ffffff", align="center", outline="medium", bold=True, box=False):
     """Return a tightly sized RGBA image. The text starts image_pad(font_size) px inside it.
 
     font is the path of a font to use instead of the standard one.
     """
     from PIL import Image, ImageDraw
 
-    standard = _load_font(TEXT_FONT_CANDIDATES, font_size)
+    candidates = TEXT_FONT_CANDIDATES if bold else TEXT_REGULAR_CANDIDATES
+    standard = _load_font(candidates, font_size)
     fonts = {
-        "text": _load_font([str(font), *TEXT_FONT_CANDIDATES], font_size) if font else standard,
+        "text": _load_font([str(font), *candidates], font_size) if font else standard,
         "standard": standard,
         "emoji": _load_font(EMOJI_FONT_CANDIDATES, font_size),
     }
@@ -209,16 +221,25 @@ def draw_hook(text, frame_width, font_size=HOOK_FONT_SIZE, font=None, color="#ff
                 _, top, _, bottom = fonts[kind].getbbox(part, anchor="ls")
                 ascent, descent = max(ascent, round(-top)), max(descent, round(bottom))
     step = round(font_size * HOOK_LINE_HEIGHT)
-    pad, outline = image_pad(font_size), outline_width(font_size)
-    width = round(max(widths)) + 2 * (pad + side)
-    height = step * (len(lines) - 1) + ascent + descent + 2 * pad
+    pad = image_pad(font_size, outline)
+    box_pad = max(8, font_size // 5) if box else 0
+    stroke = outline_width(font_size, outline)
+    width = round(max(widths)) + 2 * (pad + side + box_pad)
+    height = step * (len(lines) - 1) + ascent + descent + 2 * (pad + box_pad)
     text_layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     emoji_layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw_text, draw_emoji = ImageDraw.Draw(text_layer), ImageDraw.Draw(emoji_layer)
+    if box:
+        draw_text.rounded_rectangle((0, 0, width - 1, height - 1), radius=max(8, font_size // 4), fill=(0, 0, 0, 165))
     has_emoji = False
     for index, line in enumerate(lines):
-        x = (width - widths[index]) / 2
-        baseline = pad + ascent + index * step
+        if align == "left":
+            x = pad + side + box_pad
+        elif align == "right":
+            x = width - pad - side - box_pad - widths[index]
+        else:
+            x = (width - widths[index]) / 2
+        baseline = pad + box_pad + ascent + index * step
         for kind, part in _line_parts(line, fonts):
             if kind == "emoji":
                 has_emoji = True
@@ -226,12 +247,15 @@ def draw_hook(text, frame_width, font_size=HOOK_FONT_SIZE, font=None, color="#ff
             else:
                 draw_text.text(
                     (x, baseline), part, font=fonts[kind], anchor="ls", fill=color,
-                    stroke_width=outline, stroke_fill=(0, 0, 0, 255),
+                    stroke_width=stroke, stroke_fill=(0, 0, 0, 255),
                 )
             x += fonts[kind].getlength(part)
     if not has_emoji:
         return text_layer
-    image = _emoji_outline(emoji_layer, outline)
-    image.alpha_composite(text_layer)
+    if stroke > 0:
+        image = _emoji_outline(emoji_layer, stroke)
+        image.alpha_composite(text_layer)
+    else:
+        image = text_layer
     image.alpha_composite(emoji_layer)
     return image

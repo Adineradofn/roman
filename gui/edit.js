@@ -58,6 +58,23 @@
       'shape_horizontal': '16:9',
       'resolution': 'Resolution',
       'sub_redetect': 'Re-detect',
+      'sub_preset_label': 'Game preset',
+      'sub_preset_none': 'General',
+      'sub_preset_valorant': 'FPS / Game',
+      'sub_custom_words': 'Custom names / callouts (comma separated)',
+      'sub_isolate_voice': 'Isolate voice before subtitles (noisy FPS)',
+      'music_drag_hint': 'Library (drag onto timeline or click):',
+      'music_on_timeline': 'On timeline',
+      'text_align': 'Align',
+      'align_left': 'Left',
+      'align_center': 'Center',
+      'align_right': 'Right',
+      'text_outline': 'Outline',
+      'outline_none': 'None',
+      'text_bold': 'Bold',
+      'text_box': 'Background box',
+      'text_x': 'Horizontal position',
+      'text_center': 'Center',
       'play': 'Play',
       'pause': 'Pause',
       'mute': 'Mute',
@@ -156,6 +173,10 @@
       'outline_thin': 'Thin',
       'outline_medium': 'Medium',
       'outline_thick': 'Thick',
+      'style_caption_style': 'Caption style',
+      'caption_classic': 'Classic',
+      'caption_pop': 'Word pop',
+      'caption_box': 'Pill box',
       'style_fall_in': 'Fall in',
       'style_fall_out': 'Fall off',
       'fall_none': 'Instant',
@@ -213,6 +234,9 @@
       'clips_add_start': 'Add {count} clips',
       'clips_add_start_one': 'Add 1 clip',
       'clips_add_none': 'No clip matches.',
+      'clips_restore_backup': 'Restore backup',
+      'clips_backup_restored': 'Montage backup restored.',
+      'clips_backup_none': 'No backups yet.',
       'cancel': 'Cancel',
       'montage_name': 'Montage title',
       'montage_labels': 'Show streamer name at the start of each clip',
@@ -262,6 +286,23 @@
       'shape_horizontal': '16:9',
       'resolution': 'Resolusi',
       'sub_redetect': 'Deteksi ulang',
+      'sub_preset_label': 'Preset game',
+      'sub_preset_none': 'Umum',
+      'sub_preset_valorant': 'FPS / Game',
+      'sub_custom_words': 'Nama / callout khusus (pisahkan koma)',
+      'sub_isolate_voice': 'Pisahkan suara dari SFX game sebelum subtitle',
+      'music_drag_hint': 'Pustaka musik (seret ke timeline atau klik):',
+      'music_on_timeline': 'Di timeline',
+      'text_align': 'Perataan',
+      'align_left': 'Kiri',
+      'align_center': 'Tengah',
+      'align_right': 'Kanan',
+      'text_outline': 'Garis luar',
+      'outline_none': 'Tidak ada',
+      'text_bold': 'Tebal',
+      'text_box': 'Kotak latar',
+      'text_x': 'Posisi kiri / kanan',
+      'text_center': 'Tengah',
       'play': 'Putar',
       'pause': 'Jeda',
       'mute': 'Matikan suara',
@@ -360,6 +401,10 @@
       'outline_thin': 'Tipis',
       'outline_medium': 'Sedang',
       'outline_thick': 'Tebal',
+      'style_caption_style': 'Gaya caption',
+      'caption_classic': 'Klasik',
+      'caption_pop': 'Pop kata',
+      'caption_box': 'Kotak pil',
       'style_fall_in': 'Masuk',
       'style_fall_out': 'Keluar',
       'fall_none': 'Langsung',
@@ -417,6 +462,9 @@
       'clips_add_start': 'Tambah {count} clip',
       'clips_add_start_one': 'Tambah 1 clip',
       'clips_add_none': 'Tidak ada clip yang cocok.',
+      'clips_restore_backup': 'Pulihkan cadangan',
+      'clips_backup_restored': 'Cadangan montase dipulihkan.',
+      'clips_backup_none': 'Belum ada cadangan.',
       'cancel': 'Batal',
       'montage_name': 'Judul montase',
       'montage_labels': 'Tampilkan nama streamer di awal setiap clip',
@@ -464,7 +512,23 @@
   const tl = () => state.data?.timeline;
   const items = () => tl()?.items || [];
   const activeItem = () => items().find((it) => it.key === state.selected) || items().find((it) => !it.missing) || null;
-  const snd = () => state.data?.sound || { clip_volume: 100, quieter: true, music: [], voices: [] };
+  const snd = () => {
+    if (!state.data) return { clip_volume: 100, quieter: true, music: [], voices: [] };
+    if (!state.data.sound) state.data.sound = { clip_volume: 100, quieter: true, music: [], voices: [] };
+    return state.data.sound;
+  };
+  const insertAudioAt = (kind, item, atTime) => {
+    if (!item || !state.data) return;
+    const total = Math.max(0, player?.length || 0);
+    const at = Number(D.clamp(atTime ?? player?.time ?? 0, 0, Math.max(0, total - 0.25)).toFixed(2));
+    timeline.pushUndo();
+    const list = snd()[kind];
+    list.push({ ...item, at });
+    player.setSound(snd());
+    timeline.selectAudio(kind, list.length - 1);
+    saveSound();
+    renderTabs();
+  };
   const voiceSound = new Audio();
   let player = null;
   let timeline = null;
@@ -587,6 +651,7 @@
     });
     timeline?.setAudioVisible(state.tab === 'audio');
     timeline?.setImageVisible(state.tab === 'images');
+    timeline?.setTextVisible(state.tab === 'text');
     const body = $('edit-tab-body');
     if (!tl()) { body.innerHTML = ''; return; }
     if (state.tab === 'text') renderTextTab(body);
@@ -760,6 +825,13 @@
       <div><label class="field-label" for="ed-hook-font">${esc(t('text_font'))}</label><select id="ed-hook-font" class="select">${fontOptions(style.hook_font)}</select></div>
       <div><div class="field-row"><label class="field-label mb-0" for="ed-hook-size">${esc(t('text_size'))}</label><span class="mono small-note" id="ed-hook-size-val">${style.hook_size}px</span></div><input id="ed-hook-size" type="range" min="32" max="160" step="2" value="${style.hook_size}" class="slider"></div>
       <div><span class="field-label">${esc(t('text_color'))}</span><div class="swatches">${swatches('hook_color', style.hook_color)}</div></div>
+      <div><span class="field-label">${esc(t('text_align'))}</span><div class="preset-row outline-row">${['left', 'center', 'right'].map((k) => `<button type="button" class="preset-btn ${(h.align || 'center') === k ? 'active' : ''}" data-halign="${k}">${esc(t(`align_${k}`))}</button>`).join('')}</div></div>
+      <div><span class="field-label">${esc(t('text_outline'))}</span><div class="preset-row outline-row">${['none', 'thin', 'medium', 'thick'].map((k) => `<button type="button" class="preset-btn ${(h.outline || 'medium') === k ? 'active' : ''}" data-houtline="${k}">${esc(t(`outline_${k}`))}</button>`).join('')}</div></div>
+      <div class="flex items-center gap-4">
+        <label class="check-row"><input type="checkbox" id="ed-hook-bold" ${h.bold !== false ? 'checked' : ''}><span>${esc(t('text_bold'))}</span></label>
+        <label class="check-row"><input type="checkbox" id="ed-hook-box" ${h.box ? 'checked' : ''}><span>${esc(t('text_box'))}</span></label>
+      </div>
+      <div><div class="field-row"><label class="field-label mb-0" for="ed-hook-x">${esc(t('text_x'))}</label><span class="mono small-note" id="ed-hook-x-val">${Math.round((h.x ?? 0.5) * 100)}%</span></div><div class="flex items-center gap-2"><input id="ed-hook-x" type="range" min="0.05" max="0.95" step="0.01" value="${h.x ?? 0.5}" class="slider flex-1"><button type="button" class="btn-ghost py-1 px-2 text-xs shrink-0" id="ed-hook-center">${esc(t('text_center'))}</button></div></div>
       <div><div class="field-row"><label class="field-label mb-0" for="ed-hook-top">${esc(t('text_top'))}</label><span class="mono small-note" id="ed-hook-top-val">${h.top}</span></div><input id="ed-hook-top" type="range" min="${minTop}" max="${maxTop}" step="10" value="${h.top}" class="slider"></div>
       <div><div class="field-row"><label class="field-label mb-0" for="ed-hook-rotate">${esc(t('text_rotate'))}</label><span class="mono small-note" id="ed-hook-rotate-val">${Math.round(h.rotate || 0)}°</span></div><div class="flex items-center gap-2"><input id="ed-hook-rotate" type="range" min="-180" max="180" step="1" value="${h.rotate || 0}" class="slider flex-1"><button type="button" class="btn-ghost py-1 px-2 text-xs shrink-0" id="ed-hook-rotate-reset">${esc(t('reset_rotate'))}</button></div></div>
       <div><label class="field-label" for="ed-hook-mode">${esc(t('text_time'))}</label>
@@ -776,6 +848,7 @@
         recipe().hook = next;
         tl().montage_hook = next;
         player.refreshMontageHook();
+        timeline?.render();
         save(saveNow ? 0 : 250);
       } else {
         const it = activeItem();
@@ -783,6 +856,7 @@
         it.hook = next;
         player.loadLabel(it);
         player.draw();
+        timeline?.render();
         clearTimeout(state.saveTimer);
         state.saveTimer = setTimeout(() => {
           apiCall('save_hook', `cut/${it.clip}.mp4`, it.version, next).catch((e) => toast(e.message, 'error'));
@@ -791,6 +865,26 @@
     };
 
     $('ed-hook-text').addEventListener('input', (e) => applyHook({ text: e.target.value }));
+    body.querySelectorAll('[data-halign]').forEach((btn) => btn.addEventListener('click', () => {
+      body.querySelectorAll('[data-halign]').forEach((other) => other.classList.toggle('active', other === btn));
+      applyHook({ align: btn.dataset.halign }, true);
+    }));
+    body.querySelectorAll('[data-houtline]').forEach((btn) => btn.addEventListener('click', () => {
+      body.querySelectorAll('[data-houtline]').forEach((other) => other.classList.toggle('active', other === btn));
+      applyHook({ outline: btn.dataset.houtline }, true);
+    }));
+    $('ed-hook-bold')?.addEventListener('change', (e) => applyHook({ bold: e.target.checked }, true));
+    $('ed-hook-box')?.addEventListener('change', (e) => applyHook({ box: e.target.checked }, true));
+    $('ed-hook-x')?.addEventListener('input', (e) => {
+      const xv = Number(e.target.value);
+      $('ed-hook-x-val').textContent = `${Math.round(xv * 100)}%`;
+      applyHook({ x: xv });
+    });
+    $('ed-hook-center')?.addEventListener('click', () => {
+      $('ed-hook-x').value = '0.5';
+      $('ed-hook-x-val').textContent = '50%';
+      applyHook({ x: 0.5 }, true);
+    });
     $('ed-hook-top').addEventListener('input', (e) => { $('ed-hook-top-val').textContent = e.target.value; applyHook({ top: Number(e.target.value) }); });
     $('ed-hook-rotate').addEventListener('input', (e) => { $('ed-hook-rotate-val').textContent = `${e.target.value}°`; applyHook({ rotate: Number(e.target.value) }); });
     $('ed-hook-rotate-reset').addEventListener('click', () => { $('ed-hook-rotate').value = '0'; $('ed-hook-rotate-val').textContent = '0°'; applyHook({ rotate: 0 }, true); });
@@ -831,6 +925,20 @@
           <button type="button" class="btn-ghost" data-do="cap-reset" ${it?.edited ? '' : 'disabled'}>${esc(t(state.capResetArmed ? 'sub_reset_confirm' : 'sub_reset'))}</button>
         </div>
       </div>
+      <div class="grid grid-cols-2 gap-2 pt-2 border-t border-light-outline dark:border-dark-outline">
+        <div>
+          <label class="field-label" for="ed-sub-preset">${esc(t('sub_preset_label'))}</label>
+          <select id="ed-sub-preset" class="select">
+            <option value="none" ${(state.subPreset || 'none') === 'none' ? 'selected' : ''}>${esc(t('sub_preset_none'))}</option>
+            <option value="fps" ${state.subPreset === 'fps' || state.subPreset === 'valorant' ? 'selected' : ''}>${esc(t('sub_preset_valorant'))}</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="ed-sub-words">${esc(t('sub_custom_words'))}</label>
+          <input id="ed-sub-words" type="text" class="input" maxlength="300" value="${esc(state.subWords || '')}" placeholder="Your name, teammates, callouts...">
+        </div>
+      </div>
+      <label class="check-row"><input type="checkbox" id="ed-sub-isolate" ${state.subIsolate ? 'checked' : ''}><span>${esc(t('sub_isolate_voice'))}</span></label>
       <ol class="captions-list" id="ed-cap-list">${caps.map((c, i) => `
         <li class="caption-row ${c.hidden ? 'is-hidden' : ''}">
           <button type="button" class="caption-time mono" data-cap-jump="${c.start}">${D.clock(c.start, true)}</button>
@@ -839,6 +947,18 @@
         </li>`).join('')}</ol>`;
 
     $('ed-sub-toggle')?.addEventListener('change', (e) => { recipe().subtitles = e.target.checked; save(); });
+    $('ed-sub-preset')?.addEventListener('change', (e) => {
+      state.subPreset = e.target.value;
+      apiCall('set_cut_option', 'subtitle_preset', e.target.value).catch(() => {});
+    });
+    $('ed-sub-words')?.addEventListener('change', (e) => {
+      state.subWords = e.target.value;
+      apiCall('set_subtitle_custom_words', e.target.value).catch(() => {});
+    });
+    $('ed-sub-isolate')?.addEventListener('change', (e) => {
+      state.subIsolate = e.target.checked;
+      apiCall('set_cut_option', 'isolate_voice_subs', e.target.checked ? 'on' : 'off').catch(() => {});
+    });
     body.querySelectorAll('[data-cap-jump]').forEach((btn) => btn.addEventListener('click', () => {
       const idx = player.items.findIndex((p) => p.key === it.key);
       if (idx >= 0) { player.pause(); player.seek(player.offsets[idx] + player.localAt(it, Number(btn.dataset.capJump))); }
@@ -900,6 +1020,7 @@
       <div><span class="field-label">${esc(t('style_color'))}</span><div class="swatches">${swatches('color', s.color)}</div></div>
       <div><span class="field-label">${esc(t('style_highlight'))}</span><div class="swatches">${swatches('highlight', s.highlight, true)}</div></div>
       <div><span class="field-label">${esc(t('style_outline'))}</span><div class="preset-row outline-row">${['thin', 'medium', 'thick'].map((k) => `<button type="button" class="preset-btn ${s.outline === k ? 'active' : ''}" data-outline="${k}">${esc(t(`outline_${k}`))}</button>`).join('')}</div></div>
+      <div><span class="field-label">${esc(t('style_caption_style'))}</span><div class="preset-row outline-row">${['classic', 'pop', 'box'].map((k) => `<button type="button" class="preset-btn ${(s.caption_style || 'classic') === k ? 'active' : ''}" data-cstyle="${k}">${esc(t(`caption_${k}`))}</button>`).join('')}</div></div>
       <div class="fall-row">
         <div><label class="field-label" for="ed-fall-in">${esc(t('style_fall_in'))}</label><select id="ed-fall-in" class="select">${['none', 'fast', 'slow'].map((k) => `<option value="${k}" ${s.fall_in === k ? 'selected' : ''}>${esc(t(`fall_${k}`))}</option>`).join('')}</select></div>
         <div><label class="field-label" for="ed-fall-out">${esc(t('style_fall_out'))}</label><select id="ed-fall-out" class="select">${['none', 'fast', 'slow'].map((k) => `<option value="${k}" ${s.fall_out === k ? 'selected' : ''}>${esc(t(`fall_${k}`))}</option>`).join('')}</select></div>
@@ -954,6 +1075,12 @@
       player.draw();
     });
     $('ed-bg').addEventListener('change', (e) => { tl().background = e.target.value; saveLook(); player.draw(); });
+    body.querySelectorAll('[data-cstyle]').forEach((btn) => btn.addEventListener('click', () => {
+      s.caption_style = btn.dataset.cstyle;
+      body.querySelectorAll('[data-cstyle]').forEach((other) => other.classList.toggle('active', other === btn));
+      saveLook();
+      player.draw();
+    }));
     $('ed-face-game')?.addEventListener('input', (e) => {
       it.face.game = Number(e.target.value);
       player.draw();
@@ -995,26 +1122,37 @@
           <div class="flex items-center gap-2"><input id="ed-tts-speed" type="range" min="${spMin}" max="${spMax}" step="0.05" value="${state.speed}" class="slider flex-1"><span class="mono small-note" id="ed-tts-speed-val">${state.speed.toFixed(2)}x</span></div>
         </div>
         <div class="flex items-center gap-2"><button type="button" class="btn-primary self-start" data-do="tts-make" data-busy-disable>${icon('hearing', 18)}${esc(t('type_make'))}</button><button type="button" class="btn-ghost" data-do="tts-clear">${esc(t('tts_clear'))}</button></div>
-        ${state.trial ? `<div class="voice-trial"><p class="font-semibold">${esc(state.trial.name)}</p><div class="flex flex-wrap gap-2"><button type="button" class="btn-ghost" data-do="trial-play">${icon('play_arrow')}${esc(t('tts_play'))}</button><button type="button" class="btn-primary" data-do="trial-add">${esc(t('trial_add'))}</button><button type="button" class="btn-ghost" data-do="trial-discard">${esc(t('trial_discard'))}</button></div></div>` : ''}
+        ${state.trial ? `<div class="voice-trial" draggable="true" data-drag-kind="trial"><p class="font-semibold">${esc(state.trial.name)}</p><div class="flex flex-wrap gap-2"><button type="button" class="btn-ghost" data-do="trial-play">${icon('play_arrow')}${esc(t('tts_play'))}</button><button type="button" class="btn-primary" data-do="trial-add">${esc(t('trial_add'))}</button><button type="button" class="btn-ghost" data-do="trial-discard">${esc(t('trial_discard'))}</button></div></div>` : ''}
       </div>
       <div class="pt-2 border-t border-light-outline dark:border-dark-outline flex flex-col gap-2">
         <div class="flex items-center justify-between"><span class="field-label mb-0">${esc(t('music'))}</span><button type="button" class="btn-ghost" data-do="add-music" ${state.addingMusic ? 'disabled' : ''}>${icon(state.addingMusic ? 'hourglass_top' : 'add')}${esc(t(state.addingMusic ? 'music_adding' : 'music_add'))}</button></div>
         <div class="flex items-center gap-2"><input id="ed-music-url" type="url" class="input flex-1" placeholder="${esc(t('music_link_placeholder'))}" value="${esc(state.musicUrl)}"><button type="button" class="btn-ghost shrink-0" data-do="download-music" ${state.downloadingMusic ? 'disabled' : ''}>${icon(state.downloadingMusic ? 'hourglass_top' : 'download')}${esc(t(state.downloadingMusic ? 'music_downloading' : 'music_download'))}</button></div>
-        ${(state.data.music_library || []).length ? `<select id="ed-music-lib" class="select"><option value="">${esc(t('music_library'))}</option>${state.data.music_library.map((lib) => `<option value="${esc(lib.file)}">${esc(lib.name)} (${D.clock(lib.seconds)})</option>`).join('')}</select>` : ''}
+        ${(state.data.music_library || []).length ? `<p class="small-note">${esc(t('music_drag_hint'))}</p><div class="flex flex-wrap gap-1">${state.data.music_library.slice(0, 6).map((lib) => `<button type="button" class="audio-drag-chip" draggable="true" data-drag-kind="music-lib" data-lib-file="${esc(lib.file)}">${icon('drag_indicator', 14)}<span>${esc(lib.name)}</span></button>`).join('')}</div>` : ''}
+        <span class="small-note mt-1">${esc(t('music_on_timeline'))}</span>
         <ul class="sound-list">${(s.music || []).map((item, i) => `<li><div class="sound-name"><span class="min-w-0 flex-1 font-semibold">${esc(item.name)}</span><button type="button" class="icon-btn" data-do="snd-rm" data-kind="music" data-idx="${i}">${icon('delete')}</button></div><label class="sound-slider"><span class="small-note">${esc(t('volume'))}</span><input type="range" class="slider" data-skind="music" data-sidx="${i}" data-skey="volume" min="0" max="100" value="${item.volume}"><span class="mono small-note">${Math.round(item.volume)}%</span></label><label class="check-row"><input type="checkbox" data-skind="music" data-sidx="${i}" data-skey="loop" ${item.loop ? 'checked' : ''}><span>${esc(t('loop'))}</span></label></li>`).join('') || `<li class="small-note">${esc(t('music_none'))}</li>`}</ul>
       </div>`;
 
     $('ed-music-url')?.addEventListener('input', (e) => { state.musicUrl = e.target.value; });
-    $('ed-music-lib')?.addEventListener('change', (e) => {
-      const lib = (state.data.music_library || []).find((x) => x.file === e.target.value);
-      if (!lib) return;
-      timeline.pushUndo();
-      snd().music.push({ ...lib, at: Number(player.time.toFixed(2)), start: 0, duration: 0, fade_in: 1, fade_out: 2, loop: false, volume: 40 });
-      player.setSound(snd());
-      timeline.render();
-      saveSound();
-      toast(t('music_added'), 'success');
-      renderTabs();
+    body.querySelectorAll('[data-drag-kind="music-lib"]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const lib = (state.data.music_library || []).find((x) => x.file === chip.dataset.libFile);
+        if (!lib) return;
+        const existingIdx = snd().music.findIndex((m) => m.file === lib.file);
+        if (existingIdx >= 0) { timeline.selectAudio('music', existingIdx); return; }
+        insertAudioAt('music', { ...lib, start: 0, duration: 0, fade_in: 1, fade_out: 2, loop: false, volume: 40 });
+        toast(t('music_added'), 'success');
+      });
+      chip.addEventListener('dragstart', (e) => {
+        const lib = (state.data.music_library || []).find((x) => x.file === chip.dataset.libFile);
+        if (!lib) return;
+        e.dataTransfer.setData('application/x-roman-audio', JSON.stringify({ kind: 'music', item: { ...lib, start: 0, duration: 0, fade_in: 1, fade_out: 2, loop: false, volume: 40 } }));
+        e.dataTransfer.effectAllowed = 'copy';
+      });
+    });
+    body.querySelector('[data-drag-kind="trial"]')?.addEventListener('dragstart', (e) => {
+      if (!state.trial) return;
+      e.dataTransfer.setData('application/x-roman-audio', JSON.stringify({ kind: 'trial' }));
+      e.dataTransfer.effectAllowed = 'copy';
     });
 
     $('ed-clip-vol').addEventListener('input', (e) => { s.clip_volume = Number(e.target.value); $('ed-clip-vol-val').textContent = `${s.clip_volume}%`; player.updateVolumes(); saveSound(); });
@@ -1082,8 +1220,26 @@
             <button type="button" class="icon-btn" data-do="rm-clip">${icon('close')}</button>
           </div>
         </li>`).join('')}</ol>
-      <button type="button" class="btn-ghost self-start post-delete-btn" data-do="delete-montage">${icon('delete')}${esc(t(state.deleteArmed ? 'delete_sure' : 'delete'))}</button>`;
+      <button type="button" class="btn-ghost self-start post-delete-btn" data-do="delete-montage">${icon('delete')}${esc(t(state.deleteArmed ? 'delete_sure' : 'delete'))}</button>
+      <div id="ed-m-backup-box" class="pt-3 border-t border-light-outline dark:border-dark-outline flex items-center gap-2" hidden>
+        <select id="ed-m-backup-sel" class="select flex-1"></select>
+        <button type="button" class="btn-ghost shrink-0" id="ed-m-backup-btn">${esc(t('clips_restore_backup'))}</button>
+      </div>`;
     $('ed-m-title').addEventListener('input', (e) => { r.title = e.target.value; save(500); });
+    const backupBox = $('ed-m-backup-box');
+    const backupSel = $('ed-m-backup-sel');
+    const backupBtn = $('ed-m-backup-btn');
+    apiCall('list_montage_backups', state.target).then((res) => {
+      const list = res?.backups || [];
+      if (!list.length || !backupBox) return;
+      backupSel.innerHTML = list.map((b) => `<option value="${esc(b.id)}">${esc(b.label)}</option>`).join('');
+      backupBox.hidden = false;
+    }).catch(() => {});
+    backupBtn?.addEventListener('click', async () => {
+      if (!backupSel.value) return;
+      const res = await apiCall('restore_montage_backup', state.target, backupSel.value);
+      if (res?.ok) { toast(t('clips_backup_restored'), 'success'); load(state.target); }
+    });
     const listEl = $('ed-m-list');
     listEl?.addEventListener('dragstart', (e) => {
       const row = e.target.closest('.montage-item');
@@ -1390,6 +1546,7 @@
       getPlayer: () => player,
       getSelectedKey: () => state.selected,
       onSelectClip: selectClip,
+      onMoveClip: (fromKey, toIdx) => { if (isMontage()) moveClip(fromKey, toIdx); },
       editClipByKey,
       getMeta: () => tl() || { width: 1920, height: 1080, zoom_limits: { least: 1.2, most: 4, standard: 1.5, soft: 2.5, seconds: 0.5, count: 12 }, trim_least: 1 },
       isVisible: () => state.visible,
@@ -1408,14 +1565,36 @@
         saveSound();
         if (state.tab === 'audio') renderTabs();
       },
-      onSoundSplit: (sidx, firstPatch, secondItem) => {
-        const list = snd().music;
+      onSoundSplit: (kind, sidx, firstPatch, secondItem) => {
+        const list = snd()[kind];
         if (!list?.[sidx]) return;
         Object.assign(list[sidx], firstPatch);
         list.splice(sidx + 1, 0, secondItem);
         player.setSound(snd());
         saveSound();
         if (state.tab === 'audio') renderTabs();
+      },
+      onDropAudio: async (payload, dropTime) => {
+        if (payload?.kind === 'music' && payload.item) {
+          const existingIdx = snd().music.findIndex((m) => m.file === payload.item.file);
+          if (existingIdx >= 0) {
+            timeline.pushUndo();
+            snd().music[existingIdx].at = Number(D.clamp(dropTime, 0, Math.max(0, (player?.length || 0) - 0.25)).toFixed(2));
+            player.setSound(snd());
+            timeline.selectAudio('music', existingIdx);
+            saveSound();
+            if (state.tab === 'audio') renderTabs();
+            return;
+          }
+          insertAudioAt('music', payload.item, dropTime);
+          toast(t('music_added'), 'success');
+        } else if (payload?.kind === 'trial' && state.trial) {
+          const r = await apiCall('keep_voice', state.trial.file);
+          const item = { file: r.file, name: state.trial.name, seconds: state.trial.seconds, volume: 100 };
+          state.trial = null;
+          insertAudioAt('voices', item, dropTime);
+          toast(t('trial_added', { time: D.clock(dropTime, true) }), 'success');
+        }
       },
       getImages: () => tl()?.images || [],
       onSelectImage: (idx) => {
@@ -1437,6 +1616,49 @@
         player.draw();
         saveImages();
         if (state.tab === 'images') renderTabs();
+      },
+      getHook: () => currentHook(),
+      onSelectHook: (on) => {
+        state.selectedHook = !!on;
+        player.setSelectedHook(!!on);
+        if (on) {
+          state.selectedImage = null;
+          player.setSelectedImage(null);
+          if (state.tab === 'text') renderTabs();
+        }
+      },
+      onHookChange: (patch, done) => {
+        const next = { ...currentHook(), ...patch };
+        if (isMontage()) {
+          recipe().hook = next;
+          tl().montage_hook = next;
+          player.draw();
+          if (done) save(150);
+        } else {
+          const it = activeItem();
+          if (!it) return;
+          it.hook = next;
+          player.draw();
+          if (done) apiCall('save_hook', `cut/${it.clip}.mp4`, it.version, next).catch(() => {});
+        }
+      },
+      onHookDelete: () => {
+        const cleared = { ...currentHook(), text: '' };
+        if (isMontage()) {
+          recipe().hook = cleared;
+          tl().montage_hook = cleared;
+          player.draw();
+          save(0);
+        } else {
+          const it = activeItem();
+          if (!it) return;
+          it.hook = cleared;
+          player.draw();
+          apiCall('save_hook', `cut/${it.clip}.mp4`, it.version, cleared).catch(() => {});
+        }
+        state.selectedHook = false;
+        player.setSelectedHook(false);
+        if (state.tab === 'text') renderTabs();
       },
       onImageSplit: (idx, at) => {
         const list = tl().images;
@@ -1645,13 +1867,9 @@
         try {
           const r = await apiCall('download_music', url);
           if (r.item) {
-            timeline.pushUndo();
-            snd().music.push({ ...r.item, at: Number(player.time.toFixed(2)), start: 0, duration: 0, fade_in: 1, fade_out: 2, loop: false, volume: 40 });
             if (r.library) state.data.music_library = r.library;
             state.musicUrl = '';
-            player.setSound(snd());
-            timeline.render();
-            saveSound();
+            insertAudioAt('music', { ...r.item, start: 0, duration: 0, fade_in: 1, fade_out: 2, loop: false, volume: 40 });
             toast(t('music_added'), 'success');
           }
         } catch (e) { toast(e.message, 'error'); }
@@ -1662,17 +1880,14 @@
         try {
           const r = await apiCall('add_sound', 'music');
           if (!r.cancelled && r.item) {
-            snd().music.push({ ...r.item, at: Number(player.time.toFixed(2)), start: 0, duration: 0, fade_in: 0, fade_out: 0, loop: false, volume: 40 });
-            player.setSound(snd());
-            timeline.render();
-            saveSound();
+            insertAudioAt('music', { ...r.item, start: 0, duration: 0, fade_in: 0, fade_out: 0, loop: false, volume: 40 });
             toast(t('music_added'), 'success');
           }
         } catch (e) { toast(e.message, 'error'); }
         finally { state.addingMusic = false; renderTabs(); }
       } else if (act === 'add-voice') {
         const r = await apiCall('add_sound', 'voice');
-        if (!r.cancelled && r.item) { snd().voices.push({ ...r.item, at: Number(player.time.toFixed(2)), volume: 100 }); player.setSound(snd()); timeline.render(); saveSound(); renderTabs(); }
+        if (!r.cancelled && r.item) insertAudioAt('voices', { ...r.item, volume: 100 });
       } else if (act === 'snd-rm') {
         timeline.pushUndo();
         snd()[doBtn.dataset.kind].splice(Number(doBtn.dataset.idx), 1);
@@ -1780,7 +1995,34 @@
         timeline.selectImage(null);
         if (state.tab === 'images') renderTabs();
       }
-      stageDrag = { kind: hook.text ? 'hook' : 'click', startX: e.clientX, startY: e.clientY, origTop: hook.top, rect, moved: false };
+      const hImg = hook.text ? player.hookImage?.() : null;
+      const hBox = hImg ? D.hookBox(tl(), { ...hook, image: hImg }) : null;
+      if (hBox) {
+        const hx = hBox.x / tl().width;
+        const hy = hBox.y / tl().height;
+        const hw = hBox.w / tl().width;
+        const hh = hBox.h / tl().height;
+        const inHook = xPart >= hx - 0.03 && xPart <= hx + hw + 0.03 && yPart >= hy - 0.03 && yPart <= hy + hh + 0.03;
+        if (inHook) {
+          state.selectedHook = true;
+          player.setSelectedHook(true);
+          timeline.selectHook(true);
+          const nearCorner = (Math.abs(xPart - hx) < 0.05 || Math.abs(xPart - (hx + hw)) < 0.05) && (Math.abs(yPart - hy) < 0.05 || Math.abs(yPart - (hy + hh)) < 0.05);
+          if (nearCorner) {
+            stageDrag = { kind: 'hook-resize', startX: e.clientX, startY: e.clientY, origSize: tl().style.hook_size || 64, rect, moved: false };
+          } else {
+            stageDrag = { kind: 'hook', startX: e.clientX, startY: e.clientY, origX: hook.x ?? 0.5, origTop: hook.top, rect, moved: false };
+          }
+          stageEl.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+      if (state.selectedHook) {
+        state.selectedHook = false;
+        player.setSelectedHook(false);
+        timeline.selectHook(false);
+      }
+      stageDrag = { kind: hook.text ? 'hook' : 'click', startX: e.clientX, startY: e.clientY, origX: hook.x ?? 0.5, origTop: hook.top, rect, moved: false };
       stageEl.setPointerCapture(e.pointerId);
     });
     stageEl.addEventListener('pointermove', (e) => {
@@ -1822,13 +2064,26 @@
         im.x = Number(D.clamp(stageDrag.origX + (e.clientX - stageDrag.startX) / stageDrag.rect.width, 0.05, 0.95).toFixed(3));
         im.y = Number(D.clamp(stageDrag.origY + (e.clientY - stageDrag.startY) / stageDrag.rect.height, 0.05, 0.95).toFixed(3));
         player.draw();
+      } else if (stageDrag.kind === 'hook-resize') {
+        const delta = ((e.clientX - stageDrag.startX) / stageDrag.rect.width) * 140;
+        const nextSize = Math.round(D.clamp(stageDrag.origSize + delta, 32, 160) / 2) * 2;
+        tl().style.hook_size = nextSize;
+        const sInp = $('ed-hook-size');
+        if (sInp) { sInp.value = String(nextSize); const sLbl = $('ed-hook-size-val'); if (sLbl) sLbl.textContent = `${nextSize}px`; }
+        player.refreshLook();
       } else if (stageDrag.kind === 'hook') {
         const dy = ((e.clientY - stageDrag.startY) / stageDrag.rect.height) * 1920;
+        const dx = (e.clientX - stageDrag.startX) / stageDrag.rect.width;
         const nextTop = Math.round(D.clamp(stageDrag.origTop + dy, state.data.hook_top_min || 40, state.data.hook_top_max || 1700) / 10) * 10;
-        if (isMontage()) { recipe().hook = { ...currentHook(), top: nextTop }; tl().montage_hook = recipe().hook; player.draw(); }
-        else { const it = activeItem(); if (it) { it.hook = { ...it.hook, top: nextTop }; player.draw(); } }
+        let nextX = D.clamp(stageDrag.origX + dx, 0.05, 0.95);
+        if (Math.abs(nextX - 0.5) < 0.025) nextX = 0.5;
+        nextX = Number(nextX.toFixed(3));
+        if (isMontage()) { recipe().hook = { ...currentHook(), top: nextTop, x: nextX }; tl().montage_hook = recipe().hook; player.draw(); }
+        else { const it = activeItem(); if (it) { it.hook = { ...it.hook, top: nextTop, x: nextX }; player.draw(); } }
         const slider = $('ed-hook-top');
         if (slider) { slider.value = String(nextTop); const lbl = $('ed-hook-top-val'); if (lbl) lbl.textContent = String(nextTop); }
+        const xSlider = $('ed-hook-x');
+        if (xSlider) { xSlider.value = String(nextX); const xLbl = $('ed-hook-x-val'); if (xLbl) xLbl.textContent = `${Math.round(nextX * 100)}%`; }
       }
     });
     stageEl.addEventListener('pointerup', () => {
@@ -1838,6 +2093,7 @@
       if (!done.moved) { player.toggle(); return; }
       if (done.kind === 'split' || done.kind === 'game') { const it = activeItem(); if (it) saveFace(it); }
       else if (done.kind === 'image' || done.kind === 'img-w' || done.kind === 'img-h') { saveImages(); if (state.tab === 'images') renderTabs(); }
+      else if (done.kind === 'hook-resize') { saveLook(); player.refreshLook(); }
       else if (done.kind === 'hook') {
         if (isMontage()) save(200);
         else { const it = activeItem(); if (it) apiCall('save_hook', `cut/${it.clip}.mp4`, it.version, it.hook).catch(() => {}); }
@@ -1895,6 +2151,9 @@
       if (!d?.ok) throw new Error(window.romanError(d?.error || ''));
       state.data = d;
       state.target = d.target;
+      state.subPreset = d.subtitle_preset === 'valorant' ? 'fps' : (d.subtitle_preset || 'none');
+      state.subWords = d.subtitle_custom_words || '';
+      state.subIsolate = d.isolate_voice_subs === 'on';
       if (!d.timeline) { player.load(null, null); renderToolbar(); return; }
       showTimeline(d.timeline);
       window.romanApp.refreshBusy();
