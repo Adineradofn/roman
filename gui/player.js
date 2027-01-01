@@ -479,7 +479,7 @@
       }
       const activeImages = (this.timeline.images || []).map((it, i) => ({ ...it, img: this.imageCache.get(it.file), selected: i === this.selectedImage })).filter((it) => it.img?.complete && it.img.naturalWidth);
       const scene = {
-        ...this.timeline, margin: this.timeline.margin_v, face: item.face, zooms: item.zooms, captions: item.captions, time: video.currentTime, playing: this.playing,
+        ...this.timeline, margin: this.timeline.margin_v, face: item.face, zooms: item.zooms, frame_zoom: item.frame_zoom, captions: item.captions, time: video.currentTime, playing: this.playing,
         hook: hookScene, hookTime, images: activeImages, imageTime: this.time,
       };
       if (D.drawFrame(this.canvas, video, scene)) this.canvas.classList.remove('hidden');

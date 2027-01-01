@@ -144,7 +144,7 @@ def make(montage_id, step=lambda number, total: None):
                 source, play["captions"] if recipe["subtitles"] else [], output, face=data.get("face"),
                 hook=part_hook,
                 start=play["start"], end=play["end"], cuts=play["cuts"], zooms=play["zooms"], voices=finish.voices_of(clip_id, data),
-                gain=clip_gain(clip_id), rate=rate, images=part_images, **settings,
+                gain=clip_gain(clip_id), rate=rate, images=part_images, frame_zoom=data.get("frame_zoom"), **settings,
             )
             if not ok:
                 raise RuntimeError(error)

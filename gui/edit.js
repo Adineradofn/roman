@@ -31,6 +31,8 @@
     headphones: false,
     makeClips: [],
     addingMusic: false,
+    musicUrl: '',
+    downloadingMusic: false,
     addingVoice: false,
     addingImage: false,
     selectedImage: null,
@@ -97,6 +99,21 @@
       'tts_failed': 'Voice could not be made: {error}',
       'music_adding': 'Adding music...',
       'music_added': 'Music added.',
+      'music_link_placeholder': 'Paste YouTube / SoundCloud music link...',
+      'music_download': 'Download',
+      'music_downloading': 'Downloading...',
+      'music_library': 'Recent music...',
+      'style_preset': 'Look preset',
+      'style_preset_choose': 'Apply a preset...',
+      'style_preset_save': 'Save preset',
+      'style_preset_name': 'Preset name...',
+      'style_preset_saved': 'Preset saved.',
+      'style_preset_deleted': 'Preset removed.',
+      'style_zoom_title': 'Video zoom & pan',
+      'style_zoom_scale': 'Zoom',
+      'style_zoom_x': 'Pan X',
+      'style_zoom_y': 'Pan Y',
+      'style_zoom_reset': '100%',
       'voice_adding': 'Adding voice...',
       'text_title': 'Add text',
       'text_hint': 'Add a hook or opening text to your video. Drag it up or down on the video to move it.',
@@ -286,6 +303,21 @@
       'tts_failed': 'Suara tidak bisa dibuat: {error}',
       'music_adding': 'Menambahkan musik...',
       'music_added': 'Musik ditambahkan.',
+      'music_link_placeholder': 'Tempel link musik YouTube / SoundCloud...',
+      'music_download': 'Unduh',
+      'music_downloading': 'Mengunduh...',
+      'music_library': 'Musik sebelumnya...',
+      'style_preset': 'Preset tampilan',
+      'style_preset_choose': 'Terapkan preset...',
+      'style_preset_save': 'Simpan preset',
+      'style_preset_name': 'Nama preset...',
+      'style_preset_saved': 'Preset disimpan.',
+      'style_preset_deleted': 'Preset dihapus.',
+      'style_zoom_title': 'Zoom & geser video',
+      'style_zoom_scale': 'Zoom',
+      'style_zoom_x': 'Geser X',
+      'style_zoom_y': 'Geser Y',
+      'style_zoom_reset': '100%',
       'voice_adding': 'Menambahkan suara...',
       'text_title': 'Tambah teks',
       'text_hint': 'Tambahkan hook atau teks pembuka di videomu. Geser ke atas atau bawah di video untuk memindahkannya.',
@@ -477,6 +509,11 @@
               <button id="edit-play" type="button" class="btn-primary preview-play"></button>
               <span id="edit-time" class="small-note mono shrink-0"></span>
               <span id="edit-now" class="small-note flex-1 truncate"></span>
+              <div id="edit-vzoom" class="flex items-center gap-1 shrink-0" role="group" aria-label="Video zoom">
+                <button id="edit-vz-out" type="button" class="icon-btn" title="Zoom out">−</button>
+                <button id="edit-vz-val" type="button" class="btn-ghost mono text-xs px-2 py-1" title="Reset zoom">100%</button>
+                <button id="edit-vz-in" type="button" class="icon-btn" title="Zoom in">+</button>
+              </div>
               <button id="edit-mute" type="button" class="btn-ghost"></button>
             </div>
           </div>
@@ -559,6 +596,20 @@
     else if (state.tab === 'audio') renderAudioTab(body);
     else if (state.tab === 'clips') renderClipsTab(body);
     updateSplitBar();
+    updateVZoom();
+  }
+
+  function updateVZoom() {
+    const valBtn = $('edit-vz-val');
+    const outBtn = $('edit-vz-out');
+    const inBtn = $('edit-vz-in');
+    if (!valBtn || !outBtn || !inBtn) return;
+    const it = activeItem();
+    const scale = D.clamp(Number(it?.frame_zoom?.scale || 1), 1, 3);
+    valBtn.textContent = `${Math.round(scale * 100)}%`;
+    valBtn.disabled = !it;
+    outBtn.disabled = !it || scale <= 1.005;
+    inBtn.disabled = !it || scale >= 2.995;
   }
 
   function canvasContentRect(canvas) {
@@ -827,10 +878,22 @@
     const isVert = tl().height > tl().width;
     const face = it?.face || { on: false, box: null, game: 50, split: null };
     const [mMin, mMax] = state.data.margin_limits;
+    const presets = state.data.look_presets || [];
     body.innerHTML = `
       <div class="flex items-start justify-between gap-2">
         <h2 class="font-headline text-headline-sm">${esc(t('style_title'))}</h2>
         <button type="button" class="btn-ghost shrink-0" data-do="std-style">${esc(t('standard_look'))}</button>
+      </div>
+      <div class="flex flex-col gap-2 pb-2 border-b border-light-outline dark:border-dark-outline">
+        <span class="field-label mb-0">${esc(t('style_preset'))}</span>
+        <div class="flex items-center gap-2">
+          <select id="ed-preset-sel" class="select flex-1"><option value="">${esc(t('style_preset_choose'))}</option>${presets.map((pr) => `<option value="${esc(pr.id)}">${esc(pr.name)}${pr.builtin ? '' : ' ★'}</option>`).join('')}</select>
+          <button type="button" class="icon-btn" id="ed-preset-del" title="${esc(t('remove'))}" hidden>${icon('delete')}</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="ed-preset-name" type="text" class="input flex-1" maxlength="40" placeholder="${esc(t('style_preset_name'))}">
+          <button type="button" class="btn-ghost shrink-0" data-do="save-preset">${esc(t('style_preset_save'))}</button>
+        </div>
       </div>
       <div><label class="field-label" for="ed-sub-font">${esc(t('style_font'))}</label><select id="ed-sub-font" class="select">${fontOptions(s.font)}</select></div>
       <div><div class="field-row"><label class="field-label mb-0" for="ed-sub-size">${esc(t('style_size'))}</label><span class="mono small-note" id="ed-sub-size-val">${s.size}px</span></div><input id="ed-sub-size" type="range" min="24" max="120" step="2" value="${s.size}" class="slider"></div>
@@ -858,6 +921,28 @@
       </div>`;
 
     $('ed-sub-font').addEventListener('change', async (e) => { if (e.target.value === '__add__') { await addCustomFont('font'); return; } s.font = e.target.value; saveLook(); player.refreshLook(); });
+    const presetSel = $('ed-preset-sel');
+    const presetDel = $('ed-preset-del');
+    presetSel?.addEventListener('change', () => {
+      const chosen = presets.find((pr) => pr.id === presetSel.value);
+      presetDel.hidden = !chosen || !!chosen.builtin;
+      if (!chosen) return;
+      Object.assign(tl().style, chosen.style);
+      tl().background = chosen.background;
+      tl().margin_v = chosen.margin_v;
+      if (isMontage()) { recipe().margin_v = chosen.margin_v; save(150); }
+      saveLook();
+      player.refreshLook();
+      renderStyleTab(body);
+    });
+    presetDel?.addEventListener('click', async () => {
+      const id = presetSel.value;
+      if (!id) return;
+      const r = await apiCall('delete_look_preset', id);
+      state.data.look_presets = r.presets || [];
+      toast(t('style_preset_deleted'), 'info');
+      renderStyleTab(body);
+    });
     $('ed-sub-size').addEventListener('input', (e) => { s.size = Number(e.target.value); $('ed-sub-size-val').textContent = `${e.target.value}px`; player.draw(); saveLook(300); });
     $('ed-fall-in').addEventListener('change', (e) => { s.fall_in = e.target.value; saveLook(); player.draw(); });
     $('ed-fall-out').addEventListener('change', (e) => { s.fall_out = e.target.value; saveLook(); player.draw(); });
@@ -914,8 +999,23 @@
       </div>
       <div class="pt-2 border-t border-light-outline dark:border-dark-outline flex flex-col gap-2">
         <div class="flex items-center justify-between"><span class="field-label mb-0">${esc(t('music'))}</span><button type="button" class="btn-ghost" data-do="add-music" ${state.addingMusic ? 'disabled' : ''}>${icon(state.addingMusic ? 'hourglass_top' : 'add')}${esc(t(state.addingMusic ? 'music_adding' : 'music_add'))}</button></div>
+        <div class="flex items-center gap-2"><input id="ed-music-url" type="url" class="input flex-1" placeholder="${esc(t('music_link_placeholder'))}" value="${esc(state.musicUrl)}"><button type="button" class="btn-ghost shrink-0" data-do="download-music" ${state.downloadingMusic ? 'disabled' : ''}>${icon(state.downloadingMusic ? 'hourglass_top' : 'download')}${esc(t(state.downloadingMusic ? 'music_downloading' : 'music_download'))}</button></div>
+        ${(state.data.music_library || []).length ? `<select id="ed-music-lib" class="select"><option value="">${esc(t('music_library'))}</option>${state.data.music_library.map((lib) => `<option value="${esc(lib.file)}">${esc(lib.name)} (${D.clock(lib.seconds)})</option>`).join('')}</select>` : ''}
         <ul class="sound-list">${(s.music || []).map((item, i) => `<li><div class="sound-name"><span class="min-w-0 flex-1 font-semibold">${esc(item.name)}</span><button type="button" class="icon-btn" data-do="snd-rm" data-kind="music" data-idx="${i}">${icon('delete')}</button></div><label class="sound-slider"><span class="small-note">${esc(t('volume'))}</span><input type="range" class="slider" data-skind="music" data-sidx="${i}" data-skey="volume" min="0" max="100" value="${item.volume}"><span class="mono small-note">${Math.round(item.volume)}%</span></label><label class="check-row"><input type="checkbox" data-skind="music" data-sidx="${i}" data-skey="loop" ${item.loop ? 'checked' : ''}><span>${esc(t('loop'))}</span></label></li>`).join('') || `<li class="small-note">${esc(t('music_none'))}</li>`}</ul>
       </div>`;
+
+    $('ed-music-url')?.addEventListener('input', (e) => { state.musicUrl = e.target.value; });
+    $('ed-music-lib')?.addEventListener('change', (e) => {
+      const lib = (state.data.music_library || []).find((x) => x.file === e.target.value);
+      if (!lib) return;
+      timeline.pushUndo();
+      snd().music.push({ ...lib, at: Number(player.time.toFixed(2)), start: 0, duration: 0, fade_in: 1, fade_out: 2, loop: false, volume: 40 });
+      player.setSound(snd());
+      timeline.render();
+      saveSound();
+      toast(t('music_added'), 'success');
+      renderTabs();
+    });
 
     $('ed-clip-vol').addEventListener('input', (e) => { s.clip_volume = Number(e.target.value); $('ed-clip-vol-val').textContent = `${s.clip_volume}%`; player.updateVolumes(); saveSound(); });
     $('ed-quieter').addEventListener('change', (e) => { s.quieter = e.target.checked; player.setSound(s); saveSound(); });
@@ -1073,6 +1173,7 @@
           player.load(r.timeline, state.data.sound, { ducking: state.data.ducking, files: state.data.sound_files });
           renderToolbar();
           timeline.render();
+          if (state.tab === 'clips') renderTabs();
         }
         return true;
       } catch (e) {
@@ -1248,9 +1349,19 @@
   function moveClip(key, to) {
     const list = recipe().items;
     const from = list.findIndex((x) => x.key === key);
-    if (from < 0 || to < 0 || to >= list.length) return;
+    if (from < 0 || to < 0 || to >= list.length || from === to) return;
     list.splice(to, 0, ...list.splice(from, 1));
-    save();
+    const tList = tl()?.items;
+    if (Array.isArray(tList)) {
+      const tFrom = tList.findIndex((x) => x.key === key);
+      if (tFrom >= 0 && to < tList.length) tList.splice(to, 0, ...tList.splice(tFrom, 1));
+    }
+    player.items = items().filter((it) => !it.missing);
+    player.measure();
+    player.draw();
+    timeline.render();
+    renderTabs();
+    save(150);
   }
 
   function bind() {
@@ -1521,6 +1632,30 @@
         timeline.render();
         saveImages();
         renderTabs();
+      } else if (act === 'save-preset') {
+        const name = $('ed-preset-name')?.value?.trim() || 'Custom preset';
+        const r = await apiCall('save_look_preset', name, tl().margin_v, tl().background, tl().style);
+        state.data.look_presets = r.presets || [];
+        toast(t('style_preset_saved'), 'success');
+        renderTabs();
+      } else if (act === 'download-music') {
+        const url = state.musicUrl.trim();
+        state.downloadingMusic = true;
+        renderTabs();
+        try {
+          const r = await apiCall('download_music', url);
+          if (r.item) {
+            timeline.pushUndo();
+            snd().music.push({ ...r.item, at: Number(player.time.toFixed(2)), start: 0, duration: 0, fade_in: 1, fade_out: 2, loop: false, volume: 40 });
+            if (r.library) state.data.music_library = r.library;
+            state.musicUrl = '';
+            player.setSound(snd());
+            timeline.render();
+            saveSound();
+            toast(t('music_added'), 'success');
+          }
+        } catch (e) { toast(e.message, 'error'); }
+        finally { state.downloadingMusic = false; renderTabs(); }
       } else if (act === 'add-music') {
         state.addingMusic = true;
         renderTabs();
@@ -1584,6 +1719,19 @@
       else { tl().resolution = res; saveLook(); }
     });
     $('edit-play').addEventListener('click', () => player.toggle());
+    const setVZoom = (nextScale) => {
+      const it = activeItem();
+      if (!it) return;
+      const scale = Math.round(D.clamp(nextScale, 1, 3) * 100) / 100;
+      it.frame_zoom = { ...(it.frame_zoom || { scale: 1, x: 0.5, y: 0.5 }), scale };
+      player.draw();
+      updateVZoom();
+      clearTimeout(state.saveTimer);
+      state.saveTimer = setTimeout(() => apiCall('save_frame_zoom', `cut/${it.clip}.mp4`, it.version, it.frame_zoom).catch(() => {}), 250);
+    };
+    $('edit-vz-out').addEventListener('click', () => setVZoom(Number(activeItem()?.frame_zoom?.scale || 1) - 0.15));
+    $('edit-vz-in').addEventListener('click', () => setVZoom(Number(activeItem()?.frame_zoom?.scale || 1) + 0.15));
+    $('edit-vz-val').addEventListener('click', () => setVZoom(1));
     let stageDrag = null;
     const stageEl = $('edit-stage');
     stageEl.addEventListener('pointerdown', (e) => {

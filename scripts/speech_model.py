@@ -33,6 +33,63 @@ def installed(home=None):
     return any(home.glob("models--*/snapshots/*/model.bin")) or any(path.parent.suffix != ".part" for path in home.glob(f"{FOLDER}*/model.bin"))
 
 
+def _folder_bytes(folder):
+    total = 0
+    for path in folder.rglob("*"):
+        try:
+            if path.is_file():
+                total += path.stat().st_size
+        except OSError:
+            pass
+    return total
+
+
+def _display_name(folder_name):
+    if folder_name.startswith(FOLDER):
+        return folder_name[len(FOLDER):]
+    if folder_name.startswith("models--"):
+        parts = folder_name.split("--")
+        return parts[-1] if len(parts) >= 2 else folder_name
+    return folder_name
+
+
+def list_installed(home=None):
+    """Return complete downloaded speech models with id, display name, and size in MB."""
+    home = Path(home or runtime.whisper_home())
+    if not home.exists():
+        return []
+    seen = set()
+    items = []
+    for path in sorted(home.glob(f"{FOLDER}*/model.bin")):
+        folder = path.parent
+        if folder.suffix == ".part" or folder.name in seen:
+            continue
+        seen.add(folder.name)
+        items.append({"id": folder.name, "name": _display_name(folder.name), "size_mb": round(_folder_bytes(folder) / (1024 * 1024))})
+    for path in sorted(home.glob("models--*/snapshots/*/model.bin")):
+        folder = path.parents[2]
+        if folder.name in seen:
+            continue
+        seen.add(folder.name)
+        items.append({"id": folder.name, "name": _display_name(folder.name), "size_mb": round(_folder_bytes(folder) / (1024 * 1024))})
+    return items
+
+
+def delete_installed(model_id, home=None):
+    """Delete a downloaded speech model folder by id. Returns True if removed."""
+    if not isinstance(model_id, str) or not model_id or "/" in model_id or "\\" in model_id or model_id in (".", ".."):
+        return False
+    home = Path(home or runtime.whisper_home())
+    valid_ids = {item["id"] for item in list_installed(home)}
+    if model_id not in valid_ids:
+        return False
+    target = (home / model_id).resolve()
+    if target.parent != home.resolve() or not target.is_dir():
+        return False
+    shutil.rmtree(target, ignore_errors=False)
+    return True
+
+
 def _own_folder(size, home):
     return Path(home) / f"{FOLDER}{size.replace('/', '-')}"
 

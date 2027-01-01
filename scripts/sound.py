@@ -30,6 +30,7 @@ except ImportError:
 
 SOUND_DIR = BASE_DIR / "data" / "sound"
 FILES_DIR = SOUND_DIR / "files"
+LIBRARY_FILE = SOUND_DIR / "library.json"
 SOUND_EXTENSIONS = (".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".wma", ".webm", ".mp4", ".mkv", ".mov")
 TARGET_LOUDNESS = -16.0
 CLIP_GAIN_MOST = 12.0
@@ -41,6 +42,7 @@ MIX_TIMEOUT = 1800
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 BAD_FILE = "This file has no sound that Roman can use. Choose another one."
 TRIAL_GONE = "This voice is gone. Click Listen to make it again."
+MUSIC_DOWNLOAD_FAILED = "Could not download music from this link. Check the URL or update yt-dlp in Settings."
 _lock = threading.Lock()
 
 
@@ -183,7 +185,67 @@ def add_file(source, kind, name=""):
         os.replace(part, target)
     finally:
         part.unlink(missing_ok=True)
-    return {"file": target.name, "name": str(name or source.stem)[:120], "seconds": round(look.video_details(target)["duration"], 2)}
+    item = {"file": target.name, "name": str(name or source.stem)[:120], "seconds": round(look.video_details(target)["duration"], 2)}
+    if kind == "music":
+        record_music(item)
+    return item
+
+
+def record_music(item):
+    with _lock:
+        current = music_library()
+        entry = {"file": item["file"], "name": str(item.get("name") or item["file"])[:120], "seconds": float(item.get("seconds") or 0)}
+        updated = [entry, *[row for row in current if row.get("file") != entry["file"]]][:MOST_ITEMS]
+        LIBRARY_FILE.parent.mkdir(parents=True, exist_ok=True)
+        part = LIBRARY_FILE.with_suffix(".json.part")
+        try:
+            part.write_text(json.dumps(updated, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            os.replace(part, LIBRARY_FILE)
+        finally:
+            part.unlink(missing_ok=True)
+    return updated
+
+
+def music_library():
+    try:
+        raw = json.loads(LIBRARY_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(raw, list):
+        return []
+    return [row for row in raw if isinstance(row, dict) and file_path(row.get("file"))]
+
+
+def download_music(url):
+    import tempfile
+
+    try:
+        from fetch import yt_dlp_command
+    except ImportError:
+        from scripts.fetch import yt_dlp_command
+
+    url = str(url or "").strip()
+    if not url.startswith(("http://", "https://")):
+        raise ValueError(MUSIC_DOWNLOAD_FAILED)
+    cmd = yt_dlp_command()
+    if not cmd:
+        raise ValueError(MUSIC_DOWNLOAD_FAILED)
+    with tempfile.TemporaryDirectory(prefix="roman_music_") as tmp:
+        out_tpl = str(Path(tmp) / "%(title).80s.%(ext)s")
+        kwargs = {"capture_output": True, "text": True, "encoding": "utf-8", "errors": "replace", "timeout": 240}
+        if os.name == "nt":
+            kwargs["creationflags"] = CREATE_NO_WINDOW
+        try:
+            res = subprocess.run([*cmd, "-f", "bestaudio/best", "--no-playlist", "--no-warnings", "-o", out_tpl, url], **kwargs)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise ValueError(MUSIC_DOWNLOAD_FAILED) from exc
+        if res.returncode != 0:
+            raise ValueError(MUSIC_DOWNLOAD_FAILED)
+        files = [p for p in Path(tmp).iterdir() if p.is_file() and p.stat().st_size > 0]
+        if not files:
+            raise ValueError(MUSIC_DOWNLOAD_FAILED)
+        picked = max(files, key=lambda p: p.stat().st_size)
+        return add_file(picked, "music", name=picked.stem)
 
 
 def keep_trial(name):

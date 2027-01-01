@@ -1061,6 +1061,9 @@ def transcribe(model, audio, options, media_duration, args=None, edges=None):
         if auto_start <= 0 and auto_duration >= media_duration - 0.05:
             auto_start, auto_duration = 0.0, None
     trim_start, trim_duration = resolve_trim_window(auto_start, auto_duration, media_duration, args=args, options=options)
+    if trim_duration is not None and options.get("cut_mode") == CUT_MODE_INTERESTING:
+        trim_start, trim_end = snap_to_sentence_pause(bursts, trim_start, trim_start + trim_duration, media_duration)
+        trim_duration = max(0.5, trim_end - trim_start)
     if trim_start > 0 or trim_duration is not None:
         if auto_start != trim_start or auto_duration != trim_duration:
             log(
@@ -1405,6 +1408,16 @@ def needs_cut(clip_id, options, args):
         return True
     explicit = args.cut_mode is not None or (args.cut_only and args.file)
     return bool(explicit) and cut_changed(data, options)
+
+
+def snap_to_sentence_pause(bursts, start, end, duration, window=2.5):
+    if not bursts:
+        return start, end
+    s_candidates = [float(b["start"]) for b in bursts if start - window <= float(b["start"]) <= start + 0.5]
+    e_candidates = [float(b["end"]) for b in bursts if end - 0.5 <= float(b["end"]) <= end + window]
+    new_s = max(0.0, min(s_candidates)) if s_candidates else start
+    new_e = min(duration, max(e_candidates)) if e_candidates else end
+    return (new_s, new_e) if new_e > new_s + 0.5 else (start, end)
 
 
 def redetect_clip(get_model, clip_id, options):

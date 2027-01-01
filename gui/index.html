@@ -161,22 +161,25 @@
       <button id="make-start" type="button" class="btn-primary"></button>
     </div>
   </dialog>
-  <dialog id="tutorial-dialog" class="panel make-dialog tutorial-dialog" aria-labelledby="tutorial-title">
-    <div class="panel-header flex items-center justify-between gap-4">
-      <div class="flex items-center gap-2 min-w-0">
-        <span id="tutorial-icon" class="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary" aria-hidden="true">school</span>
-        <h2 id="tutorial-title" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"></h2>
+  <div id="tutorial-overlay" class="tutorial-overlay" hidden>
+    <div id="tutorial-ring" class="tutorial-ring" aria-hidden="true"></div>
+    <div id="tutorial-card" class="panel tutorial-card" role="dialog" aria-labelledby="tutorial-title">
+      <div class="panel-header flex items-center justify-between gap-3 py-2 px-3">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="tutorial-icon" class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">school</span>
+          <h2 id="tutorial-title" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface"></h2>
+        </div>
+        <span id="tutorial-step" class="mono small-note shrink-0"></span>
       </div>
-      <span id="tutorial-step" class="mono small-note shrink-0"></span>
+      <div id="tutorial-body" class="panel-body py-2 px-3 text-body-sm"></div>
+      <div class="make-actions py-2 px-3">
+        <button id="tutorial-skip" type="button" class="btn-ghost py-1 px-2 text-xs"></button>
+        <span class="flex-1"></span>
+        <button id="tutorial-prev" type="button" class="btn-ghost py-1 px-2 text-xs"></button>
+        <button id="tutorial-next" type="button" class="btn-primary py-1 px-3 text-xs"></button>
+      </div>
     </div>
-    <div id="tutorial-body" class="panel-body flex flex-col gap-3 text-body-md"></div>
-    <div class="make-actions">
-      <button id="tutorial-skip" type="button" class="btn-ghost"></button>
-      <span class="flex-1"></span>
-      <button id="tutorial-prev" type="button" class="btn-ghost"></button>
-      <button id="tutorial-next" type="button" class="btn-primary"></button>
-    </div>
-  </dialog>
+  </div>
   <div id="toast-wrap" class="fixed bottom-4 right-4 flex flex-col gap-2 z-50 pointer-events-none"></div>
   <script src="./draw.js"></script>
   <script src="./player.js"></script>

@@ -22,6 +22,7 @@ SCAN_DIR = fetch.BASE_DIR / "data" / "scan"
 MAX_MOMENTS = 20
 SHORTEST = 20
 LONGEST = 90
+LENGTH_PRESETS = {"short": (15, 35), "medium": (SHORTEST, LONGEST), "long": (45, 90)}
 LEAD_SECONDS = 15
 TAIL_SECONDS = 5
 PAUSE_SECONDS = 8
@@ -70,13 +71,17 @@ def lookup(url):
     }
 
 
-def _moment(start, end, duration, score):
+def _moment(start, end, duration, score, length_preset="medium", label=""):
+    shortest, longest = LENGTH_PRESETS.get(length_preset, (SHORTEST, LONGEST))
     start, end = max(0.0, start), min(duration, end)
-    if end - start < SHORTEST:
-        start = max(0.0, min(start, duration - SHORTEST))
-        end = min(duration, start + SHORTEST)
+    if end - start < shortest:
+        start = max(0.0, min(start, duration - shortest))
+        end = min(duration, start + shortest)
     start = int(start)
-    return {"start": start, "end": min(int(np.ceil(end)), int(duration), start + LONGEST), "score": round(float(score), 2)}
+    item = {"start": start, "end": min(int(np.ceil(end)), int(duration), start + longest), "score": round(float(score), 2)}
+    if label:
+        item["label"] = str(label)[:60]
+    return item
 
 
 def _lively_part(score, peak, hop, limit):
@@ -119,7 +124,41 @@ def _quiet_point(db, time, hop):
     return (first + int(np.argmin(part)) + 0.5) * hop if len(part) else time
 
 
-def from_sound(levels, hop, duration, count=MAX_MOMENTS, parts=None):
+def _twitch_chat_boost(url, duration, hop, length):
+    if "twitch.tv/" not in str(url or "").lower():
+        return None
+    try:
+        try:
+            import highlights
+        except ImportError:
+            from scripts import highlights
+        if not shutil.which(highlights.TWITCHDOWNLOADER_NAME):
+            return None
+        messages = highlights.fetch_twitch_chat(url)
+        if not messages:
+            return None
+        candidates = highlights.score_chat_windows(messages, duration)
+        if not candidates:
+            return None
+        boost = np.zeros(length, dtype=np.float32)
+        for item in candidates:
+            s_idx = max(0, int(float(item["start"]) / hop))
+            e_idx = min(length, int(np.ceil(float(item["end"]) / hop)))
+            if e_idx > s_idx:
+                boost[s_idx:e_idx] = np.maximum(boost[s_idx:e_idx], float(item.get("score") or 0.0))
+        top = float(boost.max())
+        return boost / top if top > 0 else None
+    except Exception:
+        return None
+
+
+def _chapter_label(chapters, at):
+    if not chapters:
+        return ""
+    return next((str(item.get("title") or "").strip() for item in reversed(chapters) if float(item.get("start") or 0) <= at), "")
+
+
+def from_sound(levels, hop, duration, count=MAX_MOMENTS, parts=None, chat_boost=None, length_preset="medium", chapters=None):
     """Pick the parts that suddenly get louder than usual, except intro and outro music.
 
     parts lists (start, end, value) ranges to search, one moment each. A moment
@@ -129,6 +168,9 @@ def from_sound(levels, hop, duration, count=MAX_MOMENTS, parts=None):
     if not len(levels):
         return []
     db, score = _loudness(levels, hop)
+    if chat_boost is not None and len(chat_boost) == len(score):
+        a_max = float(score.max()) or 1.0
+        score = (0.55 * (score / a_max) + 0.45 * chat_boost) * a_max
     if duration > 10 * EDGE_SECONDS:
         edge = int(EDGE_SECONDS / hop)
         score[:edge] = 0
@@ -145,7 +187,9 @@ def from_sound(levels, hop, duration, count=MAX_MOMENTS, parts=None):
             continue
         first, last = _lively_part(left, peak, hop, usual + (left[peak] - usual) * LIVELY)
         start, end = _at_quiet_points(first - LEAD_SECONDS, last + TAIL_SECONDS, db, hop)
-        moment = _moment(start, end, duration, left[peak] / best if value is None else value)
+        fallback_lbl = "Chat + Audio hype" if chat_boost is not None else "High activity"
+        lbl = _chapter_label(chapters, start) or fallback_lbl
+        moment = _moment(start, end, duration, left[peak] / best if value is None else value, length_preset=length_preset, label=lbl)
         found.append(moment)
         time = (peak + 0.5) * hop
         gap = LEAD_SECONDS + TAIL_SECONDS
@@ -221,9 +265,11 @@ def needs_sound(info):
     return not replays or replays[0][1] - replays[0][0] > COARSE_SECONDS
 
 
-def find_moments(url, info, progress=lambda percent: None):
+def find_moments(url, info, progress=lambda percent: None, length_preset="medium"):
     duration = info["duration"]
-    parts = from_replays(info["replays"], duration)
+    limit = 30 if duration >= 5400 else MAX_MOMENTS
+    chapters = info.get("chapters") or []
+    parts = from_replays(info["replays"], duration, count=limit)
     if parts and not needs_sound(info):
         found = [(start - LEAD_SECONDS, end + TAIL_SECONDS, value) for start, end, value in parts]
         if info.get("sound_mb", QUIET_SOUND_MB + 1) <= QUIET_SOUND_MB:
@@ -233,9 +279,10 @@ def find_moments(url, info, progress=lambda percent: None):
                 found = [(*_at_quiet_points(start, end, db, hop), value) for start, end, value in found]
             except MomentError as exc:
                 fetch.log(f"WARNING: moments may not end at a quiet point ({exc})")
-        return [_moment(start, end, duration, value) for start, end, value in found]
+        return [_moment(start, end, duration, value, length_preset=length_preset, label=_chapter_label(chapters, start) or "Most replayed") for start, end, value in found]
     levels, hop = sound_levels(url, info, progress)
-    return (from_sound(levels, hop, duration, parts=parts) if parts else []) or from_sound(levels, hop, duration)
+    chat_boost = _twitch_chat_boost(url, duration, hop, len(levels))
+    return (from_sound(levels, hop, duration, count=limit, parts=parts, chat_boost=chat_boost, length_preset=length_preset, chapters=chapters) if parts else []) or from_sound(levels, hop, duration, count=limit, chat_boost=chat_boost, length_preset=length_preset, chapters=chapters)
 
 
 def find(url):

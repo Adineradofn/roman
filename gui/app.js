@@ -287,11 +287,32 @@
       'logs.heading': 'Logs & Status',
       'logs.subtitle': 'Tail local pipeline log. Filter is display-only.',
       'fetch.link_mode': 'For long videos',
-      'fetch.link_mode_top5': 'Top 5 clips (choose moments)',
+      'fetch.link_mode_top5': 'Find best moments (choose clips)',
+      'fetch.moments_top': 'Top {count}',
+      'fetch.moments_clear': 'Clear',
       'fetch.link_mode_silence': 'Full video — cut silent parts',
       'fetch.link_mode_whole': 'Full video — don\'t shorten',
       'fetch.link_auto_process': 'Process & detect subtitles right after download',
       'fetch.link_whisper': 'Speech accuracy',
+      'fetch.settings_title': 'Speech & cut settings',
+      'fetch.settings_sub': 'Applies to videos added from your PC, links, and Twitch clips.',
+      'fetch.auto_process': 'Auto-process & detect subtitles right after adding',
+      'fetch.clip_length': 'Clip length',
+      'fetch.clip_length_short': 'Short (15–35s)',
+      'fetch.clip_length_medium': 'Standard (25–60s)',
+      'fetch.clip_length_long': 'Long (45–90s)',
+      'tutorial.spot_1_title': '1 · Add video',
+      'tutorial.spot_1_body': 'Start here to bring in clips from your PC, YouTube, or Twitch.',
+      'tutorial.spot_2_title': '2 · Speech & cut settings',
+      'tutorial.spot_2_body': 'Pick how to cut silence, subtitle language, and speech accuracy once.',
+      'tutorial.spot_3_title': '3 · Choose videos or links',
+      'tutorial.spot_3_body': 'Drop local files or paste links — subtitles run automatically.',
+      'tutorial.spot_4_title': '4 · Format & Resolution',
+      'tutorial.spot_4_body': 'Switch between 9:16 and 16:9 and export up to 4K.',
+      'tutorial.spot_5_title': '5 · Timeline & Zoom',
+      'tutorial.spot_5_body': 'Press S to split, Delete to cut, or add smooth Zoom In/Out.',
+      'tutorial.spot_6_title': '6 · Ready to post',
+      'tutorial.spot_6_body': 'Copy captions, save covers, and track YT / TT / IG posts.',
       'tutorial.btn': 'Tutorial',
       'tutorial.replay': 'Open tutorial',
       'tutorial.replay_sub': 'Walk through how to add videos, edit, add subtitles, and export.',
@@ -347,6 +368,15 @@
       'process.model_medium': 'Accuracy: Balanced (medium)',
       'process.model_large-v3-turbo': 'Accuracy: Best (large-v3-turbo)',
       'settings.whisper_sub': 'Higher accuracy catches more words but downloads a larger model once.',
+      'settings.whisper_installed': 'Downloaded models',
+      'settings.whisper_active': 'Active',
+      'settings.whisper_delete': 'Delete',
+      'settings.whisper_deleted': 'Removed speech model {name}.',
+      'settings.whisper_none': 'No speech models downloaded yet.',
+      'settings.gpu_title': 'Hardware acceleration (GPU)',
+      'settings.gpu_on': 'Use {encoder} for 3–5× faster renders (falls back to CPU automatically).',
+      'settings.gpu_none': 'No supported GPU encoder detected — using CPU (libx264).',
+      'settings.gpu_saved': 'Render encoder set to {encoder}.',
       'job.Redetect subtitles': 'Re-detecting subtitles',
       'logs.filter_all': 'All',
       'logs.filter_error': 'Error',
@@ -704,11 +734,32 @@
       'logs.heading': 'Log & Status',
       'logs.subtitle': 'Tampilkan log pipeline lokal. Filter hanya untuk tampilan.',
       'fetch.link_mode': 'Untuk video panjang',
-      'fetch.link_mode_top5': '5 clip terbaik (pilih momen)',
+      'fetch.link_mode_top5': 'Cari momen terbaik (pilih clip)',
+      'fetch.moments_top': 'Top {count}',
+      'fetch.moments_clear': 'Hapus semua',
       'fetch.link_mode_silence': 'Video penuh — potong bagian sunyi',
       'fetch.link_mode_whole': 'Video penuh — jangan dipendekkan',
       'fetch.link_auto_process': 'Langsung proses & deteksi subtitle setelah unduh',
       'fetch.link_whisper': 'Akurasi suara',
+      'fetch.settings_title': 'Pengaturan suara & potong',
+      'fetch.settings_sub': 'Berlaku untuk video dari PC, link, dan clip Twitch.',
+      'fetch.auto_process': 'Langsung proses & deteksi subtitle setelah ditambahkan',
+      'fetch.clip_length': 'Durasi clip',
+      'fetch.clip_length_short': 'Pendek (15–35 dtk)',
+      'fetch.clip_length_medium': 'Standar (25–60 dtk)',
+      'fetch.clip_length_long': 'Panjang (45–90 dtk)',
+      'tutorial.spot_1_title': '1 · Tambah video',
+      'tutorial.spot_1_body': 'Mulai di sini untuk memasukkan video dari PC, YouTube, atau Twitch.',
+      'tutorial.spot_2_title': '2 · Pengaturan suara & potong',
+      'tutorial.spot_2_body': 'Atur cara potong bagian sunyi, bahasa subtitle, dan akurasi suara sekali saja.',
+      'tutorial.spot_3_title': '3 · Pilih video atau link',
+      'tutorial.spot_3_body': 'Pilih file lokal atau tempel link — subtitle otomatis dibuat.',
+      'tutorial.spot_4_title': '4 · Format & Resolusi',
+      'tutorial.spot_4_body': 'Ubah rasio 9:16 / 16:9 dan ekspor hingga 4K.',
+      'tutorial.spot_5_title': '5 · Timeline & Zoom',
+      'tutorial.spot_5_body': 'Tekan S untuk pisah, Delete untuk potong, atau tambah Zoom Masuk/Keluar.',
+      'tutorial.spot_6_title': '6 · Siap diposting',
+      'tutorial.spot_6_body': 'Salin caption, simpan cover, dan pantau status YT / TT / IG.',
       'tutorial.btn': 'Tutorial',
       'tutorial.replay': 'Buka tutorial',
       'tutorial.replay_sub': 'Panduan singkat cara menambah video, mengedit, memberi subtitle, dan mengekspor.',
@@ -764,6 +815,15 @@
       'process.model_medium': 'Akurasi: Seimbang (medium)',
       'process.model_large-v3-turbo': 'Akurasi: Terbaik (large-v3-turbo)',
       'settings.whisper_sub': 'Akurasi lebih tinggi menangkap kata lebih tepat, tapi mengunduh model yang lebih besar sekali saja.',
+      'settings.whisper_installed': 'Model yang terunduh',
+      'settings.whisper_active': 'Aktif',
+      'settings.whisper_delete': 'Hapus',
+      'settings.whisper_deleted': 'Model suara {name} dihapus.',
+      'settings.whisper_none': 'Belum ada model suara yang diunduh.',
+      'settings.gpu_title': 'Akselerasi hardware (GPU)',
+      'settings.gpu_on': 'Gunakan {encoder} agar render 3–5× lebih cepat (otomatis kembali ke CPU jika gagal).',
+      'settings.gpu_none': 'Encoder GPU tidak ditemukan — memakai CPU (libx264).',
+      'settings.gpu_saved': 'Encoder render diatur ke {encoder}.',
       'job.Redetect subtitles': 'Mendeteksi ulang subtitle',
       'logs.filter_all': 'Semua',
       'logs.filter_error': 'Error',
@@ -975,6 +1035,8 @@
     "The cover image could not be saved.": "Gambar cover tidak bisa disimpan.",
     "The log could not be cleared.": "Log tidak bisa dibersihkan.",
     "This file is not an image Roman can use. Choose a PNG, JPG, or WebP file.": "File ini bukan gambar yang bisa dipakai Roman. Pilih file PNG, JPG, atau WebP.",
+    "Paste a music link first.": "Tempel link musik dulu.",
+    "Could not download music from this link. Check the URL or update yt-dlp in Settings.": "Tidak bisa mengunduh musik dari link ini. Periksa URL atau perbarui yt-dlp di Pengaturan.",
   };
 
   window.romanError = (text) => (state.language === 'id' && errorsId[text]) || text;
@@ -1308,13 +1370,21 @@
               <p class="small-note">${esc(t('fetch.moments_scan_note', { size }))}</p>
             </div>`}
           ${video.moments && !video.moments.length ? `<p class="small-note mb-3">${esc(t('fetch.moments_none'))}</p>` : ''}
-          ${rows.length ? `<p class="small-note mb-2">${esc(t('fetch.moments_sub'))}</p>
+          ${rows.length ? `<div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <p class="small-note">${esc(t('fetch.moments_sub'))}</p>
+            <div class="flex items-center gap-1">
+              <button type="button" class="btn-ghost py-1 px-2 text-xs" data-moments="pick-top" data-count="5">${esc(t('fetch.moments_top', { count: 5 }))}</button>
+              ${rows.filter((m) => !m.saved).length >= 6 ? `<button type="button" class="btn-ghost py-1 px-2 text-xs" data-moments="pick-top" data-count="10">${esc(t('fetch.moments_top', { count: 10 }))}</button>` : ''}
+              ${rows.filter((m) => !m.saved).length >= 11 ? `<button type="button" class="btn-ghost py-1 px-2 text-xs" data-moments="pick-top" data-count="20">${esc(t('fetch.moments_top', { count: 20 }))}</button>` : ''}
+              <button type="button" class="btn-ghost py-1 px-2 text-xs" data-moments="pick-clear">${esc(t('fetch.moments_clear'))}</button>
+            </div>
+          </div>
           <ul class="moment-list">${rows.map((m) => `
             <li>
               <label>
                 <input type="checkbox" data-moment="${m.key}" ${m.saved || m.on ? 'checked' : ''} ${m.saved ? 'disabled' : ''}>
                 <span class="mono">${clockTime(m.start)} – ${clockTime(m.end)}</span>
-                <span class="small-note">${esc(t('fetch.moments_seconds', { count: m.end - m.start }))}</span>
+                <span class="small-note">${esc(t('fetch.moments_seconds', { count: m.end - m.start }))}${m.label ? ` · ${esc(m.label)}` : ''}</span>
               </label>
               ${m.saved ? '<span></span>' : `<span class="moment-nudges">${nudgeButtons(m, 'start')}${nudgeButtons(m, 'end')}</span>`}
               ${m.score ? `<span class="moment-bar" role="img" title="${esc(t('fetch.moments_strength', { percent: Math.round(m.score * 100) }))}" aria-label="${esc(t('fetch.moments_strength', { percent: Math.round(m.score * 100) }))}"><span style="width:${Math.round(m.score * 100)}%"></span></span>` : '<span></span>'}
@@ -1354,6 +1424,17 @@
         el.querySelector('.moment-save').hidden = !count;
         el.querySelector('[data-moments="prepare"]').lastElementChild.textContent = t('fetch.moments_prepare', { count });
       }));
+      on('pick-top', 'click', (e) => {
+        const limit = Number(e.currentTarget.dataset.count) || 5;
+        picks.on.clear();
+        const available = momentRows(video).filter((m) => !m.saved).sort((a, b) => (b.score || 0) - (a.score || 0));
+        available.slice(0, limit).forEach((m) => picks.on.add(m.key));
+        renderMoments();
+      });
+      on('pick-clear', 'click', () => {
+        picks.on.clear();
+        renderMoments();
+      });
       on('watch', 'click', async (e) => {
         const r = await apiCall('watch_moment', video.id, Number(e.currentTarget.dataset.start));
         if (!r.ok) toast(r.error, 'error');
@@ -1623,6 +1704,31 @@
       ${addResult(state.job)}
       <div id="moment-panels"></div>
       <div class="grid grid-cols-12 gap-4">
+        ${panel(t('fetch.settings_title'), t('fetch.settings_sub'), `
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="field-label" for="queue-cut-mode">${esc(t('process.cut_mode'))}</label>
+              <select id="queue-cut-mode" class="select">
+                <option value="none" ${(d.cut_mode || 'none') === 'none' ? 'selected' : ''}>${esc(t('process.cut_none'))}</option>
+                <option value="silence" ${d.cut_mode === 'silence' ? 'selected' : ''}>${esc(t('process.cut_silence'))}</option>
+                <option value="interesting" ${d.cut_mode === 'interesting' ? 'selected' : ''}>${esc(t('process.cut_interesting'))}</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="queue-subtitles-in">${esc(t('process.subtitles_in'))}</label>
+              <select id="queue-subtitles-in" class="select">
+                ${['english', 'spoken'].map((v) => `<option value="${v}" ${d.subtitles_in === v ? 'selected' : ''}>${esc(t(`process.subtitles_${v}`))}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="queue-whisper-model">${esc(t('process.whisper_model'))}</label>
+              <select id="queue-whisper-model" class="select">
+                ${['small', 'medium', 'large-v3-turbo'].map((v) => `<option value="${v}" ${(d.whisper_model || 'small') === v ? 'selected' : ''}>${esc(t(`process.model_${v}`))}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <label class="check-row mt-3"><input type="checkbox" id="add-auto-process" ${state.linkAutoProcess ? 'checked' : ''}><span>${esc(t('fetch.auto_process'))}</span></label>
+        `, 'col-span-12')}
         ${panel(t('fetch.file_title'), t('fetch.file_sub'), `
           <button class="btn-primary add-choose" data-busy-disable data-action="add-videos"><span class="material-symbols-outlined text-[28px]">video_file</span>${esc(t('fetch.choose'))}</button>
           <p class="small-note mt-3">${esc(t('fetch.file_note'))}</p>
@@ -1630,21 +1736,22 @@
         ${panel(t('fetch.link_title'), t('fetch.link_sub'), `
           <label class="field-label" for="add-links">${esc(t('fetch.urls_label'))}</label>
           <textarea id="add-links" class="textarea mono add-links" spellcheck="false" placeholder="${esc(t('fetch.link_placeholder'))}">${esc(state.links)}</textarea>
-          <div class="mt-2">
-            <label class="field-label" for="link-mode">${esc(t('fetch.link_mode'))}</label>
-            <select id="link-mode" class="select">
-              <option value="top5" ${state.linkMode === 'top5' ? 'selected' : ''}>${esc(t('fetch.link_mode_top5'))}</option>
-              <option value="silence" ${state.linkMode === 'silence' ? 'selected' : ''}>${esc(t('fetch.link_mode_silence'))}</option>
-              <option value="whole" ${state.linkMode === 'whole' ? 'selected' : ''}>${esc(t('fetch.link_mode_whole'))}</option>
-            </select>
+          <div class="grid grid-cols-2 gap-2 mt-2">
+            <div>
+              <label class="field-label" for="link-mode">${esc(t('fetch.link_mode'))}</label>
+              <select id="link-mode" class="select">
+                <option value="top5" ${state.linkMode === 'top5' ? 'selected' : ''}>${esc(t('fetch.link_mode_top5'))}</option>
+                <option value="silence" ${state.linkMode === 'silence' ? 'selected' : ''}>${esc(t('fetch.link_mode_silence'))}</option>
+                <option value="whole" ${state.linkMode === 'whole' ? 'selected' : ''}>${esc(t('fetch.link_mode_whole'))}</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="link-clip-length">${esc(t('fetch.clip_length'))}</label>
+              <select id="link-clip-length" class="select">
+                ${['short', 'medium', 'long'].map((v) => `<option value="${v}" ${(d.clip_length || 'medium') === v ? 'selected' : ''}>${esc(t(`fetch.clip_length_${v}`))}</option>`).join('')}
+              </select>
+            </div>
           </div>
-          <div class="mt-2">
-            <label class="field-label" for="link-whisper-model">${esc(t('fetch.link_whisper'))}</label>
-            <select id="link-whisper-model" class="select">
-              ${['small', 'medium', 'large-v3-turbo'].map((v) => `<option value="${v}" ${(d.whisper_model || 'small') === v ? 'selected' : ''}>${esc(t(`process.model_${v}`))}</option>`).join('')}
-            </select>
-          </div>
-          <label class="check-row mt-2"><input type="checkbox" id="link-auto-process" ${state.linkAutoProcess ? 'checked' : ''}><span>${esc(t('fetch.link_auto_process'))}</span></label>
           <div class="flex items-center gap-4 mt-3">
             <button class="btn-primary shrink-0" data-busy-disable data-action="fetch-links"><span class="material-symbols-outlined text-[18px]">download</span>${esc(t('fetch.fetch_links'))}</button>
             <p class="small-note">${esc(t('fetch.link_note'))}</p>
@@ -1669,17 +1776,6 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <button class="btn-primary" data-busy-disable data-action="process-waiting" ${pendingCount ? '' : 'disabled'}><span class="material-symbols-outlined text-[18px]">subtitles</span>${esc(pendingCount ? t('fetch.queue_process_waiting', { count: pendingCount }) : t('fetch.queue_caught_up'))}</button>
-              <select id="queue-cut-mode" class="select w-auto" aria-label="${esc(t('process.cut_mode'))}">
-                <option value="none" ${(d.cut_mode || 'none') === 'none' ? 'selected' : ''}>${esc(t('process.cut_none'))}</option>
-                <option value="silence" ${d.cut_mode === 'silence' ? 'selected' : ''}>${esc(t('process.cut_silence'))}</option>
-                <option value="interesting" ${d.cut_mode === 'interesting' ? 'selected' : ''}>${esc(t('process.cut_interesting'))}</option>
-              </select>
-              <select id="queue-subtitles-in" class="select w-auto" aria-label="${esc(t('process.subtitles_in'))}">
-                ${['english', 'spoken'].map((v) => `<option value="${v}" ${d.subtitles_in === v ? 'selected' : ''}>${esc(t(`process.subtitles_${v}`))}</option>`).join('')}
-              </select>
-              <select id="queue-whisper-model" class="select w-auto" aria-label="${esc(t('process.whisper_model'))}">
-                ${['small', 'medium', 'large-v3-turbo'].map((v) => `<option value="${v}" ${(d.whisper_model || 'small') === v ? 'selected' : ''}>${esc(t(`process.model_${v}`))}</option>`).join('')}
-              </select>
               ${(c.ready || 0) > 0 ? `<button class="btn-ghost" data-action="open-ready"><span class="material-symbols-outlined text-[16px]">folder_open</span>${esc(t('process.open_ready'))}</button>` : ''}
               <button class="btn-ghost" data-action="open-raw"><span class="material-symbols-outlined text-[16px]">folder_open</span>${esc(t('fetch.open_raw'))}</button>
             </div>
@@ -1705,29 +1801,6 @@
             </div>
           </div>
         </section>
-        <details class="panel col-span-12 self-start add-advanced" id="add-advanced" ${state.advancedOpen ? 'open' : ''}>
-          <summary>
-            <span><span class="font-headline text-headline-sm block">${esc(t('fetch.advanced'))}</span>
-            <span class="small-note">${esc(t('fetch.advanced_sub'))}</span></span>
-            <span class="material-symbols-outlined add-arrow" aria-hidden="true">expand_more</span>
-          </summary>
-          <div class="panel-body flex flex-col gap-4">
-            <div>
-              <button class="btn-ghost" data-busy-disable data-action="scan-channel"><span class="material-symbols-outlined text-[16px]">travel_explore</span>${esc(t('fetch.scan'))}</button>
-              <p class="small-note mt-2">${esc(t('fetch.scan_note'))}</p>
-            </div>
-            <div>
-              <label class="field-label" for="manual-urls">${esc(t('fetch.saved_label'))}</label>
-              <textarea id="manual-urls" class="textarea mono" spellcheck="false">${esc(d.manual_urls || '')}</textarea>
-              <p class="small-note mt-2">${esc(t('fetch.saved_note'))}</p>
-              <div class="flex flex-wrap gap-2 mt-3">
-                <button class="btn-ghost" data-action="save-urls"><span class="material-symbols-outlined text-[16px]">save</span>${esc(t('fetch.save_urls'))}</button>
-                <button class="btn-ghost" data-action="reload-urls"><span class="material-symbols-outlined text-[16px]">undo</span>${esc(t('fetch.reload_urls'))}</button>
-                <button class="btn-ghost" data-action="open-manual"><span class="material-symbols-outlined text-[16px]">folder_open</span>${esc(t('fetch.open_config'))}</button>
-              </div>
-            </div>
-          </div>
-        </details>
       </div>`;
     bindFetchActions();
   }
@@ -1749,20 +1822,10 @@
       if (r?.ok === false) toast(r.error || t('common.failed'), 'error');
     });
     p.querySelector('#queue-whisper-model')?.addEventListener('change', async (e) => {
-      const val = e.target.value;
-      const other = p.querySelector('#link-whisper-model');
-      if (other) other.value = val;
-      const r = await apiCall('set_cut_option', 'whisper_model', val);
+      const r = await apiCall('set_cut_option', 'whisper_model', e.target.value);
       if (r?.ok === false) toast(r.error || t('common.failed'), 'error');
     });
-    p.querySelector('#link-whisper-model')?.addEventListener('change', async (e) => {
-      const val = e.target.value;
-      const other = p.querySelector('#queue-whisper-model');
-      if (other) other.value = val;
-      const r = await apiCall('set_cut_option', 'whisper_model', val);
-      if (r?.ok === false) toast(r.error || t('common.failed'), 'error');
-    });
-    p.querySelector('#link-auto-process')?.addEventListener('change', (e) => { state.linkAutoProcess = e.target.checked; });
+    p.querySelector('#add-auto-process')?.addEventListener('change', (e) => { state.linkAutoProcess = e.target.checked; });
     p.querySelectorAll('[data-qtab]').forEach((btn) => btn.addEventListener('click', () => {
       state.queueTab = btn.dataset.qtab;
       loadFetch();
@@ -1782,30 +1845,18 @@
         state.reprocessConfirm = '';
       }
     }));
-    p.querySelector('[data-action="add-videos"]').addEventListener('click', () => runAction(() => apiCall('add_videos')));
+    p.querySelector('[data-action="add-videos"]').addEventListener('click', () => runAction(() => apiCall('add_videos', state.linkAutoProcess)));
     $('add-links').addEventListener('input', (e) => { state.links = e.target.value; });
-    $('add-advanced').addEventListener('toggle', (e) => { state.advancedOpen = e.target.open; });
     p.querySelector('[data-action="open-raw"]').addEventListener('click', () => openPath('raw'));
-    p.querySelector('[data-action="open-manual"]').addEventListener('click', () => openPath('config'));
-    p.querySelector('[data-action="save-urls"]').addEventListener('click', async () => {
-      try {
-        const r = await apiCall('save_manual_urls', $('manual-urls').value);
-        toast(t('toast.saved_urls', { count: r.count }), 'success');
-      } catch (e) { toast(String(e.message || e), 'error'); }
-    });
-    p.querySelector('[data-action="reload-urls"]').addEventListener('click', async () => {
-      try {
-        const r = await apiCall('load_manual_urls');
-        if (r.ok) { $('manual-urls').value = r.text || ''; toast(t('toast.loaded_urls'), 'success'); }
-        else toast(r.error || t('common.failed'), 'warn');
-      } catch (e) { toast(String(e.message || e), 'error'); }
-    });
     p.querySelector('#link-mode')?.addEventListener('change', (e) => { state.linkMode = e.target.value; });
+    p.querySelector('#link-clip-length')?.addEventListener('change', async (e) => {
+      const r = await apiCall('set_cut_option', 'clip_length', e.target.value);
+      if (r?.ok === false) toast(r.error || t('common.failed'), 'error');
+    });
     p.querySelector('[data-action="fetch-links"]').addEventListener('click', async () => {
       if (!state.links.trim()) { toast(t('toast.paste_url'), 'warn'); $('add-links').focus(); return; }
       await runAction(() => apiCall('run_fetch_links', state.links, state.linkMode, state.linkAutoProcess));
     });
-    p.querySelector('[data-action="scan-channel"]').addEventListener('click', async () => { await runAction(() => apiCall('run_fetch')); });
     $('finder').addEventListener('submit', findClips);
     $('finder-names').addEventListener('input', (e) => { state.finder.names = e.target.value; });
     if (state.finder.clips) {
@@ -2505,6 +2556,20 @@
               ${['small', 'medium', 'large-v3-turbo'].map((v) => `<option value="${v}" ${(d.whisper_model || 'small') === v ? 'selected' : ''}>${esc(t(`process.model_${v}`))}</option>`).join('')}
             </select>
             <p class="small-note mt-1">${esc(t('settings.whisper_sub'))}</p>
+            <div class="mt-3">
+              <span class="small-note">${esc(t('settings.whisper_installed'))}</span>
+              ${(d.whisper_models || []).length ? `<div class="mt-1 flex flex-col gap-1">${(d.whisper_models || []).map((m) => {
+                const active = m.name.toLowerCase().includes((d.whisper_model || 'small').toLowerCase());
+                return `<div class="flex items-center justify-between gap-2 text-body-sm py-1 border-b border-light-outline dark:border-dark-outline">
+                  <div class="min-w-0 truncate"><span class="mono">${esc(m.name)}</span> <span class="small-note">(${m.size_mb} MB)</span>${active ? ` <span class="status-chip chip-done ml-1">${esc(t('settings.whisper_active'))}</span>` : ''}</div>
+                  <button type="button" class="btn-ghost py-1 px-2 text-xs shrink-0" data-whisper-del="${esc(m.id)}" data-whisper-name="${esc(m.name)}" data-busy-disable>${esc(t('settings.whisper_delete'))}</button>
+                </div>`;
+              }).join('')}</div>` : `<p class="small-note mt-1">${esc(t('settings.whisper_none'))}</p>`}
+            </div>
+            <div class="mt-4 pt-4 border-t border-light-outline dark:border-dark-outline">
+              <label class="check-row"><input type="checkbox" id="settings-gpu" ${d.gpu_encoder ? '' : 'disabled'} ${d.gpu_encoder && d.ffmpeg_encoder !== 'libx264' ? 'checked' : ''}><span>${esc(t('settings.gpu_title'))}</span></label>
+              <p class="small-note mt-1">${esc(d.gpu_encoder ? t('settings.gpu_on', { encoder: d.gpu_encoder }) : t('settings.gpu_none'))}</p>
+            </div>
             <div class="settings-action mt-4">
               <div class="min-w-0">
                 <p class="font-semibold">${esc(t('tutorial.btn'))}</p>
@@ -2573,6 +2638,17 @@
     p.querySelector('#settings-whisper-model').addEventListener('change', async (e) => {
       const r = await apiCall('set_cut_option', 'whisper_model', e.target.value);
       if (r?.ok === false) toast(r.error || t('common.failed'), 'error');
+      else loadSettings();
+    });
+    p.querySelectorAll('[data-whisper-del]').forEach((btn) => btn.addEventListener('click', async () => {
+      const name = btn.dataset.whisperName || btn.dataset.whisperDel;
+      const r = await apiCall('delete_whisper_model', btn.dataset.whisperDel);
+      if (r?.ok) { toast(t('settings.whisper_deleted', { name }), 'info'); loadSettings(); }
+      else toast(r?.error || t('common.failed'), 'error');
+    }));
+    p.querySelector('#settings-gpu')?.addEventListener('change', async (e) => {
+      const r = await apiCall('set_gpu_acceleration', e.target.checked);
+      if (r?.ok) toast(t('settings.gpu_saved', { encoder: r.ffmpeg_encoder }), 'success');
     });
     p.querySelector('[data-action="open-tutorial"]').addEventListener('click', () => openTutorial(0));
     p.querySelector('[data-action="refresh-settings"]').addEventListener('click', loadSettings);
@@ -2706,6 +2782,12 @@
       }
       if (wasBusy && !snap.busy && !events.some(e => e && e[0] === 'done')) {
         await refreshCurrent();
+      } else if (snap.busy && state.page === 'logs' && $('log-output')) {
+        try {
+          const ld = await apiCall('get_logs');
+          state.logs = ld;
+          renderLogView();
+        } catch {}
       }
     } catch (e) {
       // ignore transient polling errors during startup
@@ -2713,37 +2795,70 @@
   }
 
   const TUTORIAL_STEPS = [
-    { page: 'dashboard', icon: 'dashboard', title: 'tutorial.s1_title', body: 'tutorial.s1_body', points: ['tutorial.s1_p1', 'tutorial.s1_p2', 'tutorial.s1_p3'] },
-    { page: 'fetch', icon: 'add_box', title: 'tutorial.s2_title', body: 'tutorial.s2_body', points: ['tutorial.s2_p1', 'tutorial.s2_p2', 'tutorial.s2_p3'] },
-    { page: 'edit', icon: 'movie_edit', title: 'tutorial.s3_title', body: 'tutorial.s3_body', points: ['tutorial.s3_p1', 'tutorial.s3_p2', 'tutorial.s3_p3', 'tutorial.s3_p4'] },
-    { page: 'post', icon: 'send', title: 'tutorial.s4_title', body: 'tutorial.s4_body', points: ['tutorial.s4_p1', 'tutorial.s4_p2', 'tutorial.s4_p3'] },
-    { page: 'settings', icon: 'keyboard', title: 'tutorial.s5_title', body: 'tutorial.s5_body', points: ['tutorial.s5_p1', 'tutorial.s5_p2', 'tutorial.s5_p3'] },
+    { page: 'dashboard', selector: '[data-nav="fetch"]', icon: 'add_box', title: 'tutorial.spot_1_title', body: 'tutorial.spot_1_body' },
+    { page: 'fetch', selector: '#queue-whisper-model', icon: 'tune', title: 'tutorial.spot_2_title', body: 'tutorial.spot_2_body' },
+    { page: 'fetch', selector: '[data-action="add-videos"]', icon: 'video_file', title: 'tutorial.spot_3_title', body: 'tutorial.spot_3_body' },
+    { page: 'edit', selector: '#edit-resolution', fallback: '[data-nav="edit"]', icon: 'high_quality', title: 'tutorial.spot_4_title', body: 'tutorial.spot_4_body' },
+    { page: 'edit', selector: '#edit-timeline', fallback: '[data-nav="edit"]', icon: 'content_cut', title: 'tutorial.spot_5_title', body: 'tutorial.spot_5_body' },
+    { page: 'post', selector: '[data-nav="post"]', icon: 'send', title: 'tutorial.spot_6_title', body: 'tutorial.spot_6_body' },
   ];
+
+  function positionTutorial() {
+    const overlay = $('tutorial-overlay');
+    if (!overlay || overlay.hidden) return;
+    const s = TUTORIAL_STEPS[Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, state.tutorialStep))];
+    let target = document.querySelector(s.selector);
+    if (!target || target.offsetParent === null) target = s.fallback ? document.querySelector(s.fallback) : null;
+    const ring = $('tutorial-ring');
+    const card = $('tutorial-card');
+    if (!target) {
+      ring.style.width = '0px'; ring.style.height = '0px'; ring.style.left = '-999px'; ring.style.top = '-999px';
+      card.style.left = `${Math.max(12, (window.innerWidth - 340) / 2)}px`;
+      card.style.top = `${Math.max(12, (window.innerHeight - 180) / 2)}px`;
+      return;
+    }
+    const r = target.getBoundingClientRect();
+    const pad = 5;
+    ring.style.left = `${Math.max(0, r.left - pad)}px`;
+    ring.style.top = `${Math.max(0, r.top - pad)}px`;
+    ring.style.width = `${r.width + pad * 2}px`;
+    ring.style.height = `${r.height + pad * 2}px`;
+    const cw = Math.min(340, window.innerWidth - 24);
+    const ch = card.offsetHeight || 160;
+    let left = r.right + 16;
+    let top = r.top;
+    if (left + cw > window.innerWidth - 12) left = r.left - cw - 16;
+    if (left < 12) { left = Math.max(12, Math.min(window.innerWidth - cw - 12, r.left)); top = r.bottom + 14; }
+    if (top + ch > window.innerHeight - 12) top = Math.max(12, r.top - ch - 14);
+    card.style.left = `${Math.round(left)}px`;
+    card.style.top = `${Math.round(top)}px`;
+  }
 
   function renderTutorial() {
     const idx = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, state.tutorialStep));
     const s = TUTORIAL_STEPS[idx];
     $('tutorial-icon').textContent = s.icon;
     $('tutorial-title').textContent = t(s.title);
-    $('tutorial-step').textContent = t('tutorial.step', { current: idx + 1, total: TUTORIAL_STEPS.length });
-    $('tutorial-body').innerHTML = `<p>${esc(t(s.body))}</p><ul class="tutorial-list">${s.points.map((k) => `<li>${esc(t(k))}</li>`).join('')}</ul><div class="tutorial-dots">${TUTORIAL_STEPS.map((_, i) => `<span class="tutorial-dot ${i === idx ? 'active' : ''}"></span>`).join('')}</div>`;
+    $('tutorial-step').textContent = `${idx + 1} / ${TUTORIAL_STEPS.length}`;
+    $('tutorial-body').innerHTML = `<p>${esc(t(s.body))}</p><div class="tutorial-dots">${TUTORIAL_STEPS.map((_, i) => `<span class="tutorial-dot ${i === idx ? 'active' : ''}"></span>`).join('')}</div>`;
     $('tutorial-skip').textContent = t('tutorial.skip');
     $('tutorial-prev').textContent = t('tutorial.back');
     $('tutorial-prev').disabled = idx === 0;
     $('tutorial-next').textContent = t(idx === TUTORIAL_STEPS.length - 1 ? 'tutorial.done' : 'tutorial.next');
+    positionTutorial();
   }
 
-  function openTutorial(step = 0) {
+  async function openTutorial(step = 0) {
     state.tutorialStep = step;
-    goPage(TUTORIAL_STEPS[step].page);
-    renderTutorial();
-    const dlg = $('tutorial-dialog');
-    if (dlg && !dlg.open) dlg.showModal();
+    const overlay = $('tutorial-overlay');
+    if (overlay) overlay.hidden = false;
+    await goPage(TUTORIAL_STEPS[step].page);
+    setTimeout(() => { renderTutorial(); }, 180);
   }
 
   async function closeTutorial() {
-    const dlg = $('tutorial-dialog');
-    if (dlg?.open) dlg.close();
+    const overlay = $('tutorial-overlay');
+    if (overlay) overlay.hidden = true;
     try { await apiCall('set_tutorial_seen'); } catch {}
   }
 
@@ -2752,13 +2867,14 @@
     $('theme-light').addEventListener('click', async () => { setTheme('light'); try { await apiCall('set_theme', 'light'); } catch {} });
     $('tutorial-open')?.addEventListener('click', () => openTutorial(0));
     $('tutorial-skip')?.addEventListener('click', closeTutorial);
-    $('tutorial-prev')?.addEventListener('click', () => {
-      if (state.tutorialStep > 0) { state.tutorialStep--; goPage(TUTORIAL_STEPS[state.tutorialStep].page); renderTutorial(); }
+    $('tutorial-prev')?.addEventListener('click', async () => {
+      if (state.tutorialStep > 0) { state.tutorialStep--; await goPage(TUTORIAL_STEPS[state.tutorialStep].page); setTimeout(renderTutorial, 150); }
     });
-    $('tutorial-next')?.addEventListener('click', () => {
-      if (state.tutorialStep < TUTORIAL_STEPS.length - 1) { state.tutorialStep++; goPage(TUTORIAL_STEPS[state.tutorialStep].page); renderTutorial(); }
+    $('tutorial-next')?.addEventListener('click', async () => {
+      if (state.tutorialStep < TUTORIAL_STEPS.length - 1) { state.tutorialStep++; await goPage(TUTORIAL_STEPS[state.tutorialStep].page); setTimeout(renderTutorial, 150); }
       else closeTutorial();
     });
+    window.addEventListener('resize', positionTutorial);
     $('job-stop').addEventListener('click', async () => {
       $('job-stop').disabled = true;
       $('job-stop').textContent = t('common.stopping');

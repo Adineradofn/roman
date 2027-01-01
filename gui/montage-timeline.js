@@ -29,6 +29,8 @@
       'zoom_amount': 'Strength',
       'zoom_smooth': 'Smooth',
       'zoom_instant': 'Instant',
+      'zoom_in_kind': 'Zoom in',
+      'zoom_out_kind': 'Zoom out',
       'zoom_move': 'Change spot',
       'zoom_delete': 'Delete zoom',
       'zoom_soft': 'This strong, the picture looks soft.',
@@ -71,6 +73,8 @@
       'zoom_amount': 'Kekuatan',
       'zoom_smooth': 'Halus',
       'zoom_instant': 'Langsung',
+      'zoom_in_kind': 'Zoom masuk',
+      'zoom_out_kind': 'Zoom keluar',
       'zoom_move': 'Ubah titik',
       'zoom_delete': 'Hapus zoom',
       'zoom_soft': 'Sekuat ini, gambarnya terlihat kurang tajam.',
@@ -163,6 +167,7 @@
       </div>
       <div class="zoom-chosen mt-zoom-chosen" hidden>
         <label class="zoom-amount"><span class="field-label mb-0" data-text="zoom_amount"></span><input type="range" class="slider" step="0.05"><span class="mono text-body-sm" data-value></span></label>
+        <div class="preset-row outline-row" role="group"><button type="button" class="preset-btn" data-zkind="in"></button><button type="button" class="preset-btn" data-zkind="out"></button></div>
         <div class="preset-row outline-row" role="group"><button type="button" class="preset-btn" data-smooth="1"></button><button type="button" class="preset-btn" data-smooth=""></button></div>
         <button type="button" class="btn-ghost" data-mt="z-move"></button>
         <button type="button" class="btn-ghost" data-mt="z-delete"></button>
@@ -513,8 +518,7 @@
     }
 
     function faceOnFor(item) {
-      const meta = getMeta();
-      return !!(item?.face?.on && meta.height > meta.width);
+      return false;
     }
 
     async function spotFor(item, kind, box = null) {
@@ -658,6 +662,11 @@
         amount.value = zoom.amount;
         find('[data-value]').textContent = `${zoom.amount.toFixed(2)}x`;
         note = zoom.amount > meta.zoom_limits.soft ? t('zoom_soft') : t('hint_zoom');
+        root.querySelectorAll('[data-zkind]').forEach((btn) => {
+          const active = btn.dataset.zkind === (zoom.kind === 'out' ? 'out' : 'in');
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-pressed', String(active));
+        });
         root.querySelectorAll('[data-smooth]').forEach((btn) => {
           const active = !!btn.dataset.smooth === zoom.smooth;
           btn.classList.toggle('active', active);
@@ -689,6 +698,8 @@
       find('[data-mt="z-delete"]').textContent = t('zoom_delete');
       find('[data-smooth="1"]').textContent = t('zoom_smooth');
       find('[data-smooth=""]').textContent = t('zoom_instant');
+      find('[data-zkind="in"]').textContent = t('zoom_in_kind');
+      find('[data-zkind="out"]').textContent = t('zoom_out_kind');
 
       lastLayout = buildLayout(items);
       if (selectedSeg && !lastLayout.segs.some((s) => s.id === selectedSeg.id)) selectedSeg = null;
@@ -802,6 +813,8 @@
       if (btn) actions[btn.dataset.mt]?.();
       const smooth = e.target.closest('[data-smooth]');
       if (smooth && selectedZoom) setZoom(selectedZoom.clipKey, selectedZoom.index, { smooth: !!smooth.dataset.smooth }, true);
+      const zkind = e.target.closest('[data-zkind]');
+      if (zkind && selectedZoom) setZoom(selectedZoom.clipKey, selectedZoom.index, { kind: zkind.dataset.zkind === 'out' ? 'out' : 'in' }, true);
     });
 
     const amountInput = find('.zoom-amount input');

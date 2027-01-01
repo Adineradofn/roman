@@ -255,10 +255,14 @@ html:not(.dark) .welcome-steps li:first-child { border-left-color:#D9C900; }
 .stat-card-btn { display:block; width:100%; padding:0; border:0; background:none; cursor:pointer; }
 .stat-card-btn:hover .panel { border-color:#FCEE0A; }
 html:not(.dark) .stat-card-btn:hover .panel { border-color:#D9C900; }
-.tutorial-dialog { width:min(540px, calc(100vw - 48px)); }
+.tutorial-overlay { position:fixed; inset:0; z-index:80; pointer-events:auto; }
+.tutorial-overlay[hidden] { display:none; }
+.tutorial-ring { position:fixed; border:2px solid #FCEE0A; border-radius:6px; box-shadow:0 0 0 9999px rgb(0 0 0 / 0.62); pointer-events:none; transition:all 0.22s ease; z-index:81; }
+.tutorial-card { position:fixed; width:min(340px, calc(100vw - 24px)); z-index:82; transition:all 0.22s ease; box-shadow:0 12px 32px rgb(0 0 0 / 0.55); }
 .tutorial-list { margin:0; padding-left:18px; list-style:disc; display:flex; flex-direction:column; gap:6px; font-size:13px; line-height:20px; }
 .tutorial-dots { display:flex; justify-content:center; gap:6px; margin-top:8px; }
 .tutorial-dot { width:8px; height:8px; border-radius:9999px; background:#3F4550; }
 .tutorial-dot.active { background:#FCEE0A; width:20px; }
+html:not(.dark) .tutorial-ring { border-color:#D9C900; }
 html:not(.dark) .tutorial-dot { background:#BFBFB7; }
 html:not(.dark) .tutorial-dot.active { background:#D9C900; }

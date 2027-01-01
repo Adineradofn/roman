@@ -1,6 +1,7 @@
 """Subtitle and background renderer shared by the Preview page and automatic runs."""
 
 import difflib
+import functools
 import json
 import math
 import os
@@ -76,6 +77,33 @@ ENCODER_FLAGS = {
     "h264_qsv": ["-preset", "medium", "-global_quality", "23"],
     "h264_amf": ["-quality", "balanced", "-rc", "cqp", "-qp_i", "23", "-qp_p", "23"],
 }
+
+
+@functools.lru_cache(maxsize=1)
+def detect_gpu_encoder():
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return ""
+    kwargs = {"capture_output": True, "text": True, "encoding": "utf-8", "errors": "replace", "timeout": 15}
+    if os.name == "nt":
+        kwargs["creationflags"] = CREATE_NO_WINDOW
+    try:
+        listed = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], **kwargs).stdout or ""
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    for enc in ("h264_nvenc", "h264_qsv", "h264_amf"):
+        if enc not in listed:
+            continue
+        try:
+            probe = subprocess.run(
+                [ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=256x256:d=0.05", "-frames:v", "1", "-c:v", enc, "-f", "null", "-"],
+                **kwargs,
+            )
+            if probe.returncode == 0:
+                return enc
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return ""
 
 
 def resolve_background(background, layout=None):
@@ -174,15 +202,25 @@ def _crop(x, y, w, h, ratio, side=0.5):
     return [2 * math.floor(value / 2) for value in (x, y, w, h)]
 
 
-def face_layout(face, source_width, source_height, width, height):
+def face_layout(face, source_width, source_height, width, height, frame_zoom=None):
     """Where the face and the game come from, and how tall the face is at the top of the video."""
     x, y, w, h = (part * side for part, side in zip(face["box"], (source_width, source_height) * 2))
     share = face.get("split")
     top = 2 * math.floor((share * height if share else max(FACE_MIN * height, min(FACE_MAX * height, width * h / w))) / 2)
+    gx, gy, gw, gh = _crop(0, 0, source_width, source_height, width / (height - top), face["game"] / 100)
+    fz = clean_frame_zoom(frame_zoom)
+    if fz["scale"] > 1.005:
+        zw = max(2, 2 * math.floor((gw / fz["scale"]) / 2))
+        zh = max(2, 2 * math.floor((gh / fz["scale"]) / 2))
+        zx = 2 * math.floor((gx + (gw - zw) * fz["x"]) / 2)
+        zy = 2 * math.floor((gy + (gh - zh) * fz["y"]) / 2)
+        game = [zx, zy, zw, zh]
+    else:
+        game = [gx, gy, gw, gh]
     return {
         "top": top,
         "face": _crop(x, y, w, h, width / top),
-        "game": _crop(0, 0, source_width, source_height, width / (height - top), face["game"] / 100),
+        "game": game,
     }
 
 
@@ -277,7 +315,10 @@ def clean_zooms(zooms, duration):
         x, y = _number(zoom.get("x"), 0, 1), _number(zoom.get("y"), 0, 1)
         if None not in (start, end, x, y):
             amount = _number(zoom.get("amount", ZOOM_STANDARD), ZOOM_LEAST, ZOOM_MOST) or ZOOM_STANDARD
-            clean.append({"start": round(start, 2), "end": round(end, 2), "x": round(x, 4), "y": round(y, 4), "amount": round(amount, 2), "smooth": zoom.get("smooth") is not False})
+            entry = {"start": round(start, 2), "end": round(end, 2), "x": round(x, 4), "y": round(y, 4), "amount": round(amount, 2), "smooth": zoom.get("smooth") is not False}
+            if zoom.get("kind") == "out":
+                entry["kind"] = "out"
+            clean.append(entry)
     result = []
     for zoom in sorted(clean, key=lambda item: item["start"]):
         if result:
@@ -344,14 +385,33 @@ def suggest_zooms(data, x, y):
     return clean_zooms(chosen, duration)
 
 
+def clean_frame_zoom(frame_zoom):
+    fz = frame_zoom if isinstance(frame_zoom, dict) else {}
+    scale = _number(fz.get("scale", 1.0), 1.0, 3.0)
+    x = _number(fz.get("x", 0.5), 0.0, 1.0)
+    y = _number(fz.get("y", 0.5), 0.0, 1.0)
+    return {"scale": round(1.0 if scale is None else scale, 2), "x": round(0.5 if x is None else x, 3), "y": round(0.5 if y is None else y, 3)}
+
+
+def save_frame_zoom(cut_dir, clip_id, version, frame_zoom):
+    return _update_cut(cut_dir, clip_id, version, lambda data: data.update(frame_zoom=clean_frame_zoom(frame_zoom)))
+
+
 def zoom_filter(zooms, rate):
     """Return the filter that moves into the picture during each zoom, with exact positions so it never shakes."""
     top, _, bottom = str(rate).partition("/")
     size, middle = {"x": [], "y": []}, []
     for zoom in zooms:
         start, end = zoom["start"], zoom["end"]
-        ramp = min(ZOOM_RAMP, (end - start) / 3) if zoom["smooth"] else 0.001
-        middle.append(f"{zoom['amount'] - 1:.2f}*st(3,clip(min(ld(0)-{start:.2f},{end:.2f}-ld(0))/{ramp:.3f},0,1))*ld(3)*(3-2*ld(3))")
+        if zoom.get("kind") == "out":
+            if zoom["smooth"]:
+                span = max(0.05, end - start)
+                middle.append(f"{zoom['amount'] - 1:.2f}*between(ld(0),{start:.2f},{end:.2f})*st(3,clip(({end:.2f}-ld(0))/{span:.3f},0,1))*ld(3)*(3-2*ld(3))")
+            else:
+                middle.append(f"{zoom['amount'] - 1:.2f}*between(ld(0),{start:.2f},{end:.2f})")
+        else:
+            ramp = min(ZOOM_RAMP, (end - start) / 3) if zoom["smooth"] else 0.001
+            middle.append(f"{zoom['amount'] - 1:.2f}*st(3,clip(min(ld(0)-{start:.2f},{end:.2f}-ld(0))/{ramp:.3f},0,1))*ld(3)*(3-2*ld(3))")
         for axis in size:
             size[axis].append(f"{zoom[axis]:.4f}*between(ld(0),{start:.2f},{end:.2f})")
     begin = f"st(0,in*{bottom or 1}/{top});st(1,1+{'+'.join(middle)});"
@@ -640,13 +700,14 @@ def build_filter(background, width, height, ass_name=None, hook=None, layout=Non
     """
     fit = f"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2"
     fill = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
-    first = f"{video_input}{zoom}," if zoom else video_input
+    first = f"{video_input}{zoom}," if zoom and not layout else video_input
     if layout:
         parts = [
             f"crop={w}:{h}:{x}:{y},scale={width}:{tall},setsar=1"
             for (x, y, w, h), tall in ((layout["face"], layout["top"]), (layout["game"], height - layout["top"]))
         ]
-        graph = f"{first}split=2[a][b];[a]{parts[0]}[face];[b]{parts[1]}[game];[face][game]vstack"
+        game_part = f"{zoom},{parts[1]}" if zoom else parts[1]
+        graph = f"{first}split=2[a][b];[a]{parts[0]}[face];[b]{game_part}[game];[face][game]vstack"
     elif background == BACKGROUND_BLUR:
         small_w, small_h = width // 4, height // 4
         graph = (
@@ -674,7 +735,7 @@ def build_filter(background, width, height, ass_name=None, hook=None, layout=Non
 
 
 def render_look(source, bursts, output, *, background, margin_v, font_size, orientation, encoder="libx264", hook=None, hook_font_size=HOOK_FONT_SIZE, style=None, face=None,
-                start=0.0, end=None, cuts=None, zooms=None, voices=None, gain=0.0, rate=None, images=None, resolution="1080p"):
+                start=0.0, end=None, cuts=None, zooms=None, voices=None, gain=0.0, rate=None, images=None, resolution="1080p", frame_zoom=None):
     """Render source with subtitles, background or face cam, zooms, and hook. Returns (ok, error).
 
     start, end and cuts trim the source; bursts and zooms are timed from the new start.
@@ -698,7 +759,7 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
     face = clean_face(face)
     error = "no output"
     try:
-        layout = face_layout(face, *picture_size(source), width, height) if face["on"] and height > width else None
+        layout = face_layout(face, *picture_size(source), width, height, frame_zoom=frame_zoom) if face["on"] and height > width else None
         if bursts:
             ass_path.write_text(build_ass(bursts, font_size, margin_v, width, height, style), encoding="utf-8")
         hook = clean_hook(hook)
@@ -715,7 +776,7 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
             if hook["seconds"]:
                 hook_input = ["-loop", "1", "-framerate", "60", "-t", str(hook["seconds"] + HOOK_FADE)]
             hook_input += ["-i", hook_path.name]
-        zooms = [] if layout else zooms or []
+        zooms = zooms or []
         trimmed = end is not None
         has_cuts = bool(cuts)
         details = video_details(source) if zooms or voices or trimmed or has_cuts or rate or gain else None
@@ -762,9 +823,15 @@ def render_look(source, bursts, output, *, background, margin_v, font_size, orie
                     voices_input = [*cut, "-i", str(Path(voices[0]).resolve())] if voices and details["sound"] else []
                     if details["sound"] or rate:
                         sound = ";" + sound_filter(details, seconds, (number, voices[1]) if voices_input else None, gain)
+        fz = clean_frame_zoom(frame_zoom)
+        fz_filter = ""
+        if fz["scale"] > 1.005 and not layout:
+            fz_filter = f"crop=iw/{fz['scale']:.4f}:ih/{fz['scale']:.4f}:(iw-iw/{fz['scale']:.4f})*{fz['x']:.4f}:(ih-ih/{fz['scale']:.4f})*{fz['y']:.4f}"
+        tz_filter = zoom_filter(zooms, details["rate"]) if zooms else ""
+        combined_zoom = tz_filter if layout else ",".join(part for part in (fz_filter, tz_filter) if part)
         graph = prefix + build_filter(
             background, width, height, ass_path.name if bursts else None, hook if hook_image is not None else None, layout, hook_pad,
-            zoom_filter(zooms, details["rate"]) if zooms else "", ending, video_input,
+            combined_zoom, ending, video_input,
         )
         image_inputs = []
         valid_images = [item for item in (images or []) if isinstance(item, dict) and item.get("path") and Path(item["path"]).is_file()]

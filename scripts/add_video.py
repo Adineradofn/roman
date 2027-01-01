@@ -279,6 +279,15 @@ def show_progress():
     return progress
 
 
+def _clip_length_pref():
+    try:
+        cfg = json.loads((fetch.BASE_DIR / "config" / "config.json").read_text(encoding="utf-8"))
+        val = str(cfg.get("clip_length") or "medium").lower()
+        return val if val in ("short", "medium", "long") else "medium"
+    except (OSError, ValueError):
+        return "medium"
+
+
 def add_long_link(clip_id, url):
     """Find the moments of a long video, or leave that to the user when it needs a lot of data."""
     try:
@@ -291,7 +300,7 @@ def add_long_link(clip_id, url):
             return cut_moment(data, 0, int(info["duration"]) or 1)
         if not moments.needs_sound(info) or info["sound_mb"] <= AUTO_SOUND_MB:
             try:
-                data["moments"] = moments.find_moments(url, info, show_progress())
+                data["moments"] = moments.find_moments(url, info, show_progress(), length_preset=_clip_length_pref())
             except moments.MomentError as exc:
                 fetch.log(f"WARNING: could not find moments ({exc})")
     except moments.MomentError as exc:
@@ -304,7 +313,7 @@ def scan_moments(video_id):
     data = read_moments(video_id)
     try:
         info = moments.lookup(data["url"])
-        data["moments"] = moments.find_moments(data["url"], info, show_progress())
+        data["moments"] = moments.find_moments(data["url"], info, show_progress(), length_preset=_clip_length_pref())
     except moments.MomentError as exc:
         raise AddError("scan", str(exc)) from exc
     write_moments(data)

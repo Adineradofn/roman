@@ -85,6 +85,12 @@ UNKNOWN_CHOICE = "Roman doesn't know this choice. Close Roman and open it again.
 PARTS_MISSING = "Some parts of Roman are missing. Run setup.bat, then open Roman again."
 PARTS_MISSING_INSTALLED = "Some parts of Roman are missing. Close Roman and open it again."
 UPDATE_DOWNLOADER = "Update downloader"
+BAD_MUSIC_LINK = "Paste a music link first."
+PRESETS_FILE = BASE_DIR / "data" / "look_presets.json"
+BUILTIN_PRESETS = [
+    {"id": "builtin-gaming", "name": "Gaming Short", "builtin": True, "margin_v": 680, "background": "blur", "style": {"font": "", "hook_font": "", "size": 52, "hook_size": 72, "color": "#ffffff", "highlight": "#fcee0a", "outline": "thick", "hook_color": "#fcee0a", "fall_in": "fast", "fall_out": "none"}},
+    {"id": "builtin-podcast", "name": "Clean Podcast", "builtin": True, "margin_v": 520, "background": "blur", "style": {"font": "", "hook_font": "", "size": 42, "hook_size": 60, "color": "#ffffff", "highlight": "#00d9e8", "outline": "thin", "hook_color": "#ffffff", "fall_in": "none", "fall_out": "none"}},
+]
 
 ALLOWED_OPEN_KEYS = {
     "raw": RAW_DIR,
@@ -235,6 +241,27 @@ def _downloader_version():
         return importlib.metadata.version("yt-dlp")
     except importlib.metadata.PackageNotFoundError:
         return None
+
+
+def _load_look_presets():
+    custom = []
+    try:
+        raw = json.loads(PRESETS_FILE.read_text(encoding="utf-8"))
+        if isinstance(raw, list):
+            custom = [p for p in raw if isinstance(p, dict) and p.get("id") and p.get("name")]
+    except (OSError, ValueError):
+        custom = []
+    return [*BUILTIN_PRESETS, *custom]
+
+
+def _save_custom_presets(presets):
+    PRESETS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    part = PRESETS_FILE.with_suffix(".json.part")
+    try:
+        part.write_text(json.dumps(presets[:20], indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        os.replace(part, PRESETS_FILE)
+    finally:
+        part.unlink(missing_ok=True)
 
 
 def _clear_unfinished(started):
@@ -535,7 +562,7 @@ def _timeline_item(key, clip_id, data, hook, **details):
         "captions": look.shown_captions(data), "all_captions": look.all_captions(data),
         "version": data.get("created_at"), "edited": "captions" in data,
         "word_times": look.has_word_times(data), "silence": look.silence_question(data), "no_speech": bool(data.get("no_speech")),
-        "zooms": look.clean_zooms(data.get("zooms"), duration), "speech": sound.speech_parts(data),
+        "zooms": look.clean_zooms(data.get("zooms"), duration), "frame_zoom": look.clean_frame_zoom(data.get("frame_zoom")), "speech": sound.speech_parts(data),
         "hook": hook, "face": _known_face(clip_id, data), "voices": _voices(clip_id, data), "gain": 0, **details,
     }
 
@@ -670,6 +697,10 @@ class Api:
                 self.job_lines = self.job_lines[-2000:]
             try:
                 PIPELINE_LOG.parent.mkdir(parents=True, exist_ok=True)
+                if PIPELINE_LOG.is_file() and PIPELINE_LOG.stat().st_size > 2 * 1024 * 1024:
+                    tail = PIPELINE_LOG.read_bytes()[-1_000_000:]
+                    nl = tail.find(b"\n")
+                    PIPELINE_LOG.write_bytes(tail[nl + 1:] if nl >= 0 else tail)
                 with PIPELINE_LOG.open("a", encoding="utf-8") as log_file:
                     log_file.write(f"{line}\n")
             except OSError:
@@ -712,7 +743,9 @@ class Api:
         }
 
     def set_theme(self, theme):
-        return {"theme": _save_theme_pref(theme)}
+        saved = _save_theme_pref(theme)
+        _set_window_theme(getattr(self, "_window", None), saved == "dark")
+        return {"theme": saved}
 
     def set_language(self, language):
         value = str(language or "en").lower()
@@ -732,6 +765,7 @@ class Api:
             "interesting_method": ("analysis", "audio"),
             "subtitles_in": ("english", "spoken"),
             "whisper_model": ("small", "medium", "large-v3-turbo"),
+            "clip_length": ("short", "medium", "long"),
         }
         if key not in rules:
             return {"ok": False, "error": UNKNOWN_CHOICE}
@@ -787,6 +821,7 @@ class Api:
             "interesting_method": _load_config_value("interesting_method", "analysis", ("analysis", "audio")),
             "subtitles_in": _load_config_value("subtitles_in", "english", ("english", "spoken")),
             "whisper_model": _load_config_value("whisper_model", "small", ("small", "medium", "large-v3-turbo")),
+            "clip_length": _load_config_value("clip_length", "medium", ("short", "medium", "long")),
             "job": self._snapshot_job(),
         }
 
@@ -811,6 +846,7 @@ class Api:
             "interesting_method": _load_config_value("interesting_method", "analysis", ("analysis", "audio")),
             "subtitles_in": _load_config_value("subtitles_in", "english", ("english", "spoken")),
             "whisper_model": _load_config_value("whisper_model", "small", ("small", "medium", "large-v3-turbo")),
+            "clip_length": _load_config_value("clip_length", "medium", ("short", "medium", "long")),
             "job": self._snapshot_job(),
         }
 
@@ -915,6 +951,9 @@ class Api:
 
     def save_cuts(self, target_name, version, cuts):
         return self._save_edit(target_name, lambda clip_id: look.save_cuts(CUT_DIR, clip_id, version, cuts).get("cuts") or [])
+
+    def save_frame_zoom(self, target_name, version, frame_zoom):
+        return self._save_edit(target_name, lambda clip_id: look.save_frame_zoom(CUT_DIR, clip_id, version, frame_zoom)["frame_zoom"])
 
     def save_zooms(self, target_name, version, zooms):
         return self._save_edit(target_name, lambda clip_id: look.save_zooms(CUT_DIR, clip_id, version, zooms)["zooms"])
@@ -1138,6 +1177,8 @@ class Api:
             "margin_limits": [look.MARGIN_MIN, look.MARGIN_MAX],
             "hook_top_min": look.HOOK_TOP_MIN, "hook_top_max": look.HOOK_TOP_MAX,
             "sizes": look.SIZES,
+            "music_library": sound.music_library(),
+            "look_presets": _load_look_presets(),
             "job": self._snapshot_job(),
         }
 
@@ -1229,6 +1270,43 @@ class Api:
             return {"ok": True, "sound": sound.save(target, choices)}
         except (OSError, ValueError) as exc:
             return {"ok": False, "error": str(exc)}
+
+    def save_look_preset(self, name, margin_v, background, style):
+        label = " ".join(str(name or "").split())[:40]
+        if not label:
+            label = "Custom preset"
+        settings = self._look(margin_v, background, style)
+        custom = [p for p in _load_look_presets() if not p.get("builtin")]
+        preset = {
+            "id": f"custom-{int(time.time() * 1000)}",
+            "name": label,
+            "margin_v": settings["margin_v"],
+            "background": settings["background"],
+            "style": {**settings["style"], "size": settings["font_size"], "hook_size": settings["hook_font_size"]},
+        }
+        custom = [preset, *[p for p in custom if p.get("name", "").lower() != label.lower()]][:20]
+        _save_custom_presets(custom)
+        return {"ok": True, "presets": _load_look_presets(), "id": preset["id"]}
+
+    def delete_look_preset(self, preset_id):
+        custom = [p for p in _load_look_presets() if not p.get("builtin") and p.get("id") != str(preset_id or "")]
+        _save_custom_presets(custom)
+        return {"ok": True, "presets": _load_look_presets()}
+
+    def download_music(self, url):
+        if not str(url or "").strip():
+            return {"ok": False, "error": BAD_MUSIC_LINK}
+        try:
+            item = sound.download_music(url)
+            return {"ok": True, "item": item, "library": sound.music_library()}
+        except (ValueError, RuntimeError, OSError):
+            return {"ok": False, "error": sound.MUSIC_DOWNLOAD_FAILED}
+
+    def set_gpu_acceleration(self, enabled):
+        gpu = look.detect_gpu_encoder()
+        target = gpu if (enabled and gpu) else "libx264"
+        saved = _save_config_value("ffmpeg_encoder", target)
+        return {"ok": True, "ffmpeg_encoder": saved, "gpu_encoder": gpu}
 
     def add_sound(self, kind):
         """Let the user pick a music file or a recording."""
@@ -1511,6 +1589,17 @@ class Api:
             "job": self._snapshot_job(),
         }
 
+    def delete_whisper_model(self, model_id):
+        if self._snapshot_job()["busy"]:
+            return {"ok": False, "error": BUSY}
+        try:
+            removed = speech_model.delete_installed(model_id)
+        except OSError:
+            return {"ok": False, "error": BUSY}
+        if not removed:
+            return {"ok": False, "error": UNKNOWN_CHOICE}
+        return {"ok": True, "models": speech_model.list_installed()}
+
     def get_settings(self):
         cfg = _read_json_file(CONFIG_FILE)
         state = _read_json_file(STATE_FILE)
@@ -1527,6 +1616,9 @@ class Api:
             "language": _load_config_value("ui_language", "en", ("en", "id")),
             "video_orientation": _load_config_value("video_orientation", "vertical", ("vertical", "horizontal")),
             "whisper_model": _load_config_value("whisper_model", "small", ("small", "medium", "large-v3-turbo")),
+            "whisper_models": speech_model.list_installed(),
+            "gpu_encoder": look.detect_gpu_encoder(),
+            "ffmpeg_encoder": _load_config_value("ffmpeg_encoder", "libx264", tuple(look.ENCODER_FLAGS.keys())),
             "paths": {
                 "BASE_DIR": str(BASE_DIR),
                 "videos/raw": str(RAW_DIR),
@@ -1735,7 +1827,11 @@ class Api:
         listing.write_text("\n".join(items) + "\n", encoding="utf-8")
         return self._start_job([str(SCRIPTS_DIR / "add_video.py"), kind, str(listing)], name, **following)
 
-    def add_videos(self):
+    def _process_pending_files(self):
+        pending = [p for p in _list_mp4(RAW_DIR) if look.read_cut(CUT_DIR, p.stem) is None]
+        return [SCRIPTS_DIR / "process.py", "--cut-only"] if pending else None
+
+    def add_videos(self, auto_process=False):
         """Let the user pick video files, then copy them into videos/raw/."""
         if self._snapshot_job()["busy"]:
             return {"ok": False, "error": BUSY}
@@ -1750,17 +1846,15 @@ class Api:
         )
         if not picked:
             return {"ok": True, "cancelled": True}
-        return self._start_add("files", [str(path) for path in picked], "Add videos")
+        extra = {"then": self._process_pending_files} if auto_process else {}
+        return self._start_add("files", [str(path) for path in picked], "Add videos", **extra)
 
     def run_fetch_links(self, links_text, mode="top5", auto_process=False):
         links = [line.strip() for line in (links_text or "").splitlines()]
         links = list(dict.fromkeys(line for line in links if line and not line.startswith("#")))
         if not links:
             return {"ok": False, "error": "Paste a link first."}
-        def _process_pending():
-            pending = [p for p in _list_mp4(RAW_DIR) if look.read_cut(CUT_DIR, p.stem) is None]
-            return [SCRIPTS_DIR / "process.py", "--cut-only"] if pending else None
-        extra = {"then": _process_pending} if auto_process else {}
+        extra = {"then": self._process_pending_files} if auto_process else {}
         if mode in ("silence", "whole"):
             _save_config_value("cut_mode", "silence" if mode == "silence" else "none")
             return self._start_add("links_full", links, "Download links", **extra)
@@ -1922,7 +2016,8 @@ def main():
     icon = _app_icon_path()
     ensure_favicon()
 
-    window.events.before_show += lambda: _set_window_icon(window)
+    api._window = window
+    window.events.before_show += lambda: (_set_window_icon(window), _set_window_theme(window, _load_theme_pref() == "dark"))
     webview.start(debug=False, icon=icon)
     api.shutdown()
 
@@ -1961,6 +2056,33 @@ def ensure_favicon():
         return uri
     except Exception:
         return None
+
+
+def _set_window_theme(window, dark=True):
+    if os.name != "nt" or window is None:
+        return
+    try:
+        import ctypes
+        import clr
+        clr.AddReference("System.Windows.Forms")
+        from System import Action
+        form = window.native
+
+        def apply():
+            hwnd = int(form.Handle.ToInt64())
+            val = ctypes.c_int(1 if dark else 0)
+            dwmapi = ctypes.windll.dwmapi
+            if dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(val), ctypes.sizeof(val)) != 0:
+                dwmapi.DwmSetWindowAttribute(hwnd, 19, ctypes.byref(val), ctypes.sizeof(val))
+            color = ctypes.c_int(0x00201B19 if dark else 0x00FFFFFF)
+            dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(color), ctypes.sizeof(color))
+
+        if form.InvokeRequired:
+            form.Invoke(Action(apply))
+        else:
+            apply()
+    except Exception:
+        pass
 
 
 def _set_window_icon(window):

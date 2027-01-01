@@ -29,16 +29,36 @@
     const { box, game, split } = face;
     const area = [box[0] * sourceW, box[1] * sourceH, box[2] * sourceW, box[3] * sourceH];
     const top = 2 * Math.floor((split ? split * height : clamp(width * area[3] / area[2], least * height, most * height)) / 2);
-    return { top, face: cropTo(area, width / top), game: cropTo([0, 0, sourceW, sourceH], width / (height - top), game / 100) };
+    const baseGame = cropTo([0, 0, sourceW, sourceH], width / (height - top), game / 100);
+    const fz = scene.frame_zoom;
+    const fzScale = fz && fz.scale > 1.005 ? clamp(fz.scale, 1, 3) : 1;
+    let gameRect = baseGame;
+    if (fzScale > 1.005) {
+      const [gx, gy, gw, gh] = baseGame;
+      const zw = gw / fzScale;
+      const zh = gh / fzScale;
+      gameRect = [gx + (gw - zw) * clamp(fz.x ?? 0.5, 0, 1), gy + (gh - zh) * clamp(fz.y ?? 0.5, 0, 1), zw, zh];
+    }
+    return { top, face: cropTo(area, width / top), game: gameRect };
   }
 
-  function zoomView(zooms, time, limits, sourceW, sourceH) {
+  function zoomView(zooms, time, limits, sourceW, sourceH, frameZoom) {
+    const fzScale = frameZoom && frameZoom.scale > 1.005 ? clamp(frameZoom.scale, 1, 3) : 1;
+    const bw = sourceW / fzScale;
+    const bh = sourceH / fzScale;
+    const bx = (sourceW - bw) * clamp(frameZoom?.x ?? 0.5, 0, 1);
+    const by = (sourceH - bh) * clamp(frameZoom?.y ?? 0.5, 0, 1);
     const zoom = (zooms || []).find((z) => time >= z.start && time <= z.end);
-    if (!zoom) return [0, 0, sourceW, sourceH];
-    const ramp = zoom.smooth ? Math.min(limits.ramp, (zoom.end - zoom.start) / 3) : 0.001;
-    const part = clamp(Math.min(time - zoom.start, zoom.end - time) / ramp, 0, 1);
+    if (!zoom) return [bx, by, bw, bh];
+    let part = 1;
+    if (zoom.kind === 'out') {
+      part = zoom.smooth ? clamp((zoom.end - time) / Math.max(0.05, zoom.end - zoom.start), 0, 1) : 1;
+    } else {
+      const ramp = zoom.smooth ? Math.min(limits.ramp, (zoom.end - zoom.start) / 3) : 0.001;
+      part = clamp(Math.min(time - zoom.start, zoom.end - time) / ramp, 0, 1);
+    }
     const size = 1 / (1 + (zoom.amount - 1) * part * part * (3 - 2 * part));
-    return [clamp(zoom.x - size / 2, 0, 1 - size) * sourceW, clamp(zoom.y - size / 2, 0, 1 - size) * sourceH, size * sourceW, size * sourceH];
+    return [bx + clamp(zoom.x - size / 2, 0, 1 - size) * bw, by + clamp(zoom.y - size / 2, 0, 1 - size) * bh, size * bw, size * bh];
   }
 
   function captionFont(scene, scale) {
@@ -219,7 +239,7 @@
     }
     const ctx = canvas.getContext('2d');
     const layout = plain ? null : faceLayout(scene.face, scene, v.videoWidth, v.videoHeight);
-    const view = plain || layout ? [0, 0, v.videoWidth, v.videoHeight] : zoomView(scene.zooms, scene.time, scene.zoom_limits, v.videoWidth, v.videoHeight);
+    const view = plain || layout ? [0, 0, v.videoWidth, v.videoHeight] : zoomView(scene.zooms, scene.time, scene.zoom_limits, v.videoWidth, v.videoHeight, scene.frame_zoom);
     const place = (ratio, grow = 0) => {
       const w = v.videoWidth * ratio + grow * 2;
       const h = v.videoHeight * ratio + grow * 2;
@@ -233,7 +253,9 @@
     if (layout) {
       const top = layout.top * scale;
       ctx.drawImage(v, ...layout.face, 0, 0, width, top);
-      ctx.drawImage(v, ...layout.game, 0, top, width, height - top);
+      const [gx, gy, gw, gh] = layout.game;
+      const [zx, zy, zw, zh] = zoomView(scene.zooms, scene.time, scene.zoom_limits, gw, gh, null);
+      ctx.drawImage(v, gx + zx, gy + zy, zw, zh, 0, top, width, height - top);
     } else if (plain) {
       place(fit);
     } else if (scene.background === 'none') {
